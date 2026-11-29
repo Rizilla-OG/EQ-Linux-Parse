@@ -16,6 +16,7 @@
 #include "trigger_import.h"
 
 #include <algorithm>
+#include <cstring>
 #include <atomic>
 #include <map>
 #include <thread>
@@ -899,8 +900,14 @@ void UI_TriggerEditor (bool *open)
 	std::string	export_to = App_TakePicked(PICK_TRIGGER_EXPORT);
 	if (!export_to.empty() && !export_list.empty())
 	{
-		if (export_to.size() < 7 || export_to.compare(export_to.size() - 7, 7, ".tgf.gz") != 0)
-			export_to += ".tgf.gz";
+		// "test", "test.gz", "test.tgf" and "test.tgf.gz" all become test.tgf.gz
+		for (const char *ending : { ".gz", ".tgf" })
+		{
+			size_t	length = strlen(ending);
+			if (export_to.size() > length && export_to.compare(export_to.size() - length, length, ending) == 0)
+				export_to.resize(export_to.size() - length);
+		}
+		export_to += ".tgf.gz";
 		std::string	error;
 		status = Trig_ExportEqlp(export_list, export_to, &error)
 			? "Exported " + std::to_string(export_list.size()) + " triggers to " + export_to
