@@ -22,9 +22,16 @@ jobs:
   appimage:
     runs-on: ubuntu-latest
     container: ubuntu:22.04
+    env:
+      # Azure's Ubuntu mirror (what GitHub's own machines use); archive.ubuntu.com
+      # has had outages that fail the whole build
+      UBUNTU_MIRROR: http://azure.archive.ubuntu.com/ubuntu
     steps:
       - name: Get git for the checkout
-        run: apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates
+        run: |
+          sed -i -e "s|http://archive.ubuntu.com/ubuntu|$UBUNTU_MIRROR|g" \
+            -e "s|http://security.ubuntu.com/ubuntu|$UBUNTU_MIRROR|g" /etc/apt/sources.list
+          apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates
 
       - uses: actions/checkout@v4
 
