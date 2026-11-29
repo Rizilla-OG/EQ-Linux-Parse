@@ -31,7 +31,8 @@ view_cache_t	cache;
 double			replay_time;		// seconds into the fight
 bool			playing;
 int				speed = 1;
-const int		MODE_DOING = NUM_REPLAY_MODES;		// "What each did": the combo's last entry, not a meter
+const int		MODE_DOING = NUM_REPLAY_MODES;		// "What each did": after the meters in the combo
+const int		MODE_CASTS = NUM_REPLAY_MODES + 1;	// "Casts": who cast what, and when
 int				mode = REPLAY_DAMAGE;
 uint64_t		last_tick_ms;
 std::string		export_status;		// what the last Export replay did
@@ -187,6 +188,124 @@ void DrawDoing (const replay_t &replay, const record_store_t &store, int second)
 	ImGui::EndTable();
 }
 
+// "Casts": each player's casts up to this second on a lane across the whole
+// fight (hover a tick for the spell), and their latest spells with how long
+// ago. Players whose casting the log doesn't show ("begins casting" is
+// filtered off in game) get the spells that landed instead.
+void DrawCasts (const replay_t &replay, const record_store_t &store, int second)
+{
+	struct cast_t
+	{
+		int			second;
+		std::string	spell;
+	};
+	std::vector<std::vector<cast_t>>	casts(replay.players.size()), landed(replay.players.size());
+	for (const replay_act_t &act : replay.acts)
+	{
+		if (act.second > second)
+			break;
+		if (act.record >= store.events.size())
+			continue;
+		const event_record_t	&record = store.events[act.record];
+		std::string				spell = record.spell ? store.Name(record.spell) : "?";
+		if (act.kind == ACT_CAST)
+			casts[act.player].push_back({ act.second, spell });
+		else if (act.kind == ACT_NUKE || act.kind == ACT_HEAL)
+		{
+			std::vector<cast_t>	&list = landed[act.player];
+			if (list.empty() || list.back().second != act.second || list.back().spell != spell)		// one per spell per second
+				list.push_back({ act.second, spell });
+		}
+	}
+	std::vector<int>	order;
+	for (int player = 0; player < (int)replay.players.size(); player++)
+	{
+		if (casts[player].empty())
+			casts[player] = landed[player];
+		if (!casts[player].empty())
+			order.push_back(player);
+	}
+	// most recent caster first
+	std::sort(order.begin(), order.end(), [&](int a, int b)
+	{
+		if (casts[a].back().second != casts[b].back().second)
+			return casts[a].back().second > casts[b].back().second;
+		return replay.players[a] < replay.players[b];
+	});
+
+	ImGui::TextDisabled("%zu casting so far; hover a tick for the spell, newest spells on the right", order.size());
+	if (!ImGui::BeginTable("replaycasts", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY))
+		return;
+	const float	lane_width = 180;
+	ImGui::TableSetupScrollFreeze(0, 1);
+	ImGui::TableSetupColumn("Who", ImGuiTableColumnFlags_WidthFixed, 100);
+	ImGui::TableSetupColumn("Whole fight", ImGuiTableColumnFlags_WidthFixed, lane_width + 4);
+	ImGui::TableSetupColumn("Latest first (how long ago)", ImGuiTableColumnFlags_WidthStretch);
+	ImGui::TableHeadersRow();
+	for (int player : order)
+	{
+		const std::string			&name = replay.players[player];
+		const std::vector<cast_t>	&list = casts[player];
+		int				cls = Class_Of(name);
+		class_color_t	color = cls >= 0 ? Class_Color(cls) : class_color_t{ 170, 180, 200 };
+		ImGui::TableNextRow();
+		ImGui::TableNextColumn();
+		ImGui::TextColored(ImVec4(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f, 1), "%s", name.c_str());
+
+		// the lane: the whole fight, a tick per cast, the playhead
+		ImGui::TableNextColumn();
+		ImVec2		at = ImGui::GetCursorScreenPos();
+		float		height = ImGui::GetTextLineHeight();
+		ImDrawList	*draw = ImGui::GetWindowDrawList();
+		float		per_second = lane_width / std::max(1, replay.seconds - 1);
+		draw->AddRectFilled(at, ImVec2(at.x + lane_width, at.y + height), IM_COL32(40, 44, 52, 255));
+		for (const cast_t &cast : list)
+		{
+			float	x = at.x + cast.second * per_second;
+			bool	fresh = second - cast.second < 2;
+			draw->AddRectFilled(ImVec2(x, at.y + 2), ImVec2(x + 2, at.y + height - 2),
+				fresh ? IM_COL32(255, 216, 137, 255) : IM_COL32(90, 155, 232, 255));
+		}
+		float	playhead = at.x + second * per_second;
+		draw->AddLine(ImVec2(playhead, at.y), ImVec2(playhead, at.y + height), IM_COL32(232, 170, 64, 200));
+		ImGui::InvisibleButton("lane", ImVec2(lane_width, height));
+		if (ImGui::IsItemHovered())
+		{
+			// the casts near the mouse
+			float	mouse_second = (ImGui::GetIO().MousePos.x - at.x) / per_second;
+			ImGui::BeginTooltip();
+			int		shown = 0;
+			for (const cast_t &cast : list)
+			{
+				if (std::fabs(cast.second - mouse_second) <= 4 / per_second + 1 && shown < 8)
+				{
+					ImGui::Text("%s  %s", Clock(cast.second).c_str(), cast.spell.c_str());
+					shown++;
+				}
+			}
+			if (!shown)
+				ImGui::TextDisabled("no casts here");
+			ImGui::EndTooltip();
+		}
+
+		// their latest spells, newest first
+		ImGui::TableNextColumn();
+		std::string	text;
+		int			listed = 0;
+		for (auto it = list.rbegin(); it != list.rend() && listed < 6; ++it, listed++)
+		{
+			int	ago = second - it->second;
+			text += (text.empty() ? "" : ",  ") + it->spell + (ago == 0 ? " (now)" : " (" + std::to_string(ago) + "s)");
+		}
+		bool	now = second - list.back().second < 2;
+		if (now)
+			ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.54f, 1), "%s", text.c_str());
+		else
+			ImGui::TextUnformatted(text.c_str());
+	}
+	ImGui::EndTable();
+}
+
 std::string EventText (const record_store_t &store, const event_record_t &record, ImVec4 *color)
 {
 	std::string	source = record.source ? store.Name(record.source) : std::string("?");
@@ -281,9 +400,9 @@ void UI_Replay (const session_t *session, const view_t *view)
 		ImGui::SameLine();
 	}
 	ImGui::SameLine(0, 16);
-	static const char	*const modes[] = { "Damage", "Healing", "Taken", "Damage by spell", "Healing by spell", "What each did" };
+	static const char	*const modes[] = { "Damage", "Healing", "Taken", "Damage by spell", "Healing by spell", "What each did", "Casts" };
 	ImGui::SetNextItemWidth(ImGui::CalcTextSize("Healing by spell").x + 34);
-	ImGui::Combo("##replaymode", &mode, modes, MODE_DOING + 1);
+	ImGui::Combo("##replaymode", &mode, modes, MODE_CASTS + 1);
 	ImGui::SameLine(0, 16);
 	ImGui::Text("%s / %s", Clock(replay_time).c_str(), Clock(replay.seconds - 1).c_str());
 	ImGui::SameLine(0, 16);
@@ -388,6 +507,8 @@ void UI_Replay (const session_t *session, const view_t *view)
 	int64_t	top = rows.empty() ? 1 : std::max<int64_t>(1, rows[0].total);
 	if (mode == MODE_DOING)
 		DrawDoing(replay, store, second);
+	else if (mode == MODE_CASTS)
+		DrawCasts(replay, store, second);
 	else if (ImGui::BeginTable("replayrows", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY))
 	{
 		ImGui::TableSetupScrollFreeze(0, 1);
