@@ -22,6 +22,7 @@
 #pragma once
 
 #include <cstdint>
+#include <atomic>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -211,5 +212,7 @@ struct trigger_hit_t
 	std::string	speak;
 };
 
+// every line of the log at path the trigger fires on (the newest `keep`);
+// safe on its own thread. A set *stop ends it early.
 bool	Trig_TestLog (const trigger_t &trigger, const char *player, const char *path, size_t keep,
-	std::vector<trigger_hit_t> *hits, int *matches, std::string *error);
+	std::vector<trigger_hit_t> *hits, int *matches, std::string *error, const std::atomic<bool> *stop = nullptr);

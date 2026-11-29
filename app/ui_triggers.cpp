@@ -15,7 +15,9 @@
 #include "trigger_import.h"
 
 #include <algorithm>
+#include <atomic>
 #include <map>
+#include <thread>
 
 bool	trigger_editor_open;
 
@@ -46,6 +48,16 @@ std::vector<trigger_hit_t>	log_hits;
 int						log_matches = -1;		// -1 = not run for log_hits_for
 int						log_hits_for = -1;
 std::string				log_error;
+
+// "Test on my log" reads the whole log: on its own thread, so a big log
+// doesn't freeze the window. Its results land here, then in log_hits.
+std::thread				log_test_thread;
+std::atomic<bool>		log_test_running;
+std::atomic<bool>		log_test_stop;
+std::vector<trigger_hit_t>	log_test_hits;
+int						log_test_matches;
+std::string				log_test_error;
+int						log_test_for = -1;		// which trigger it's for
 
 // which sound box the file dialog fills; the trigger is found again by
 // name and pattern, since the list can change while the dialog is open
@@ -520,12 +532,34 @@ void TriggerForm (trigger_t &trigger)
 		log_matches = -1;
 		log_hits_for = picked;
 	}
-	ImGui::BeginDisabled(current_log.empty());
-	if (ImGui::Button("Test on my log"))
-		Trig_TestLog(trigger, Log_Player(), current_log.c_str(), 200, &log_hits, &log_matches, &log_error);
+	// a finished test: its results, if it was for this trigger
+	if (!log_test_running && log_test_thread.joinable())
+	{
+		log_test_thread.join();
+		if (log_test_for == picked)
+		{
+			log_hits.swap(log_test_hits);
+			log_matches = log_test_matches;
+			log_error = log_test_error;
+		}
+	}
+	ImGui::BeginDisabled(current_log.empty() || log_test_running);
+	if (ImGui::Button(log_test_running ? "Searching your log..." : "Test on my log"))
+	{
+		log_test_for = picked;
+		log_test_running = true;
+		log_test_stop = false;
+		log_test_thread = std::thread([copy = trigger, player = std::string(Log_Player()), path = current_log]
+		{
+			Trig_TestLog(copy, player.c_str(), path.c_str(), 200, &log_test_hits, &log_test_matches, &log_test_error, &log_test_stop);
+			log_test_running = false;
+		});
+	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
-	if (log_matches < 0)
+	if (log_test_running)
+		ImGui::TextColored(color_dim, "reading the whole log; the window keeps working");
+	else if (log_matches < 0)
 		ImGui::TextColored(color_dim, "every line of the log it would fire on");
 	else if (!log_error.empty() && log_hits.empty() && log_matches == 0)
 		ImGui::TextColored(color_bad, "%s", log_error.c_str());
@@ -778,6 +812,14 @@ void SpeechBar ()
 void UI_SpeechSettings ()
 {
 	SpeechBar();
+}
+
+// at exit: a "Test on my log" still reading is told to stop, then waited for
+void Triggers_Shutdown ()
+{
+	log_test_stop = true;
+	if (log_test_thread.joinable())
+		log_test_thread.join();
 }
 
 void Triggers_Import (const char *path)

@@ -676,6 +676,7 @@ int main (int argc, char **argv)
 	Spawns_Save();
 	Bests_Save();
 	Setup_Shutdown();
+	Triggers_Shutdown();
 	for (ui_window_t &win : extra_alerts)
 		CloseWindow(&win);
 	CloseWindow(&fct);

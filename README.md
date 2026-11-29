@@ -123,6 +123,21 @@ and run `tools/make_appimage.sh`.
 The [wiki](https://github.com/Rizilla-OG/EQ-Linux-Parse/wiki/Installation) has more,
 including other distributions.
 
+## Automatic builds
+
+Every change pushed here is built by [GitHub Actions](https://github.com/Rizilla-OG/EQ-Linux-Parse/actions/workflows/build.yml)
+(the badge at the top shows how the last one went). Each build:
+
+1. builds SDL3 and EQ-Linux-Parse inside Ubuntu 22.04, the same way `tools/make_appimage.sh` does;
+2. runs the whole test suite;
+3. packs the AppImage and keeps it with that build, so you can try the newest code without building it.
+   Open a run on the [Actions page](https://github.com/Rizilla-OG/EQ-Linux-Parse/actions/workflows/build.yml)
+   and download it under **Artifacts** (you need to be signed in to GitHub).
+
+When a version is tagged (like `v0.1.1`), the same build puts the AppImage and its SHA-256
+checksum on that version's [release](https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
+The workflow is `.github/workflows/build.yml`, and it's short enough to read.
+
 ## Getting started
 
 1. Type `/log on` in EverQuest.

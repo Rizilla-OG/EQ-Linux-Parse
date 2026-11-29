@@ -261,6 +261,7 @@ void	UI_SetupWindow (bool *open);
 extern bool	settings_window_open;
 void	UI_SettingsWindow (bool *open);
 void	UI_SpeechSettings ();					// the voice row (ui_triggers.cpp)
+void	Triggers_Shutdown ();					// stops a running "Test on my log" (ui_triggers.cpp)
 
 // --- why did I die (app/death_recap.cpp)
 void	DeathRecap_Line (const log_event_t &event, bool live);

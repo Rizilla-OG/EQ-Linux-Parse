@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- "Test on my log" in the trigger editor reads the log on its own thread, so a big log no longer freezes the window ("Searching your log..." meanwhile); quitting stops it.
 - A log bigger than the 128 MB read at start now looks back (up to 64 MB more) for the zone you were in, so kills early in the backlog get their zone instead of "(unknown zone)".
 - GitHub Actions builds every push and pull request in Ubuntu 22.04, runs the tests and makes the AppImage (kept with the run); a version tag also puts the AppImage and its SHA-256 checksum on that release (a draft pre-release when there isn't one yet). The AppImage script writes the checksum file too.
 - Install instructions recommend building from source first; the AppImage's SHA-256 checksum is in the release notes to check a download.

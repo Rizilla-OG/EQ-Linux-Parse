@@ -13,6 +13,7 @@
 #include <pcre2.h>
 
 #include <algorithm>
+#include <deque>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -974,7 +975,7 @@ void Trig_StopAll (trigger_engine_t *engine)
 }
 
 bool Trig_TestLog (const trigger_t &trigger, const char *player, const char *path, size_t keep,
-	std::vector<trigger_hit_t> *hits, int *matches, std::string *error)
+	std::vector<trigger_hit_t> *hits, int *matches, std::string *error, const std::atomic<bool> *stop)
 {
 	hits->clear();
 	*matches = 0;
@@ -1002,8 +1003,12 @@ bool Trig_TestLog (const trigger_t &trigger, const char *player, const char *pat
 
 	pcre2_match_data	*md = pcre2_match_data_create(64, nullptr);
 	std::string			whole, lower, before, before_lower;
+	std::deque<trigger_hit_t>	newest;		// the last `keep` hits
+	long long			read = 0;
 	while (Log_ReadLine(file, &whole))
 	{
+		if (stop && (++read & 4095) == 0 && stop->load())
+			break;
 		const char	*buf = whole.c_str();
 		int			len = (int)whole.size();
 		const char	*body = Body(buf, &len);
@@ -1030,10 +1035,11 @@ bool Trig_TestLog (const trigger_t &trigger, const char *player, const char *pat
 		(*matches)++;
 		values.push_back({ "counter", "1" });
 		int	full = (int)strcspn(buf, "\r\n");
-		hits->push_back({ std::string(buf, full), Expand(trigger.display, values), Expand(trigger.speak, values) });
-		if (hits->size() > keep)
-			hits->erase(hits->begin());
+		newest.push_back({ std::string(buf, full), Expand(trigger.display, values), Expand(trigger.speak, values) });
+		if (newest.size() > keep)
+			newest.pop_front();
 	}
+	hits->assign(newest.begin(), newest.end());
 	fclose(file);
 	pcre2_match_data_free(md);
 	FreeMatch(match);
