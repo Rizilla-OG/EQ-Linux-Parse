@@ -79,6 +79,7 @@ struct config_t
 	int			meter_fps;			// redraws a second during a fight (10 when quiet)
 	bool		setup_done;			// the first-run setup was finished (or settings existed before it)
 	std::string	buff_check;			// key buffs: "Haste=Celerity,Swift Like the Wind;SoW=Spirit of Wolf"
+	bool		close_to_tray;		// closing the main window hides it to the tray (when there is one)
 };
 
 extern config_t	cfg;
@@ -250,6 +251,16 @@ void	Recast_Line (const char *line, int len, const log_event_t &event);
 void	Recast_Frame ();						// "ready" alerts
 void	Recast_Clear ();
 std::vector<Multi_timer_t>	Recast_Timers ();
+
+// --- tray icon (app/tray.cpp) and one copy at a time (app/single.cpp)
+bool	Tray_Init ();							// false: no tray here (no AppIndicator library)
+bool	Tray_Active ();
+bool	Tray_Frame ();							// true when "Show" was clicked
+void	Tray_Shutdown ();
+bool	Single_Claim ();						// false: another copy runs (and was asked to show itself)
+bool	Single_ShowAsked ();					// another copy asked us to show the window
+void	Single_Release ();
+SDL_Surface	*App_Icon ();						// the program's icon (main.cpp), null when not found
 
 // --- buff check (app/buffcheck.cpp)
 extern bool	buff_check_open;

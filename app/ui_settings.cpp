@@ -77,6 +77,14 @@ void General ()
 	}
 	Help(cfg.log_path.empty() ? "Following the newest eqlog_*.txt in EverQuest's Logs folder." : "Staying on this log.");
 
+	ImGui::SeparatorText("Tray");
+	if (Tray_Active())
+		Check("Closing the window keeps it running in the tray", &cfg.close_to_tray,
+			"The tray icon's menu shows it again, locks the overlays, silences speech or quits.");
+	else
+		Help("No tray icon: it needs the AppIndicator library (libayatana-appindicator on Arch, "
+			"libayatana-appindicator3-1 on Debian/Ubuntu). Install it and start EQ-Linux-Parse again.");
+
 	ImGui::SeparatorText("Meters");
 	Check("Class colors", &cfg.class_colors, "Meter bars in each class's color.");
 	Check("Class tags", &cfg.class_tags, "\"SHM\", \"WIZ\"... before names.");

@@ -34,6 +34,7 @@ config_t	cfg =
 	"Haste=Quickness,Alacrity,Celerity,Swift Like the Wind,Augmentation,Aanya's Quickening;"
 	"Clarity=Clarity,Clarity II,Boon of the Clear Mind,Gift of Pure Thought;"
 	"SoW=Spirit of Wolf",
+	true,
 };
 
 namespace
@@ -93,6 +94,7 @@ const cfg_key_t	cfg_keys[] =
 	{ "meter_fps", 'i', &cfg.meter_fps },
 	{ "setup_done", 'b', &cfg.setup_done },
 	{ "buff_check", 's', &cfg.buff_check },
+	{ "close_to_tray", 'b', &cfg.close_to_tray },
 	{ "fct_on", 'b', &cfg.fct_on },
 	{ "fct_x", 'i', &cfg.fct_x },				{ "fct_y", 'i', &cfg.fct_y },
 	{ "fct_w", 'i', &cfg.fct_w },				{ "fct_h", 'i', &cfg.fct_h },

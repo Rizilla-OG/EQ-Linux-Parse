@@ -15,7 +15,8 @@ url="https://github.com/Rizilla-OG/EQ-Linux-Parse"
 license=('MIT' 'OFL-1.1')
 depends=('sdl3' 'pcre2' 'zlib' 'libzip' 'libx11' 'libxext' 'gcc-libs' 'glibc')
 makedepends=('cmake')
-optdepends=('espeak-ng: a small robotic voice for alerts'
+optdepends=('libayatana-appindicator: the system tray icon'
+	'espeak-ng: a small robotic voice for alerts'
 	'pipewire: sound files in triggers (pw-play)'
 	'curl: the one-click Piper voice download'
 	'tar: unpacking the Piper download')

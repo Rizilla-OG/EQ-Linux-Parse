@@ -47,9 +47,11 @@ const char	*const font_paths[] =
 	"/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
 };
 
-// the window icon: installed beside the program (share/eq-linux-parse/icon.png),
-// or in the source tree for a build that isn't installed
-void SetIcon (SDL_Window *window)
+}
+
+// the program's icon: installed beside the program (share/eq-linux-parse/icon.png),
+// or in the source tree for a build that isn't installed; null when not found
+SDL_Surface *App_Icon ()
 {
 	static SDL_Surface	*icon;
 	static bool			looked;
@@ -69,8 +71,15 @@ void SetIcon (SDL_Window *window)
 				break;
 		}
 	}
-	if (icon && window)
-		SDL_SetWindowIcon(window, icon);
+	return icon;
+}
+
+namespace
+{
+void SetIcon (SDL_Window *window)
+{
+	if (App_Icon() && window)
+		SDL_SetWindowIcon(window, App_Icon());
 }
 
 // the font shipped beside the program (AppImage: usr/bin/../share/eq-linux-parse/)
@@ -503,6 +512,13 @@ int main (int argc, char **argv)
 	// its closed pipe fail with EPIPE instead of killing us
 	signal(SIGPIPE, SIG_IGN);
 
+	// one copy at a time: a second start shows the first copy's window and leaves
+	if (shot_dir.empty() && !Single_Claim())
+	{
+		printf("EQ-Linux-Parse is already running: showing its window.\n");
+		return 0;
+	}
+
 	Cfg_Load();
 	imgui_ini_path = Cfg_Dir() + "/imgui.ini";
 
@@ -550,7 +566,7 @@ int main (int argc, char **argv)
 
 	ui_window_t	main_window = {}, overlay = {}, alerts = {}, fct = {};
 	std::vector<ui_window_t>	extra_alerts;		// named alert windows
-	if (!OpenWindow(&main_window, "EQ-linux-parse", cfg.main_x, cfg.main_y, cfg.main_w, cfg.main_h, SDL_WINDOW_RESIZABLE, false))
+	if (!OpenWindow(&main_window, "EQ-Linux-Parse", cfg.main_x, cfg.main_y, cfg.main_w, cfg.main_h, SDL_WINDOW_RESIZABLE, false))
 		return 1;
 	if (cfg.overlay_on || !shot_dir.empty())
 		OpenOverlay(&overlay);
@@ -574,6 +590,8 @@ int main (int argc, char **argv)
 		main_view.picks.push_back((int)n);
 		p = *end == ',' ? end + 1 : end;
 	}
+	if (shot_dir.empty())
+		Tray_Init();		// no AppIndicator library: no tray, nothing else changes
 	overlay_view.pick = !shot_dir.empty() ? fight_arg : -1;
 
 	bool	quit = false;
@@ -603,6 +621,8 @@ int main (int argc, char **argv)
 				{
 					// extra alert windows go away from Triggers > Alert windows, not Alt+F4
 				}
+				else if (Tray_Active() && cfg.close_to_tray)
+					SDL_HideWindow(main_window.window);		// still running, in the tray
 				else
 					quit = true;
 			}
@@ -686,7 +706,14 @@ int main (int argc, char **argv)
 
 		// screenshot mode: let layout settle a few frames, then save and quit
 		bool	shoot = !shot_dir.empty() && frame == 4;
-		DrawWindow(&main_window, &session, &main_view, &quit, shoot ? shot_dir + "/main.png" : "");
+		// the tray's "Show", or a second copy started: bring the window back
+		if (Tray_Frame() | Single_ShowAsked())
+		{
+			SDL_ShowWindow(main_window.window);
+			SDL_RaiseWindow(main_window.window);
+		}
+		if (!(SDL_GetWindowFlags(main_window.window) & SDL_WINDOW_HIDDEN))		// hidden in the tray: nothing to draw
+			DrawWindow(&main_window, &session, &main_view, &quit, shoot ? shot_dir + "/main.png" : "");
 		if (overlay.window)
 			DrawWindow(&overlay, &session, &overlay_view, &quit, shoot ? shot_dir + "/overlay.png" : "");
 		if (alerts.window)
@@ -731,6 +758,8 @@ int main (int argc, char **argv)
 	Bests_Save();
 	Setup_Shutdown();
 	Triggers_Shutdown();
+	Tray_Shutdown();
+	Single_Release();
 	for (ui_window_t &win : extra_alerts)
 		CloseWindow(&win);
 	CloseWindow(&fct);
