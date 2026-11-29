@@ -1,6 +1,12 @@
 # Changes
 
-## Unreleased
+Each heading is a release, and matches its tag on GitHub
+(https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
+
+## v0.1.0 (beta), 2026-11-29
+
+The first public release.
+
 - Fifth review, fixes: restoring a backup from before loot was carried leaves loot.txt alone; a restore writes every file beside its place first and only then swaps them in (a full disk leaves nothing half done) and refuses entries over 256 MB; reading an old log again never switches a pet back to an owner from before a rename; exported packs give WarningSeconds as a whole number (EQLogParser needs one) and times to the millisecond; an export whose name gained .tgf.gz never replaces an existing pack unasked.
 - Fourth code review, fixes: a restore reads the whole backup before changing anything (a damaged one changes nothing) and backups now carry loot.txt; the loot helper keeps two real loots of the same item in one second (a re-read log still adds nothing), leaves pets out of attendance, and reads only the history days in its window, once a minute at most; "Test on my log" can no longer crash when clicked as a run ends, and an earlier error no longer shows for a later run; quitting during the voice download starts no new download; clearing the Piper folder or voice in Settings means the default at once; exported packs keep {TS} timers and say when a trigger has more than the three "ends early" lines EQLogParser keeps.
 - pets.txt is saved when a pet gets a new owner (a renamed character), not only when a new pet appears, so the next start has the right owner.
