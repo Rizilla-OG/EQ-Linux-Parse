@@ -3,11 +3,13 @@
 // row picked in the meter.
 
 #include "app.h"
+#include "files.h"
 #include "speech.h"
 #include "imgui.h"
 #include "imgui_stdlib.h"
 
 #include <algorithm>
+#include <unordered_set>
 #include <cstdio>
 
 namespace
@@ -111,6 +113,14 @@ bool FightRow (const char *label, const fight_t &fight, bool selected, bool live
 }
 
 const session_t	*clicked_session;		// set by FightList for ClickFight
+char			fight_search[64];		// the search box over the fight list
+std::string		fight_search_lower;		// what it says, lowercased (empty: show all)
+
+// a fight the search box lets through: its NPC's name holds the text, any case
+bool SearchMatches (const fight_t &fight)
+{
+	return fight_search_lower.empty() || Str_Lower(fight.name).find(fight_search_lower) != std::string::npos;
+}
 
 // clicking a fight row: plain picks one, Ctrl adds or removes, Shift picks a range
 void ClickFight (view_t *view, int i)
@@ -138,7 +148,8 @@ void ClickFight (view_t *view, int i)
 		picks.clear();
 		for (int k = std::min(view->pick, i); k <= std::max(view->pick, i); k++)
 		{
-			if (!cfg.hide_small_fights || PlayerTotal(View_Fights(view, clicked_session)[k]) >= SMALL_FIGHT_DAMAGE)
+			const fight_t	&fight = View_Fights(view, clicked_session)[k];
+			if ((!cfg.hide_small_fights || PlayerTotal(fight) >= SMALL_FIGHT_DAMAGE) && SearchMatches(fight))
 				picks.push_back(k);
 		}
 		return;		// the range keeps its first end as the anchor
@@ -180,6 +191,16 @@ void FightList (session_t *session, view_t *view)
 	// a night's summary: every fight shown (or every kill) combined in one
 	enum { COMBINE_NONE, COMBINE_ALL, COMBINE_KILLS };
 	int	combine = COMBINE_NONE;
+	// search the fight list by NPC name; "all" and "kills" then combine just those
+	ImGui::SetNextItemWidth(fight_search[0] ? -ImGui::GetFrameHeightWithSpacing() : -1);
+	ImGui::InputTextWithHint("##fightsearch", "Search NPCs...", fight_search, sizeof(fight_search));
+	if (fight_search[0])
+	{
+		ImGui::SameLine(0, 4);
+		if (ImGui::Button("x##clearsearch", ImVec2(ImGui::GetFrameHeight(), 0)))
+			fight_search[0] = 0;
+	}
+	fight_search_lower = Str_Lower(fight_search);
 	if (view->picks.size() > 1)
 	{
 		ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "%zu fights picked", view->picks.size());
@@ -255,14 +276,16 @@ void FightList (session_t *session, view_t *view)
 	while (totals.size() < list.size())
 		totals.push_back(PlayerTotal(list[totals.size()]));
 
-	// rows to show, newest first; only the ones on screen are drawn
+	// rows to show, newest first; only the ones on screen are drawn. A
+	// picked fight always shows; the search box keeps NPCs whose name matches
 	static std::vector<int>	shown;
 	shown.clear();
+	std::unordered_set<int>	picked_set(view->picks.begin(), view->picks.end());
 	for (int i = (int)list.size() - 1; i >= 0; i--)
 	{
-		bool	picked = view->picks.empty() ? view->pick == i
-			: std::find(view->picks.begin(), view->picks.end(), i) != view->picks.end();
-		if (!cfg.hide_small_fights || totals[i] >= SMALL_FIGHT_DAMAGE || picked)
+		bool	picked = view->picks.empty() ? view->pick == i : picked_set.count(i) > 0;
+		bool	wanted = (!cfg.hide_small_fights || totals[i] >= SMALL_FIGHT_DAMAGE) && SearchMatches(list[i]);
+		if (wanted || picked)
 			shown.push_back(i);
 	}
 	if (combine != COMBINE_NONE)

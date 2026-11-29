@@ -5,6 +5,7 @@ Each heading is a release, and matches its tag on GitHub
 
 ## v0.2.0 (beta), not released yet
 
+- A search box over the fight list: type part of an NPC's name to show only those fights; "all" and "kills" then combine just the matches (every kill of one boss in one click).
 - History no longer drops a kill when the same mob is pulled again the second the last one died.
 - Picking "all" or "kills" no longer re-merges every fight on each new log line (the window stayed choppy).
 - Charts over long spans are drawn in buckets: no more huge memory use or scrambled lines.
