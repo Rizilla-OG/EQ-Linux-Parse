@@ -182,6 +182,7 @@ void	UI_Timeline (const session_t *session, view_t *view);	// the Timeline tab (
 void	UI_Logs (const session_t *session, view_t *view);		// the Hits & deaths tab (app/ui_logs.cpp)
 void	UI_Casts (const session_t *session, view_t *view);		// the Casts tab (app/ui_casts.cpp)
 void	UI_Npcs (const session_t *session, view_t *view);		// the NPCs tab (app/ui_npcs.cpp)
+void	UI_Replay (const session_t *session, const view_t *view);	// the Replay tab (app/ui_replay.cpp)
 void	UI_WhoTable (const session_t *session, const view_t *view, meter_mode_t mode);	// whom healed / hit by (app/ui_who.cpp)
 
 // --- the Log window: chat by channel and whole-log search (app/ui_logview.cpp)

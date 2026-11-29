@@ -1,0 +1,289 @@
+// ui_replay.cpp -- the Replay tab: the shown fight, second by second.
+//
+// Play or scrub through it (1x to 10x); at any second: the meter so far
+// (damage, healing or damage taken), each player's rate over the last 10 s
+// and how their place changed since then, the last few seconds of events,
+// and who was engaged (a hit or heal in the last 6 s). Marks under the scrub
+// bar show deaths and the mob's casts: click one to jump there.
+//
+// Built once per fight from the open log's records (src/replay.cpp), so
+// scrubbing is a lookup. Fights from history days keep totals only: no
+// replay for those.
+
+#include "app.h"
+#include "files.h"
+#include "imgui.h"
+#include "replay.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace
+{
+const int	RATE_SECONDS = 10;		// "last 10 s" rate and rank change
+const int	ENGAGED_SECONDS = 6;
+const int	FEED_SECONDS = 5;
+const int	FEED_MOST = 16;
+
+replay_t		replay;
+view_cache_t	cache;
+double			replay_time;		// seconds into the fight
+bool			playing;
+int				speed = 1;
+int				mode = REPLAY_DAMAGE;
+uint64_t		last_tick_ms;
+
+// a pet's owner: the log's pet list first (pets learned from "/pet who
+// leader" and the like), then warders by their name ("Glaze`s warder")
+std::string OwnerOf (const std::string &name)
+{
+	auto	known = app_session.log.pets.find(name);
+	return known != app_session.log.pets.end() ? known->second : Fight_OwnerOf(name.c_str());
+}
+
+// a player: one capitalised word the log hasn't shown to be an NPC
+bool IsPlayer (const std::string &name)
+{
+	return Fight_IsPlayerName(name.c_str());
+}
+
+std::string Clock (double seconds)
+{
+	char	text[16];
+	int		whole = (int)seconds;
+	snprintf(text, sizeof(text), "%d:%02d", whole / 60, whole % 60);
+	return text;
+}
+
+// one record as a line of the feed, and its color
+std::string EventText (const record_store_t &store, const event_record_t &record, ImVec4 *color)
+{
+	std::string	source = record.source ? store.Name(record.source) : std::string("?");
+	std::string	target = record.target ? store.Name(record.target) : std::string("?");
+	std::string	what = record.spell ? store.Name(record.spell) : std::string();
+	char		amount[32];
+	snprintf(amount, sizeof(amount), "%d", record.amount);
+	*color = ImVec4(0.85f, 0.86f, 0.89f, 1.0f);
+	if (record.type == EV_DEATH)
+	{
+		*color = ImVec4(1.0f, 0.48f, 0.4f, 1.0f);
+		return target + " died" + (record.source ? "  (" + source + ")" : "");
+	}
+	if (record.type == EV_CAST)
+	{
+		*color = ImVec4(0.78f, 0.61f, 0.95f, 1.0f);
+		return source + " begins casting " + what;
+	}
+	if (record.type == EV_HEAL)
+	{
+		*color = ImVec4(0.5f, 0.88f, 0.54f, 1.0f);
+		return source + " heals " + target + "  " + what + "  " + amount;
+	}
+	if (IsPlayer(target))
+		*color = ImVec4(1.0f, 0.7f, 0.5f, 1.0f);		// a player hit
+	return source + " -> " + target + "  " + what + "  " + amount;
+}
+}
+
+void UI_Replay (const session_t *session, const view_t *view)
+{
+	const fight_t	&fight = view->fight;
+	if (fight.Serials().empty() || fight.Serials()[0] == 0)
+	{
+		ImGui::TextDisabled("Replay works for fights in the open log; past days keep totals only.");
+		return;
+	}
+	const record_store_t	&store = session->log.records;
+	std::string	key = fight.name + "|" + std::to_string(fight.start) + "|" + std::to_string(fight.end);
+	if (View_Stale(session, view, key, &cache))
+	{
+		std::string	shown = replay.fight + "|" + std::to_string(replay.start);
+		Replay_Build(store, { fight.name, fight.start, fight.end, fight.Serials() }, OwnerOf, IsPlayer, &replay);
+		if (shown != fight.name + "|" + std::to_string(fight.start))
+		{
+			replay_time = replay.seconds - 1;		// a new fight opens at its end; Play starts it over
+			playing = false;
+		}
+	}
+	if (replay.seconds <= 0)
+		return;
+
+	// playing: move along by the clock
+	uint64_t	now_ms = SDL_GetTicks();
+	if (playing)
+	{
+		replay_time += (now_ms - last_tick_ms) / 1000.0 * speed;
+		if (replay_time >= replay.seconds - 1)
+		{
+			replay_time = replay.seconds - 1;
+			playing = false;
+		}
+	}
+	last_tick_ms = now_ms;
+
+	// controls
+	if (ImGui::Button("< 1s"))
+	{
+		replay_time = std::max(0.0, std::floor(replay_time) - 1);
+		playing = false;
+	}
+	ImGui::SameLine();
+	if (ImGui::Button(playing ? "Pause" : "Play", ImVec2(70, 0)))
+	{
+		if (!playing && replay_time >= replay.seconds - 1)
+			replay_time = 0;
+		playing = !playing;
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("1s >"))
+	{
+		replay_time = std::min((double)replay.seconds - 1, std::floor(replay_time) + 1);
+		playing = false;
+	}
+	ImGui::SameLine(0, 16);
+	for (int choice : { 1, 2, 5, 10 })
+	{
+		char	label[8];
+		snprintf(label, sizeof(label), "%dx", choice);
+		if (ImGui::RadioButton(label, speed == choice))
+			speed = choice;
+		ImGui::SameLine();
+	}
+	ImGui::SameLine(0, 16);
+	static const char	*const modes[] = { "Damage", "Healing", "Taken" };
+	ImGui::SetNextItemWidth(100);
+	ImGui::Combo("##replaymode", &mode, modes, NUM_REPLAY_MODES);
+	ImGui::SameLine(0, 16);
+	ImGui::Text("%s / %s", Clock(replay_time).c_str(), Clock(replay.seconds - 1).c_str());
+
+	// the scrub bar, and the marks under it
+	float	bar_width = ImGui::GetContentRegionAvail().x;
+	ImGui::SetNextItemWidth(bar_width);
+	float	scrub = (float)replay_time;
+	if (ImGui::SliderFloat("##scrub", &scrub, 0.0f, (float)(replay.seconds - 1), ""))
+	{
+		replay_time = scrub;
+		playing = false;
+	}
+	ImVec2		marks_at = ImGui::GetCursorScreenPos();
+	ImDrawList	*draw = ImGui::GetWindowDrawList();
+	float		grab = ImGui::GetStyle().GrabMinSize * 0.5f;
+	for (size_t index = 0; index < replay.marks.size(); index++)
+	{
+		const replay_mark_entry_t	&mark = replay.marks[index];
+		float	x = marks_at.x + grab + (bar_width - 2 * grab) * mark.second / std::max(1, replay.seconds - 1);
+		ImU32	color = mark.kind == MARK_DEATH ? IM_COL32(232, 96, 79, 255) : IM_COL32(176, 122, 232, 255);
+		draw->AddRectFilled(ImVec2(x - 3, marks_at.y), ImVec2(x + 3, marks_at.y + 12), color, 1.0f);
+		ImGui::SetCursorScreenPos(ImVec2(x - 4, marks_at.y));
+		ImGui::PushID((int)index);
+		if (ImGui::InvisibleButton("##mark", ImVec2(8, 12)))
+		{
+			replay_time = mark.second;
+			playing = false;
+		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("%s  %s", Clock(mark.second).c_str(), mark.label.c_str());
+		ImGui::PopID();
+	}
+	ImGui::SetCursorScreenPos(ImVec2(marks_at.x, marks_at.y + 16));
+	ImGui::TextDisabled("marks: red a death, purple the mob casting (click one to jump)");
+
+	int	second = (int)replay_time;
+
+	// the meter as of this second
+	struct row_t
+	{
+		int		player;
+		int64_t	total, earlier;
+	};
+	std::vector<row_t>	rows;
+	for (int player = 0; player < (int)replay.players.size(); player++)
+	{
+		int64_t	total = Replay_Total(replay, mode, player, second);
+		if (total > 0)
+			rows.push_back({ player, total, Replay_Total(replay, mode, player, second - RATE_SECONDS) });
+	}
+	std::sort(rows.begin(), rows.end(), [](const row_t &a, const row_t &b) { return a.total > b.total; });
+	// places 10 s ago, for the arrows
+	std::vector<row_t>	before = rows;
+	std::sort(before.begin(), before.end(), [](const row_t &a, const row_t &b) { return a.earlier > b.earlier; });
+
+	float	left_width = ImGui::GetContentRegionAvail().x * 0.55f;
+	ImGui::BeginChild("replaymeter", ImVec2(left_width, 0));
+	int64_t	top = rows.empty() ? 1 : std::max<int64_t>(1, rows[0].total);
+	if (ImGui::BeginTable("replayrows", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY))
+	{
+		ImGui::TableSetupScrollFreeze(0, 1);
+		ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 22);
+		ImGui::TableSetupColumn(modes[mode], ImGuiTableColumnFlags_WidthStretch);
+		ImGui::TableSetupColumn("So far", ImGuiTableColumnFlags_WidthFixed, 62);
+		ImGui::TableSetupColumn("Last 10s", ImGuiTableColumnFlags_WidthFixed, 62);
+		ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 30);
+		ImGui::TableHeadersRow();
+		for (size_t place = 0; place < rows.size(); place++)
+		{
+			const row_t			&row = rows[place];
+			const std::string	&name = replay.players[row.player];
+			int		cls = Class_Of(name);
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();	ImGui::TextDisabled("%zu", place + 1);
+			ImGui::TableNextColumn();
+			ImVec2	cell = ImGui::GetCursorScreenPos();
+			float	width = ImGui::GetContentRegionAvail().x * (float)row.total / (float)top;
+			class_color_t	color = cls >= 0 ? Class_Color(cls) : class_color_t{ 70, 90, 130 };
+			draw = ImGui::GetWindowDrawList();
+			draw->AddRectFilled(cell, ImVec2(cell.x + width, cell.y + ImGui::GetTextLineHeight()), IM_COL32(color.r, color.g, color.b, 200));
+			if (name == Log_Player())
+				draw->AddRect(cell, ImVec2(cell.x + width, cell.y + ImGui::GetTextLineHeight()), IM_COL32(232, 170, 64, 255));
+			ImGui::Text(" %s%s%s", cls >= 0 ? Class_Short(cls) : "", cls >= 0 ? " " : "", name.c_str());
+			ImGui::TableNextColumn();	ImGui::TextUnformatted(Fmt_Num((double)row.total));
+			ImGui::TableNextColumn();	ImGui::TextUnformatted(Fmt_Num((double)(row.total - row.earlier) / RATE_SECONDS));
+			ImGui::TableNextColumn();
+			int	was = 0;
+			for (int i = 0; i < (int)before.size(); i++)
+			{
+				if (before[i].player == row.player)
+					was = i;
+			}
+			int	moved = was - (int)place;
+			if (moved > 0)
+				ImGui::TextColored(ImVec4(0.37f, 0.83f, 0.42f, 1.0f), "+%d", moved);
+			else if (moved < 0)
+				ImGui::TextColored(ImVec4(0.91f, 0.38f, 0.31f, 1.0f), "%d", moved);
+		}
+		ImGui::EndTable();
+	}
+	ImGui::EndChild();
+	ImGui::SameLine();
+
+	// what just happened, and who was engaged
+	ImGui::BeginChild("replayside", ImVec2(0, 0));
+	ImGui::TextDisabled("The last %d seconds, newest first", FEED_SECONDS);
+	auto	last = std::upper_bound(replay.events.begin(), replay.events.end(), second,
+		[](int at, const replay_event_t &event) { return at < event.second; });
+	int		shown = 0;
+	ImGui::BeginChild("replayfeed", ImVec2(0, -ImGui::GetTextLineHeightWithSpacing() * 5));
+	for (auto it = last; it != replay.events.begin() && shown < FEED_MOST;)
+	{
+		--it;
+		if (it->second <= second - FEED_SECONDS)
+			break;
+		if (it->record >= store.events.size())
+			continue;
+		ImVec4		color;
+		std::string	text = EventText(store, store.events[it->record], &color);
+		ImGui::TextDisabled("%s", Clock(it->second).c_str());
+		ImGui::SameLine();
+		ImGui::TextColored(color, "%s", text.c_str());
+		shown++;
+	}
+	ImGui::EndChild();
+	std::vector<int>	engaged = Replay_Active(replay, store, second, ENGAGED_SECONDS, OwnerOf);
+	ImGui::Separator();
+	ImGui::TextDisabled("Engaged in the last %d s (%zu)", ENGAGED_SECONDS, engaged.size());
+	std::string	names;
+	for (int player : engaged)
+		names += (names.empty() ? "" : ", ") + replay.players[player];
+	ImGui::TextWrapped("%s", names.c_str());
+	ImGui::EndChild();
+}

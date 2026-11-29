@@ -35,7 +35,7 @@ add_executable(eq-linux-parse app/main.cpp app/config.cpp app/meter.cpp app/ui_m
 	app/ui_charts.cpp app/ui_timeline.cpp app/ui_logs.cpp app/ui_casts.cpp
 	app/ui_npcs.cpp app/ui_who.cpp app/ui_logview.cpp
 	app/ui_loot.cpp app/logarchive.cpp app/multichar.cpp
-	app/ui_fct.cpp app/webhook.cpp app/ui_spawns.cpp app/ui_exp.cpp app/report.cpp app/death_recap.cpp app/ui_bests.cpp app/recast.cpp app/ui_settings.cpp app/setup.cpp app/backup.cpp app/buffcheck.cpp app/tray.cpp app/single.cpp app/loot_helper.cpp)
+	app/ui_fct.cpp app/webhook.cpp app/ui_spawns.cpp app/ui_exp.cpp app/report.cpp app/death_recap.cpp app/ui_bests.cpp app/recast.cpp app/ui_settings.cpp app/setup.cpp app/backup.cpp app/buffcheck.cpp app/tray.cpp app/single.cpp app/loot_helper.cpp app/ui_replay.cpp)
 target_link_libraries(eq-linux-parse eqlp_core imgui PkgConfig::X11)
 target_compile_options(eq-linux-parse PRIVATE -Wall -Wextra)
 
