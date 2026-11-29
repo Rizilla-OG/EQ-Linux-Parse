@@ -104,7 +104,7 @@ input[type=range]{width:100%;accent-color:#e8aa40;margin:10px 0 2px}
 <button id="fwd" aria-label="One second forward">1s &#9654;</button>
 <span id="speeds"></span>
 <label class="dim" for="mode">Show</label>
-<select id="mode"><option value="0">Damage</option><option value="1">Healing</option><option value="2">Damage taken</option><option value="3">Damage by spell</option><option value="4">Healing by spell</option></select>
+<select id="mode"><option value="0">Damage</option><option value="1">Healing</option><option value="2">Damage taken</option><option value="3">Damage by spell</option><option value="4">Healing by spell</option><option value="5">What each did</option></select>
 <span class="clock" id="clock"></span>
 </div>
 <label class="dim" for="scrub" style="position:absolute;left:-9999px">Fight time</label>
@@ -112,7 +112,7 @@ input[type=range]{width:100%;accent-color:#e8aa40;margin:10px 0 2px}
 <div class="marks" id="marks"></div>
 <div class="legend"><span style="color:#e8604f">&#9646;</span> a death &nbsp; <span style="color:#b07ae8">&#9646;</span> the mob casting &nbsp; (click a mark to jump)</div>
 <div class="cols">
-<div class="meter"><div class="row head"><span>#</span><span id="what">Damage so far</span><span>Total</span><span>Last 10s</span><span></span></div><div id="rows"></div></div>
+<div class="meter"><div class="row head" id="head"><span>#</span><span id="what">Damage so far</span><span>Total</span><span>Last 10s</span><span></span></div><div id="rows"></div></div>
 <div class="side">
 <div class="box feed"><div class="dim">The last 5 seconds, newest first</div><div id="feed"></div></div>
 <div class="box"><div class="dim" id="engagedTitle"></div><div class="chips" id="engaged"></div></div>
@@ -127,7 +127,61 @@ const char	*const PAGE_BOTTOM = R"PAGE(</script>
 (function () {
 	var data = JSON.parse(document.getElementById('data').textContent);
 	var last = data.seconds - 1;
-	var modeNames = ['Damage', 'Healing', 'Damage taken', 'Damage by spell', 'Healing by spell'];
+	var modeNames = ['Damage', 'Healing', 'Damage taken', 'Damage by spell', 'Healing by spell', 'What each did'];
+	var DOING = 5;
+	// what each did: bits per player per second (1 melee, 2 spell, 4 heal, 8 pet, 16 DoT)
+	var actBits = [1, 1, 2, 2, 4, 8, 16];
+	var doing = data.players.map(function () { return new Array(data.seconds).fill(0); });
+	data.acts.forEach(function (a) { if (a[0] >= 0 && a[0] < data.seconds) doing[a[1]][a[0]] |= actBits[a[2]]; });
+	function doingText(player, s) {
+		var swings = [], misses = 0, rest = [];
+		data.acts.forEach(function (a) {
+			if (a[0] !== s || a[1] !== player) return;
+			var spell = data.spells[a[3]];
+			if (a[2] === 0) {
+				var found = swings.find(function (w) { return w.verb === spell; });
+				if (found) { found.count++; found.sum += a[4]; } else swings.push({ verb: spell, count: 1, sum: a[4] });
+			}
+			else if (a[2] === 1) misses++;
+			else if (a[2] === 2) rest.push('casts ' + spell);
+			else if (a[2] === 3) rest.push(spell + ' ' + a[4]);
+			else if (a[2] === 4) rest.push('heals ' + name(a[5]) + ' ' + a[4] + ' (' + spell + ')');
+			else if (a[2] === 5) rest.push('pet ' + spell + ' ' + a[4]);
+			else if (a[2] === 6) rest.push(spell + ' ticks ' + a[4]);
+		});
+		var parts = swings.map(function (w) { return w.verb + (w.count > 1 ? ' x' + w.count : '') + ' ' + w.sum; });
+		if (misses) parts.push(misses + (misses > 1 ? ' misses' : ' miss'));
+		return parts.concat(rest).join(', ');
+	}
+	function drawDoing(s) {
+		var list = el('rows'); list.textContent = '';
+		var key = add(list, 'div', undefined, 'font-size:12px;padding:2px 4px 6px');
+		add(key, 'span', 'melee  ', 'color:#e0894a'); add(key, 'span', 'spell  ', 'color:#5a9be8');
+		add(key, 'span', 'heal  ', 'color:#6fd07a'); add(key, 'span', 'DoT ticking  ', 'color:#5a9be8;opacity:.5');
+		add(key, 'span', 'the last 20 s, now at the right', 'color:#8b909a');
+		var order = data.players.map(function (p, i) { return i; }).sort(function (a, b) { return data.players[a].name < data.players[b].name ? -1 : 1; });
+		order.forEach(function (i) {
+			var p = data.players[i];
+			var row = add(list, 'div', undefined, 'display:grid;grid-template-columns:110px 124px minmax(0,1fr);align-items:center;gap:6px;padding:1px 4px;font-size:13px');
+			add(row, 'span', p.name, 'color:' + p.color + ';filter:brightness(1.4)' + (p.name === data.you ? ';font-weight:600' : ''));
+			var strip = add(row, 'span', undefined, 'display:flex;gap:1px;height:15px');
+			for (var back = 0; back < 20; back++) {
+				var at = s - 19 + back, bits = at >= 0 && at < data.seconds ? doing[i][at] : 0;
+				var c = add(strip, 'span', undefined, 'display:flex;flex-direction:column;gap:1px;width:5px;background:#282c34');
+				[[1, '#e0894a'], [2, '#5a9be8'], [4, '#6fd07a']].forEach(function (band) {
+					var on = bits & band[0], dot = band[0] === 2 && !on && (bits & 16);
+					add(c, 'span', undefined, 'flex:1;background:' + (on ? band[1] : dot ? 'rgba(90,155,232,.45)' : 'transparent'));
+				});
+			}
+			var text = doingText(i, s);
+			if (!text) {
+				var idle = 0;
+				while (s - idle >= 0 && !(doing[i][s - idle] & 7)) idle++;
+				add(row, 'span', s - idle < 0 ? 'no action yet' : 'no action (' + idle + ' s)', 'color:#8b909a');
+			}
+			else add(row, 'span', text);
+		});
+	}
 	// running totals per mode, player and second, from the per-second amounts
 	var totals = data.amounts.map(function (players) {
 		return players.map(function (pairs) {
@@ -190,6 +244,9 @@ const char	*const PAGE_BOTTOM = R"PAGE(</script>
 		el('what').textContent = modeNames[mode] + ' so far';
 		Array.prototype.forEach.call(el('speeds').children, function (b) { b.className = Number(b.dataset.speed) === speed ? 'on' : ''; });
 		// the meter, and places 10 s ago for the arrows
+		el('head').style.display = mode === DOING ? 'none' : '';
+		if (mode === DOING) drawDoing(s);
+		if (mode !== DOING) {
 		// rows: players, or in a by-spell mode [player, spell] pairs
 		var bySpell = data.spellRows[mode].length > 0;
 		var rows = (bySpell ? data.spellRows[mode] : data.players).map(function (p, i) { return { i: i, now: total(mode, i, s), then: s >= 10 ? total(mode, i, s - 10) : 0 }; })
@@ -212,6 +269,7 @@ const char	*const PAGE_BOTTOM = R"PAGE(</script>
 			var moved = before.indexOf(r.i) - place;
 			add(row, 'span', moved > 0 ? '+' + moved : moved < 0 ? String(moved) : '', 'font-size:11px;color:' + (moved > 0 ? '#5fd36a' : '#e8604f'));
 		});
+		}
 		// the last 5 seconds, newest first, and who was engaged (6 s)
 		var feed = el('feed'); feed.textContent = '';
 		var shown = 0, engaged = {};
@@ -334,6 +392,21 @@ std::string Replay_ExportData (const replay_t &replay, const record_store_t &sto
 			Number(record.amount) };
 		events.items.push_back(row);
 	}
+	// what each player did: [second, player, kind (replay_act_kind_t), spell, amount, target]
+	json_t	acts = Array();
+	for (const replay_act_t &act : replay.acts)
+	{
+		if (act.record >= store.events.size())
+			continue;
+		const event_record_t	&record = store.events[act.record];
+		json_t	row = Array();
+		row.items = { Number(act.second), Number(act.player), Number(act.kind),
+			Number(index_of(record.spell ? store.Name(record.spell) : "?", spells, spell_index)),
+			Number(record.amount),
+			Number(record.target ? index_of(store.Name(record.target), names, name_index) : -1) };
+		acts.items.push_back(row);
+	}
+	set("acts", acts);
 	json_t	name_list = Array(), spell_list = Array();
 	for (const std::string &name : names)
 		name_list.items.push_back(Text(name));

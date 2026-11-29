@@ -445,6 +445,14 @@ void TestFights ()
 					CHECK_EQ(sums[player], Replay_Total(replay, player_mode, (int)player, replay.seconds - 1));
 			}
 			CHECK(!replay.spell_rows[REPLAY_DAMAGE_SPELLS].empty());
+			// what each did: every hit a player landed shows as an action that second
+			CHECK(!replay.acts.empty() && replay.doing.size() == replay.players.size());
+			for (const replay_act_t &act : replay.acts)
+			{
+				CHECK(act.player >= 0 && act.player < (int)replay.players.size() && act.second >= 0 && act.second < replay.seconds);
+				if (act.kind == ACT_MELEE)
+					CHECK(replay.doing[act.player][act.second] & DID_MELEE);
+			}
 
 			// the export: its data reads back, and a name can't end the page's script early
 			replay_look_t	look;

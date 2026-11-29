@@ -36,6 +36,7 @@ void Replay_Build (const record_store_t &store, const replay_fight_t &fight,
 		int	index = (int)replay->players.size();
 		player_index[name] = index;
 		replay->players.push_back(name);
+		replay->doing.push_back(std::vector<uint8_t>(replay->seconds, 0));
 		for (int mode = 0; mode < NUM_REPLAY_MODES; mode++)
 		{
 			if (!Replay_BySpell(mode))
@@ -89,6 +90,34 @@ void Replay_Build (const record_store_t &store, const replay_fight_t &fight,
 			replay->marks.push_back({ second, MARK_MOB_CAST, store.Name(record.spell) });
 			replay->events.push_back({ second, (uint32_t)index });
 			continue;
+		}
+
+		// what each player did this second: hits and heals by the fight,
+		// swings at the mob, and casts by time (a cast names no target)
+		if (!source.empty() && is_player(source))
+		{
+			bool	by_pet = store.Name(record.source) != source;
+			bool	ours = in_fight.count(record.fight) > 0;
+			int		kind = -1;
+			if (record.type == EV_MELEE && ours)
+				kind = by_pet ? ACT_PET : ACT_MELEE;
+			else if (record.type == EV_NUKE && ours)
+				kind = by_pet ? ACT_PET : ACT_NUKE;
+			else if (record.type == EV_MISS && !by_pet && (ours || target == fight.name))
+				kind = ACT_MISS;
+			else if (record.type == EV_CAST && !by_pet)
+				kind = ACT_CAST;
+			else if (record.type == EV_HEAL && ours && record.amount > 0)
+				kind = ACT_HEAL;
+			else if (record.type == EV_DOT && ours)
+				kind = ACT_DOT;
+			if (kind >= 0)
+			{
+				int	who = player(source);
+				replay->acts.push_back({ second, who, kind, (uint32_t)index });
+				static const uint8_t	bits[] = { DID_MELEE, DID_MELEE, DID_SPELL, DID_SPELL, DID_HEAL, DID_PET, DID_DOT };
+				replay->doing[who][second] |= bits[kind];
+			}
 		}
 		if (!in_fight.count(record.fight))
 			continue;

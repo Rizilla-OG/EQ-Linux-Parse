@@ -34,6 +34,37 @@ enum replay_mark_t
 	MARK_MOB_CAST,		// the mob began casting
 };
 
+// what a player did, for "What each did": their own swings and spells,
+// their pet's hits apart (a DoT ticking or a damage shield isn't an action)
+enum replay_act_kind_t
+{
+	ACT_MELEE,		// a hit landed
+	ACT_MISS,		// a swing that missed (or was parried, dodged ...)
+	ACT_CAST,		// "begins casting"
+	ACT_NUKE,		// a spell landed
+	ACT_HEAL,
+	ACT_PET,		// their pet hit
+	ACT_DOT,		// their DoT ticked (cast earlier, not an action this second)
+};
+
+// bits per player per second: what kind of thing they did
+enum
+{
+	DID_MELEE	= 1,
+	DID_SPELL	= 2,
+	DID_HEAL	= 4,
+	DID_PET		= 8,
+	DID_DOT		= 16,
+};
+
+struct replay_act_t
+{
+	int			second;
+	int			player;
+	int			kind;		// replay_act_kind_t
+	uint32_t	record;
+};
+
 struct replay_event_t
 {
 	int			second;		// into the fight
@@ -67,6 +98,8 @@ struct replay_t
 	// row is a player, or in a by-spell mode one of spell_rows[mode]
 	std::vector<std::vector<int64_t>>	totals[NUM_REPLAY_MODES];
 	std::vector<replay_spell_row_t>		spell_rows[NUM_REPLAY_MODES];
+	std::vector<replay_act_t>			acts;		// in order
+	std::vector<std::vector<uint8_t>>	doing;		// [player][second]: DID_ bits
 	std::vector<replay_event_t>			events;		// in order
 	std::vector<replay_mark_entry_t>	marks;
 };
