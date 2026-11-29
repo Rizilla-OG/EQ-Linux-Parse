@@ -15,6 +15,7 @@
 #include "json.h"
 #include "piper_voice.h"
 #include "replay.h"
+#include "replay_export.h"
 #include "settings_backup.h"
 #include "spawns.h"
 #include "spells.h"
@@ -432,6 +433,33 @@ void TestFights ()
 			CHECK(Replay_Total(replay, REPLAY_DAMAGE, 0, -5) == Replay_Total(replay, REPLAY_DAMAGE, 0, 0));		// clamped, not out of range
 			CHECK(Replay_Total(replay, 99, 0, 0) == 0 && Replay_Total(replay, REPLAY_DAMAGE, 999, 0) == 0);
 			CHECK(!replay.events.empty());
+
+			// the export: its data reads back, and a name can't end the page's script early
+			replay_look_t	look;
+			look.you = "Tester";
+			look.when = "2026-11-28 20:00:00";
+			std::string	data = Replay_ExportData(replay, s->log.records, look);
+			json_t		parsed;
+			std::string	error;
+			CHECK(Json_Parse(data.data(), data.size(), &parsed, &error));
+			CHECK(parsed.Get("seconds").Num() == replay.seconds && parsed.Get("players").items.size() == replay.players.size());
+			CHECK(parsed.Get("amounts").items.size() == NUM_REPLAY_MODES && !parsed.Get("events").items.empty());
+			replay_t	sneaky = replay;
+			sneaky.fight = "</script><script>alert(1)</script>";
+			char		page_path[] = "/tmp/eqlp_replay_XXXXXX";
+			close(mkstemp(page_path));
+			CHECK(Replay_ExportHtml(sneaky, s->log.records, look, page_path, &error));
+			FILE		*page = fopen(page_path, "rb");
+			std::string	html;
+			char		chunk[4096];
+			size_t		got;
+			while ((got = fread(chunk, 1, sizeof(chunk), page)) > 0)
+				html.append(chunk, got);
+			fclose(page);
+			size_t	data_start = html.find("<script type=\"application/json\" id=\"data\">");
+			size_t	data_end = html.find("</script>", data_start);
+			CHECK(data_start != std::string::npos && html.find("alert(1)") > data_start && html.find("alert(1)") < data_end);
+			remove(page_path);
 		}
 	}
 

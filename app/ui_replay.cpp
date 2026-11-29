@@ -14,6 +14,7 @@
 #include "files.h"
 #include "imgui.h"
 #include "replay.h"
+#include "replay_export.h"
 
 #include <algorithm>
 #include <cmath>
@@ -32,6 +33,7 @@ bool			playing;
 int				speed = 1;
 int				mode = REPLAY_DAMAGE;
 uint64_t		last_tick_ms;
+std::string		export_status;		// what the last Export replay did
 
 // a pet's owner: the log's pet list first (pets learned from "/pet who
 // leader" and the like), then warders by their name ("Glaze`s warder")
@@ -155,6 +157,47 @@ void UI_Replay (const session_t *session, const view_t *view)
 	ImGui::Combo("##replaymode", &mode, modes, NUM_REPLAY_MODES);
 	ImGui::SameLine(0, 16);
 	ImGui::Text("%s / %s", Clock(replay_time).c_str(), Clock(replay.seconds - 1).c_str());
+	ImGui::SameLine(0, 16);
+	if (ImGui::SmallButton("Export replay..."))
+	{
+		std::string	name = fight.name;
+		for (char &ch : name)
+		{
+			if (!isalnum((unsigned char)ch))
+				ch = '-';
+		}
+		App_ShowSaveDialog(SDL_GetKeyboardFocus(), PICK_REPLAY_EXPORT, "replay-" + name + ".html");
+	}
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("One web page anyone can open in a browser: no install, nothing uploaded.\n"
+			"It holds everyone's names and numbers from this fight.");
+	// a page to write: where the save dialog said
+	std::string	export_to = App_TakePicked(PICK_REPLAY_EXPORT);
+	if (!export_to.empty())
+	{
+		if (export_to.size() < 5 || export_to.compare(export_to.size() - 5, 5, ".html") != 0)
+			export_to += ".html";
+		replay_look_t	look;
+		for (const std::string &player : replay.players)
+		{
+			int				cls = Class_Of(player);
+			class_color_t	color = cls >= 0 ? Class_Color(cls) : class_color_t{ 70, 90, 130 };
+			char			hex[8];
+			snprintf(hex, sizeof(hex), "#%02x%02x%02x", color.r, color.g, color.b);
+			look.tags.push_back(cls >= 0 ? Class_Short(cls) : "");
+			look.colors.push_back(hex);
+		}
+		look.you = Log_Player();
+		tm		date;
+		char	when[32];
+		gmtime_r(&replay.start, &date);
+		strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S", &date);
+		look.when = when;
+		std::string	error;
+		export_status = Replay_ExportHtml(replay, store, look, export_to, &error) ? "Saved " + export_to : "Export failed: " + error;
+	}
+	if (!export_status.empty())
+		ImGui::TextDisabled("%s", export_status.c_str());
 
 	// the scrub bar, and the marks under it
 	float	bar_width = ImGui::GetContentRegionAvail().x;
