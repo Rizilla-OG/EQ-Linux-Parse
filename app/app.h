@@ -1,0 +1,484 @@
+// app.h -- shared state for the EQ-linux-parse window and overlay.
+
+#pragma once
+
+#include "session.h"
+
+#include <SDL3/SDL.h>
+#include <map>
+#include <string>
+#include <vector>
+
+struct ImGuiContext;
+
+// what a meter is ranking
+enum meter_mode_t
+{
+	MODE_DAMAGE,
+	MODE_HEALING,
+	MODE_TANKING,
+	NUM_MODES
+};
+
+// settings saved between runs in ~/.config/eq-linux-parse/eq-linux-parse.ini
+struct config_t
+{
+	std::string	log_path;			// "" = newest live log found under Steam
+	int			main_x, main_y, main_w, main_h;
+	bool		overlay_on;
+	bool		overlay_locked;		// locked: no drag/resize strip
+	int			overlay_x, overlay_y, overlay_w, overlay_h;
+	float		overlay_opacity;	// background only, text stays solid
+	int			overlay_mode;		// meter_mode_t
+	int			overlay_rows;
+	float		font_size;
+	bool		hide_small_fights;
+	int			share_max_chars;		// longest chat line Copy for chat makes
+	std::string	share_head;				// chat line format: the fight part ("{fight} {time} | ...")
+	std::string	share_player;			// each player ("{n}. {name} {total}@{dps} {pct}%")
+	std::string	share_between;			// between parts (" | ")
+	int			share_top;				// at most this many players
+
+	// trigger alerts window: text alerts on top, timer bars under them
+	bool		alerts_on;
+	int			alerts_x, alerts_y, alerts_w, alerts_h;
+	float		alert_seconds;		// how long a text alert stays up
+	float		alert_font_size;
+
+	// speech
+	int			tts_engine;			// tts_engine_t
+	std::string	piper_dir;			// holds the piper binary and espeak-ng-data
+	std::string	piper_voice;		// .onnx voice, its .onnx.json beside it
+	int			espeak_speed;		// words a minute
+	float		piper_speed;		// 1 = normal; Piper's --length_scale is 1 / this
+	float		tts_volume;			// 0..1, also used for sound files
+
+	bool		auto_cast;			// automatic alerts for named mobs' spells
+	bool		buff_alerts;		// "<buff> fading" alerts (on by default)
+	bool		buff_bars;			// buff bars on the alerts window (off by default)
+	int			buff_warn_seconds;	// warn this long before a buff fades
+	std::string	watched_logs;		// other characters' logs for triggers, '|' between paths
+	std::string	alert_windows;		// extra alert windows: "name,x,y,w,h;..."
+	bool		fct_on;				// floating combat text window
+	int			fct_x, fct_y, fct_w, fct_h;
+	bool		class_colors;		// meter bars in class colors
+	bool		class_tags;			// "SHM" before names in the meters
+	bool		target_timers;		// bars for your spells on others
+	int			target_warn_seconds;	// warn this long before your mez/slow fades
+	bool		spawn_bars;			// respawn bars in the Alerts window
+	bool		spawn_speak;		// say "X soon" / "X is up"
+	bool		spawn_all;			// time every mob, not just named ones
+	bool		exp_overlay;		// AA and exp rate line on the overlay
+	std::string	report_webhook;		// where the raid night report posts
+	bool		death_recap;		// "why did I die" in the Alerts window
+	bool		recast_timers;		// bars until your spells and disciplines are ready again
+	bool		recast_speak;		// say "X ready" (recasts of a minute or more)
+	bool		box_merge;			// watched characters' fights count in the parse
+	bool		overlay_autohide;	// locked meter vanishes when there's no fight
+	std::string	frozen_zones;		// zones where buffs don't count down: "nexus;plane of knowledge;..."
+	int			meter_fps;			// redraws a second during a fight (10 when quiet)
+};
+
+extern config_t	cfg;
+
+std::string	Cfg_Dir ();
+std::string	Cfg_DataDir ();			// ~/.local/share/eq-linux-parse
+void		Cfg_Load ();
+void		Cfg_Save ();
+
+enum window_kind_t
+{
+	WINDOW_MAIN,
+	WINDOW_METER,		// the damage/heal/tank overlay
+	WINDOW_ALERTS,		// trigger text and timer bars
+	WINDOW_FCT,			// floating combat text
+};
+
+// one SDL window with its own renderer and ImGui context
+struct ui_window_t
+{
+	SDL_Window		*window;
+	SDL_Renderer	*renderer;
+	ImGuiContext	*imgui;
+	bool			transparent;
+	int				kind;		// window_kind_t
+	std::string		name;		// an extra alert window's name
+	bool			click_through;	// clicks currently fall through to the game
+};
+
+// X11 only: an empty input region so clicks reach the window underneath;
+// false when it can't (another video driver, no SHAPE extension)
+bool	Window_SetClickThrough (SDL_Window *window, bool through);
+
+// which fight a view shows and a pet-folded copy of it, rebuilt only when
+// the session or the pick changes
+struct view_t
+{
+	std::string	day;				// "" = the open log, else a history day "2026-11-28"
+	int			pick;				// index into the shown list, or -1 = live / latest
+	std::vector<int>	picks;		// two or more: those fights combined
+	int			built_version;
+	int			built_pick;
+	std::vector<int>	built_picks;
+	std::string	built_day;
+	int			built_day_version;
+	int			built_opens;		// session->opens when built: a reopened log drops the picks
+	std::vector<std::pair<time_t, std::string>>	pick_ids;	// start + NPC of each pick, to find them again
+	int			combined;			// how many fights the shown one is made of
+	bool		built_live;			// the copy is of the still-open fight
+	fight_t		fight;
+	bool		has_fight;
+	std::string	person;				// row picked for the ability breakdown
+	int			tab;				// meter_mode_t
+	bool		force_tab;			// select `tab` on the next frame (command line)
+};
+
+// what an open fight will be called: the NPC that took the most damage
+std::string	Meter_LiveName (const fight_t &fight);
+
+// everything being fought now merged into one, or when nothing is, the
+// last pull; *is_open says which. Cached until the session changes.
+const fight_t	&Meter_LiveFight (const session_t *session, bool *is_open);
+
+// refreshes view->fight from the session when stale
+void	View_Update (view_t *view, const session_t *session);
+
+// the fights a view lists: the open log's, or a history day's
+const std::vector<fight_t>	&View_Fights (const view_t *view, const session_t *session);
+
+// --- fight history (app/history.cpp)
+void	History_Sync (const session_t *session);		// saves fights that finished since last time
+const std::vector<std::string>	&History_Days ();			// "2026-11-28", newest first
+const std::vector<fight_t>		&History_Day (const std::string &day);
+int		History_DayVersion (const std::string &day);	// bumps when the day's list changes
+std::string	History_DayLabel (const std::string &day);	// "Sat Nov 28"
+
+// one ranked meter line
+struct meter_row_t
+{
+	std::string	name;
+	int64_t		total;
+	double		per_second;
+	double		share;				// 0..1 of the fight's total for this mode
+};
+
+void	Meter_Rows (const fight_t &fight, meter_mode_t mode, std::vector<meter_row_t> *rows);
+
+// fight as one EQ chat line (best players first, cut to fit) or as a
+// tab separated table for spreadsheets (app/share.cpp)
+std::string	Share_ChatLine (const fight_t &fight, meter_mode_t mode, int max_chars);
+std::string	Share_Table (const fight_t &fight, meter_mode_t mode);
+
+// "1.23M", "45.6k", "812"
+const char	*Fmt_Num (double value);
+
+void	UI_Main (session_t *session, view_t *view, bool *quit);
+void	UI_Overlay (session_t *session, view_t *view);
+void	UI_Charts (const session_t *session, view_t *view);		// the Charts tab (app/ui_charts.cpp)
+void	UI_Timeline (const session_t *session, view_t *view);	// the Timeline tab (app/ui_timeline.cpp)
+void	UI_Logs (const session_t *session, view_t *view);		// the Hits & deaths tab (app/ui_logs.cpp)
+void	UI_Casts (const session_t *session, view_t *view);		// the Casts tab (app/ui_casts.cpp)
+void	UI_Npcs (const session_t *session, view_t *view);		// the NPCs tab (app/ui_npcs.cpp)
+void	UI_WhoTable (const session_t *session, const view_t *view, meter_mode_t mode);	// whom healed / hit by (app/ui_who.cpp)
+
+// --- the Log window: chat by channel and whole-log search (app/ui_logview.cpp)
+extern bool	log_window_open;
+void	Chat_Line (const char *line, int len);		// every line, backlog too
+void	Chat_Clear ();								// another log opened
+void	UI_LogWindow (bool *open);
+void	Logview_Shutdown ();						// stops a search in progress
+void	Loot_Line (const char *line, int len, time_t when);	// loot and /random lines (app/ui_loot.cpp)
+void	Loot_Clear ();
+void	UI_LootTab ();
+void	UI_RollsTab ();
+
+// --- archiving old log text (app/logarchive.cpp)
+extern bool	archive_window_open;
+bool		Archive_EqRunning ();				// an eqgame.exe process exists
+bool		Archive_Start (const std::string &path, long long keep_bytes, bool check_eq = true);	// check_eq: tests only skip it
+bool		Archive_Running ();
+float		Archive_Progress ();
+std::string	Archive_Message ();
+void		Archive_Shutdown ();
+void		UI_ArchiveWindow (bool *open);
+
+// --- other characters' logs for triggers (app/multichar.cpp)
+struct Multi_timer_t
+{
+	std::string	name;			// "[Fennick] Mez"
+	uint64_t	start_ms;
+	uint64_t	end_ms;
+	float		warning_seconds;
+};
+extern bool	characters_window_open;
+void	Multi_Sync ();						// open/close watches to match cfg.watched_logs
+void	Multi_Recompile ();					// triggers changed
+void	Multi_Poll (uint64_t now_ms);		// new lines, timers, alerts
+void	Multi_Shutdown ();
+std::vector<Multi_timer_t>	Multi_Timers ();
+void	UI_CharactersWindow (bool *open);
+
+// --- spawn timers (app/ui_spawns.cpp, src/spawns.cpp)
+bool	Npc_IsNamed (const std::string &name);			// "Lord Bob", not "a gnoll" (players aren't ruled out)
+void	Spawns_Init (bool may_save);
+void	Spawns_Line (const log_event_t &event, bool live);	// notes kills
+void	Spawns_Frame ();									// warnings, saving
+void	Spawns_Save ();										// at exit
+std::vector<Multi_timer_t>	Spawns_Timers ();			// bars for the Alerts window
+extern bool	spawns_window_open;
+void	UI_SpawnsWindow (bool *open);
+
+// --- experience and AA rates (app/ui_exp.cpp, src/exp_track.cpp)
+void		Exp_OnLine (const char *line, int len, time_t when);
+void		Exp_Clear ();						// a new log
+std::string	Exp_OverlayLine ();					// "" when nothing known yet
+extern bool	exp_window_open;
+void		UI_ExpWindow (bool *open);
+
+// --- personal bests (app/ui_bests.cpp, src/bests.cpp)
+void		Bests_Init (bool may_save);
+void		Bests_Frame (const session_t *session);		// counts newly closed fights
+void		Bests_Save ();
+std::string	Bests_OverlayLine (const view_t *view);		// "" when no best for this fight
+extern bool	bests_window_open;
+void		UI_BestsWindow (bool *open);
+
+// --- your recasts (app/recast.cpp)
+void	Recast_Line (const char *line, int len, const log_event_t &event);
+void	Recast_Frame ();						// "ready" alerts
+void	Recast_Clear ();
+std::vector<Multi_timer_t>	Recast_Timers ();
+
+// --- settings (app/ui_settings.cpp)
+extern bool	settings_window_open;
+void	UI_SettingsWindow (bool *open);
+void	UI_SpeechSettings ();					// the voice row (ui_triggers.cpp)
+
+// --- why did I die (app/death_recap.cpp)
+void	DeathRecap_Line (const log_event_t &event, bool live);
+void	DeathRecap_ShowLast (const session_t *session);	// your last death in the log (or a sample)
+bool	DeathRecap_Draw (const session_t *session, float width);
+
+// --- raid night report (app/report.cpp)
+extern bool	report_window_open;
+void		UI_ReportWindow (const session_t *session, bool *open);
+std::string	Zone_At (time_t when);					// the zone you were in then ("" = not known)
+void		Zone_Clear ();
+std::vector<std::string>	Loot_Between (time_t from, time_t to);	// "Brakka: Shadowed Blade (Overlord Vexxa)"
+
+// --- webhooks (app/webhook.cpp)
+void	Webhook_Post (const std::string &url, const std::string &text);	// https only, via curl
+void	Webhook_Tick ();										// reaps finished posts
+
+// --- floating combat text (app/ui_fct.cpp)
+void	Fct_Event (const log_event_t &event, uint64_t now_ms);	// live events only
+void	UI_Fct ();
+
+// --- triggers (app/alerts.cpp, app/ui_triggers.cpp)
+
+struct trigger_engine_t;
+extern trigger_engine_t	trigger_engine;
+
+// a text alert on screen
+struct shown_alert_t
+{
+	std::string	text;
+	uint64_t	until_ms;
+	int			priority;
+	std::string	window;			// alert window it shows in ("" = main)
+};
+
+// extra alert windows ("Raid calls"), kept in cfg.alert_windows
+struct alert_window_t
+{
+	std::string	name;
+	int			x, y, w, h;
+};
+std::vector<alert_window_t>	AlertWindows_Get ();
+void		AlertWindows_Set (const std::vector<alert_window_t> &windows);
+std::string	AlertWindows_Resolve (const std::string &name);	// "" unless it names an existing window
+extern bool	alert_windows_open;
+void		UI_AlertWindowsManager (bool *open);
+extern std::vector<shown_alert_t>	shown_alerts;
+
+extern session_t	app_session;		// the log being followed (main.cpp)
+extern std::string	current_zone;		// from "You have entered <zone>."
+extern std::string	current_log;		// the log being followed
+
+void	Alerts_Init ();					// loads triggers.txt, starts speech
+void	Alerts_Shutdown ();
+void	Alerts_SetPlayer (const char *name);
+void	Alerts_SaveTriggers ();			// writes triggers.txt and recompiles
+void	Alerts_OnLine (const char *line, int len, bool live, const log_event_t *event, void *user);	// session_t hook
+void	Alerts_Frame (uint64_t now_ms);	// timers, speech, sounds, expiring text
+void	Alerts_Replay (const char *path, int last_lines);	// old lines through the triggers
+void	Alerts_Test (const std::string &display, const std::string &speak, const std::string &sound, int priority);
+
+void	UI_Alerts (const std::string &window);
+
+// what a detail view (Charts, Timeline...) last built, so it rebuilds only when needed
+struct view_cache_t
+{
+	std::string	key;				// what it showed: fight, person, options
+	uint64_t	at_ms = 0;
+	int			opens = -1;			// session->opens it was built from
+	size_t		records = 0;		// event records it saw
+};
+// true (and the cache updated) when the view must rebuild: the log was reopened
+// (old record indexes are void), what it shows changed, or new lines came for a
+// live fight (at most once a second). A finished fight never changes.
+bool	View_Stale (const session_t *session, const view_t *view, const std::string &key, view_cache_t *cache);	// an alerts overlay window ("" = the main one)
+
+// --- automatic mob spell alerts (app/autocast.cpp)
+
+struct mob_spell_t
+{
+	std::string			mob;
+	std::string			spell;
+	bool				muted = false;
+	int					fixed_interval = 0;		// seconds set by hand, 0 = learn it
+	int					saved_interval = 0;		// learned in an earlier log
+	std::vector<int>	gaps;					// seconds between recent casts
+	time_t				last_cast = 0;
+	int					casts = 0;
+};
+
+// a "next cast" bar started by an automatic alert
+struct auto_timer_t
+{
+	std::string	name;			// "Lord Inquisitor Seru: Torturing Winds"
+	std::string	spell;
+	uint64_t	start_ms;
+	uint64_t	end_ms;
+	bool		warned;
+};
+extern std::vector<auto_timer_t>	auto_timers;
+
+void	AutoCast_Load ();
+void	AutoCast_Save ();				// only writes when something changed
+void	AutoCast_SetDirty ();
+void	AutoCast_Line (const log_event_t &event, bool live, bool trigger_fired, uint64_t now_ms);
+void	AutoCast_Tick (uint64_t now_ms);
+float	AutoCast_WarnSeconds ();
+int		MobSpell_Interval (const mob_spell_t &mob_spell);	// timer used: fixed, else learned, else saved
+int		MobSpell_Learned (const mob_spell_t &mob_spell);	// from this log's casts, 0 = not yet / not steady
+bool	MobSpell_Irregular (const mob_spell_t &mob_spell);	// enough casts, but no steady pace
+std::map<std::string, mob_spell_t>	&MobSpells ();
+
+// --- player classes (app/classes.cpp)
+
+enum
+{
+	CLASS_WAR, CLASS_CLR, CLASS_PAL, CLASS_RNG, CLASS_SHD, CLASS_DRU, CLASS_MNK, CLASS_BRD,
+	CLASS_ROG, CLASS_SHM, CLASS_NEC, CLASS_WIZ, CLASS_MAG, CLASS_ENC, CLASS_BST, CLASS_BER,
+	NUM_CLASSES
+};
+
+struct class_color_t
+{
+	unsigned char	r, g, b;
+};
+
+void		Class_Load ();
+void		Class_Save ();
+void		Class_Line (const char *line, int len, const log_event_t &event);	// every line, backlog too
+int			Class_Of (const std::string &name);			// CLASS_*, -1 = not known yet
+void		Class_Set (const std::string &name, int cls);	// by hand; -1 forgets
+const char	*Class_Short (int cls);						// "MNK"
+const char	*Class_Long (int cls);						// "Monk"
+class_color_t	Class_Color (int cls);
+
+// --- buff timers on you (app/buffs.cpp); times are on the log's clock
+
+struct active_buff_t
+{
+	std::string	name;
+	std::string	fade;			// the line that ends it
+	time_t		start;
+	time_t		end;			// 0 = lasts until it fades
+	bool		warned;
+	std::string	caster;			// who cast it on you ("" = not seen)
+};
+extern std::vector<active_buff_t>	active_buffs;
+bool	Buffs_ZoneFreezes (const std::string &zone);		// a zone where buffs don't count down
+void	Buffs_ZoneTime (time_t now);
+void	Buffs_SetZone (const std::string &zone);			// on "You have entered ..."
+// learned lengths, and forgetting them (after new gear)
+int		Buffs_LearnedOnYou ();		// buffs on you, per caster
+void	Buffs_ResetOnYou ();
+int		Buffs_LearnedMine ();		// your spells on others, this character
+void	Buffs_ResetMine ();
+
+struct buff_pref_t
+{
+	bool	known = false;
+	bool	bar = true;
+	bool	speak = false;
+	int		learned = 0;		// seconds it really lasted on you, 0 = not yet
+};
+
+void	Buffs_Init (const std::string &log_path);	// loads the spell data next to the log
+void	Buffs_Line (const char *line, int len, const log_event_t &event, bool live);
+void	Buffs_Tick (bool speak);
+void	Buffs_Save ();
+void	Buffs_SetDirty ();
+bool	Buffs_Ready ();
+time_t	Buffs_Now ();					// now on the log's clock
+int		Buffs_DataLength (const std::string &name);	// from the spell file, -1 = until removed
+bool	Buffs_IsBuff (const std::string &name);		// beneficial in the spell file
+std::map<std::string, buff_pref_t>	&Buffs_Prefs ();
+
+// "Your <spell> spell has worn off of <target>." alerts, per spell
+struct worn_pref_t
+{
+	bool	alert = true;
+	int		seen = 0;
+};
+std::map<std::string, worn_pref_t>	&Buffs_WornPrefs ();
+
+// your spells on someone else (mez, slow, DoTs on mobs; buffs on players)
+struct target_timer_t
+{
+	std::string	spell;
+	std::string	target;
+	time_t		start;
+	time_t		end;		// log clock
+	bool		warned;
+	bool		on_npc;
+};
+extern std::vector<target_timer_t>	target_timers;
+
+struct target_pref_t
+{
+	bool	bar = true;
+	bool	warn = false;		// "<spell> fading on <target>"
+	int		seen = 0;
+};
+std::map<std::string, target_pref_t>	&Buffs_TargetPrefs ();
+
+struct spell_db_t;
+const spell_db_t	&Spells_Db ();		// EQ's spell data, loaded by Buffs_Init
+void	UI_TriggerEditor (bool *open);	// editor, a window inside the main window
+void	Triggers_Import (const char *path);	// adds a pack to the editor (unsaved)
+extern bool	trigger_editor_open;
+
+// file dialogs answer later, from another thread; each purpose has a slot
+enum pick_t
+{
+	PICK_LOG,
+	PICK_TRIGGER_PACK,
+	PICK_SOUND,
+	NUM_PICKS
+};
+
+// opens a log for every part of the app at once (fights, buffs, {C},
+// "Test on my log"); remember = keep it as the log to open next time.
+// false leaves the current log as it was.
+bool		App_OpenLog (const std::string &path, bool remember);
+
+void		App_ShowOpenDialog (SDL_Window *parent, pick_t purpose);
+
+// copies part of the main window (x, y, w, h in window pixels) to the
+// clipboard as a PNG once this frame is on screen
+void		App_RequestImageCopy (int x, int y, int w, int h);
+std::string	App_TakePicked (pick_t purpose);		// "" until something was picked

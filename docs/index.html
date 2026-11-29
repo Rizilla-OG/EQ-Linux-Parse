@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EQ-linux-parse: an EverQuest log parser and overlay for Linux</title>
+<meta name="description" content="EQ-linux-parse reads your EverQuest log as you play: damage, healing and tanking meters, an in-game overlay, spoken trigger alerts, spell and buff timers, and fight history. Native Linux, C++.">
+<meta property="og:title" content="EQ-linux-parse">
+<meta property="og:description" content="A fast, native Linux log parser and overlay for EverQuest: meters, triggers that talk, timers and fight history.">
+<meta property="og:image" content="https://rizilla-og.github.io/EQ-Linux-Parse/assets/img/og.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<!--
+  Updated 2026-11-29.
+  Screenshots come from the made-up demo log (docs/demo, tools/make_demo_log.py),
+  rendered with `eq-linux-parse --shot DIR`. No real player names appear.
+-->
+
+<nav class="sitenav" aria-label="Sections">
+  <div class="wrap">
+    <a class="brand" href="#top">EQ<span>-linux-</span>parse</a>
+    <a href="#features">Features</a>
+    <a href="#tour">Tour</a>
+    <a href="#triggers">Triggers</a>
+    <a href="#install">Install</a>
+    <a href="#faq">FAQ</a>
+    <a href="roadmap.html">Roadmap</a>
+    <a href="https://github.com/Rizilla-OG/EQ-Linux-Parse/wiki">Wiki</a>
+    <a href="https://github.com/Rizilla-OG/EQ-Linux-Parse/discussions">Discussions</a>
+  </div>
+</nav>
+
+<header class="hero wrap" id="top">
+  <div class="badge">EQLOGPARSER FEATURE SET · PRE-RELEASE</div>
+  <h1>EQ-linux-<span>parse</span></h1>
+  <p class="tagline">Your EverQuest log, parsed live, on Linux</p>
+  <p class="sub">A native log parser and overlay for EverQuest Live and the TLP servers. Damage, healing and
+    tanking meters, a see-through overlay over the game, trigger alerts read aloud, spell and buff timers,
+    and every fight kept by day. It's written in C++ and reads a 128 MB log in about two seconds.</p>
+  <div class="pill-row">
+    <span class="pill">C++17</span><span class="pill">SDL3 + Dear ImGui</span><span class="pill">PCRE2 JIT triggers</span>
+    <span class="pill">Piper voices</span><span class="pill">EQLogParser + GINA packs</span><span class="pill">MIT licensed</span>
+  </div>
+  <div class="buttons">
+    <a class="btn primary" href="#install">Install</a>
+    <a class="btn ghost" href="roadmap.html">Roadmap</a>
+    <a class="btn ghost" href="https://github.com/Rizilla-OG/EQ-Linux-Parse">View on GitHub</a>
+  </div>
+  <figure class="hero-shot">
+    <img src="assets/img/hero.jpg" width="1600" height="900"
+      alt="The main window with a damage meter for a boss fight, beside the DPS overlay, a 'Raid calls' alert window counting down the next Shadow Tempest, and the main alerts window">
+    <figcaption>
+      <p>The main window, and three overlays as they sit over the game: the DPS meter, a
+        "Raid calls" window with a boss timer and its call, and the main Alerts window. The names come from a made-up
+        demo log.</p>
+    </figcaption>
+  </figure>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Features</h2>
+    <p class="lead">Everything EQLogParser does for a raid night, except GINA's Quick Share (it needs GINA's own server), plus
+      things it doesn't do: spawn timers that learn, recast timers, a raid night report, death recaps, personal bests and
+      boxed parses. It runs natively on Linux, with no Wine and no .NET.</p>
+    <div class="features">
+      <div class="feature"><span class="icon" aria-hidden="true">⚔️</span><h3>Damage, healing, tanking</h3>
+        <p>A fight for each mob, split on its own. You get DPS, share, melee and spell/DoT, damage shields, biggest hit,
+          crits, overheal, and avoidance with misses, dodges, parries and ripostes. Click a name for its abilities.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🐺</span><h3>Pets fold into owners</h3>
+        <p>Pet damage counts for its owner. Pets are learned from <code>/pet who leader</code> and other log lines, and
+          saved for good: a pet's name never changes.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🪟</span><h3>See-through overlay</h3>
+        <p>A DPS meter over the game in class colors, with you outlined. Click through it once it's locked. You can add more alert
+          windows and floating combat text.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🗣️</span><h3>Triggers that talk</h3>
+        <p>Regex or plain-text patterns, compiled with the PCRE2 JIT. Text on screen, a natural Piper voice or espeak-ng,
+          sounds, countdown bars with warnings, and a cancel line.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">📦</span><h3>Import trigger packs</h3>
+        <p>EQLogParser <code>.tgf</code> packs and GINA <code>.gtp</code> packages load as they are. A 2,700-trigger
+          raid pack runs with no slowdown.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">⏳</span><h3>Spell and buff timers</h3>
+        <p>Mob spells are spotted and timed on their own from the game's spell file. A warning comes before your buffs
+          fade, and "worn off" names the person you cast it on.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">📈</span><h3>Charts and timelines</h3>
+        <p>Damage, healing and damage taken per second, plus hit sizes. Each player's spells, songs,
+          disciplines and deaths are laid out along the fight.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">💀</span><h3>Death recaps</h3>
+        <p>Who died, what killed them, and the 20 seconds before it. Anyone's hit log, hit by hit.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">📜</span><h3>Fight history</h3>
+        <p>Every fight saved by day in plain text. Shift-click fights to combine them, timed only while you're fighting;
+          the gaps between pulls don't count.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">💬</span><h3>Chat, loot and rolls</h3>
+        <p>Chat by channel, a search of the whole log, every loot line, and <code>/random</code> rolls with the winner
+          on top.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">👥</span><h3>Boxing</h3>
+        <p>Your triggers run on your other characters' logs too, each alert tagged with that character's name. Tick
+          one box and their fights join your parse, each counted from their own log, so nothing counts twice.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🕰️</span><h3>Spawn timers that learn</h3>
+        <p>Kill a named twice and it knows the respawn, from the shortest gap between kills, or type one in.
+          A bar counts down in your zone, and "soon" and "up" alerts come when it's back.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">✨</span><h3>Exp and AA rates</h3>
+        <p>Kills per hour, AA points per hour, time per AA and when the next one should come. Optionally a line on
+          the overlay: <code>AA 6.0/h · next ~4m</code>.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🏰</span><h3>Raid night report</h3>
+        <p>The whole night on one page: kills with zone, time, DPS and top three, every death and its killer,
+          loot and attendance. Copy it for Discord, copy it as a picture, or post it to a webhook.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🩸</span><h3>Why did I die?</h3>
+        <p>When you die, the Alerts window shows your last 10 seconds: the killer, every hit and heal, and who
+          hurt most. <em>Show my last death</em> brings it back later.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🏆</span><h3>Personal bests</h3>
+        <p>Your best DPS on every named, kept for good. While you fight one, the overlay shows your best beside your
+          DPS now, and it calls out a new best.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🔁</span><h3>Recast timers</h3>
+        <p>Spells and disciplines you use get a bar until they're ready again, timed from the game's own spell file.
+          A fizzle drops the bar, and a voice says when the long ones are back.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">📋</span><h3>Share a parse</h3>
+        <p>A one-line summary sized for EQ chat, in a format you choose. Or copy the whole table for a spreadsheet,
+          or as a picture to paste in Discord.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="tour">
+  <div class="wrap">
+    <h2>A tour</h2>
+    <p class="lead">One boss fight from the demo log, tab by tab. Every view has the same fight list on the left, and the
+      tabs show it a different way.</p>
+    <div class="tabs-nav" role="tablist" aria-label="Main window tabs">
+      <button role="tab" aria-selected="true" aria-controls="t-damage" id="b-damage">Damage</button>
+      <button role="tab" aria-selected="false" aria-controls="t-healing" id="b-healing">Healing</button>
+      <button role="tab" aria-selected="false" aria-controls="t-tanking" id="b-tanking">Tanking</button>
+      <button role="tab" aria-selected="false" aria-controls="t-charts" id="b-charts">Charts</button>
+      <button role="tab" aria-selected="false" aria-controls="t-timeline" id="b-timeline">Timeline</button>
+      <button role="tab" aria-selected="false" aria-controls="t-deaths" id="b-deaths">Hits &amp; deaths</button>
+      <button role="tab" aria-selected="false" aria-controls="t-casts" id="b-casts">Casts</button>
+      <button role="tab" aria-selected="false" aria-controls="t-npcs" id="b-npcs">NPCs</button>
+      <button role="tab" aria-selected="false" aria-controls="t-combined" id="b-combined">Combined</button>
+      <button role="tab" aria-selected="false" aria-controls="t-log" id="b-log">Log window</button>
+      <button role="tab" aria-selected="false" aria-controls="t-report" id="b-report">Raid report</button>
+      <button role="tab" aria-selected="false" aria-controls="t-spawns" id="b-spawns">Spawn timers</button>
+      <button role="tab" aria-selected="false" aria-controls="t-bests" id="b-bests">Personal bests</button>
+      <button role="tab" aria-selected="false" aria-controls="t-exp" id="b-exp">Experience</button>
+    </div>
+    <div class="tab-panel on" role="tabpanel" id="t-damage" aria-labelledby="b-damage"><figure>
+      <img src="assets/img/damage.png" width="1100" height="680" loading="lazy" alt="Damage meter for Overlord Vexxa: fourteen players with class tags and colors">
+      <figcaption>Damage: class tags and colors, DPS over the time each player was fighting, melee against spell/DoT, damage shields and each
+        player's biggest hit. Click a name for that player's abilities.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-healing" aria-labelledby="b-healing"><figure>
+      <img src="assets/img/healing.png" width="1100" height="680" loading="lazy" alt="Healing meter with a shaman's heals broken down by spell and by target">
+      <figcaption>Healing: each healer's total, heals per second and overheal. Pick one to see their heals by spell and by whom they healed.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-tanking" aria-labelledby="b-tanking"><figure>
+      <img src="assets/img/tanking.png" width="1100" height="680" loading="lazy" alt="Tanking meter showing damage taken and what each player avoided">
+      <figcaption>Tanking: damage taken, and swings avoided by miss, dodge, parry, riposte and block. Pick a player to see who hit them.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-charts" aria-labelledby="b-charts"><figure>
+      <img src="assets/img/charts.png" width="1100" height="680" loading="lazy" alt="Damage per second lines for the top players and a hit-size bar chart">
+      <figcaption>Charts: damage, healing or damage taken per second across the fight, smoothed or raw, top players or picked ones. Below that, hit sizes, with crits in gold.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-timeline" aria-labelledby="b-timeline"><figure>
+      <img src="assets/img/timeline.png" width="1100" height="680" loading="lazy" alt="Timeline with one row per player and a tick for each spell, song or discipline">
+      <figcaption>Timeline: one row per player, with a mark for every spell, song and discipline and a red cross for each death. Filter by spell or ability.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-deaths" aria-labelledby="b-deaths"><figure>
+      <img src="assets/img/deaths.png" width="1100" height="680" loading="lazy" alt="Deaths list and a player's hit log">
+      <figcaption>Hits &amp; deaths: who died and what killed them, the 20 seconds before each death, and anyone's hit log (by them, on them, misses included).</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-casts" aria-labelledby="b-casts"><figure>
+      <img src="assets/img/casts.png" width="1100" height="680" loading="lazy" alt="Cast counts per player and spell">
+      <figcaption>Casts: who cast what, how often, searchable. Spells, bard songs and abilities ("activates") are counted apart.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-npcs" aria-labelledby="b-npcs"><figure>
+      <img src="assets/img/npcs.png" width="1100" height="680" loading="lazy" alt="Each mob's damage taken, avoidance, resists and taunts">
+      <figcaption>NPCs: each mob's damage taken, how often it avoided hits, what it resisted, taunts on it, and who hurt it most.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-combined" aria-labelledby="b-combined"><figure>
+      <img src="assets/img/combined.png" width="1100" height="680" loading="lazy" alt="Four fights picked in the list and shown as one parse">
+      <figcaption>Combined: Shift- or Ctrl-click fights (or use <strong>all</strong> or <strong>kills</strong>) to see them as one parse. DPS covers only the time spent fighting.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-log" aria-labelledby="b-log"><figure>
+      <img src="assets/img/logwin.png" width="1100" height="680" loading="lazy" alt="Log window with chat by channel">
+      <figcaption>Log window: chat by channel (raid, guild, group, tells and more), a search of the whole log file, loot, and <code>/random</code> rolls.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-report" aria-labelledby="b-report"><figure>
+      <img src="assets/img/report.png" width="1100" height="680" loading="lazy" alt="Raid night report with three kills, two deaths, loot and attendance">
+      <figcaption>Raid night report (<strong>File &gt; Raid night report</strong>): a night from 6 am to 6 am. Each death counts once, at the biggest kill going on, and the whole thing copies as Discord text or posts to a webhook.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-spawns" aria-labelledby="b-spawns"><figure>
+      <img src="assets/img/spawns.png" width="1100" height="680" loading="lazy" alt="Spawn timers window with Captain Morvane's learned 10 minute respawn">
+      <figcaption>Spawn timers (<strong>Log &gt; Spawn timers</strong>): Captain Morvane was killed twice ten minutes apart, so the respawn is 10:00. Type a time to set one yourself, or click <em>killed now</em>.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-bests" aria-labelledby="b-bests"><figure>
+      <img src="assets/img/bests.png" width="1100" height="680" loading="lazy" alt="Personal bests window listing best DPS per named mob">
+      <figcaption>Personal bests (<strong>Log &gt; Personal bests</strong>): your best DPS on each named, the date, your last DPS as a share of your best, and kills.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-exp" aria-labelledby="b-exp"><figure>
+      <img src="assets/img/exp.png" width="1100" height="680" loading="lazy" alt="Experience window with kills, AA points per hour and time per AA">
+      <figcaption>Experience (<strong>Log &gt; Experience</strong>): a session starts after 30 minutes away. EverQuest shows the exp percent only now and then, so the window counts kills and adds up the percent where it's shown.</figcaption></figure></div>
+
+    <h3 style="margin-top:40px">Overlays, as they look over the game</h3>
+    <p class="note">The overlays are see-through. Unlock them to drag and resize them, then lock them and the mouse clicks straight
+      through to EverQuest. Locked, they're fully invisible while they have nothing to show: the meter fades out 30 seconds after
+      a fight and comes back with the next one.</p>
+    <div class="overlays">
+      <figure><img src="assets/img/overlay-live.png" width="300" height="230" loading="lazy" alt="DPS overlay with class-colored bars">
+        <figcaption>DPS overlay: the current or last fight, with you outlined.</figcaption></figure>
+      <figure><img src="assets/img/alerts-raid-live.png" width="300" height="160" loading="lazy" alt="An alert window showing a countdown to the next Shadow Tempest">
+        <figcaption>A named alert window ("Raid calls"). Each trigger picks the window it shows in.</figcaption></figure>
+      <figure><img src="assets/img/alerts-live.png" width="380" height="260" loading="lazy" alt="Main alerts window with tells and deaths">
+        <figcaption>The main Alerts window: tells, deaths, buffs fading, mob spells, spawn and recast bars.</figcaption></figure>
+      <figure><img src="assets/img/death-recap.png" width="372" height="217" loading="lazy" alt="Death recap: died to Captain Morvane, hits and heals of the last 10 seconds">
+        <figcaption>The death recap, in the Alerts window for 20 seconds after you die.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="triggers">
+  <div class="wrap">
+    <h2>Triggers</h2>
+    <p class="lead">Write a pattern, choose what to show and say, and add a timer if you like. Plain text is matched in any case;
+      tick <em>Regex</em> for full PCRE2. Or import the pack your guild already uses.</p>
+    <div class="two-col">
+      <div>
+        <div class="table-scroll"><table class="commands">
+          <thead><tr><th>Code</th><th>Matches, and shows as</th></tr></thead>
+          <tbody>
+            <tr><td><code>{C}</code></td><td>your character's name</td></tr>
+            <tr><td><code>{S}</code> <code>{S1}</code>…</td><td>any text, shown again as <code>{S}</code></td></tr>
+            <tr><td><code>{N}</code> <code>{N1}</code>…</td><td>a whole number</td></tr>
+            <tr><td><code>{N&gt;=50}</code> <code>{10&lt;=N2&lt;20}</code></td><td>a number that must pass the test</td></tr>
+            <tr><td><code>{TS}</code></td><td>a time like <code>90</code>, <code>1:30</code> or <code>2m:10s</code>; it sets the timer's length</td></tr>
+            <tr><td><code>(?&lt;who&gt;…)</code></td><td>a regex named group, shown as <code>{who}</code></td></tr>
+            <tr><td><code>{L}</code></td><td>the whole line</td></tr>
+            <tr><td><code>{COUNTER}</code></td><td>how many times in a row it fired (gaps under 10 s)</td></tr>
+            <tr><td><code>{var:adds}</code></td><td>a variable another trigger set or counted</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div>
+        <h3>Example: a boss AE</h3>
+<pre><code>Pattern   {S} begins casting Shadow Tempest
+Show      TEMPEST - spread out!
+Say       Tempest, spread
+Window    Raid calls
+Timer     30 s  "Next Shadow Tempest"
+          warn at 5 s: "Tempest in five"
+</code></pre>
+        <p class="note">Also on each trigger: a line that must come just before, a lockout, what to do when it fires again
+          (restart or ignore the timer), the characters it's for, a variable to set or count, an "only if"
+          condition such as <code>adds &gt;= 3</code>, and a webhook for Discord.</p>
+        <p class="note">Mob spells need no trigger: when a mob begins casting, its spell is looked up in the game's spell file
+          and timed on its own.</p>
+      </div>
+    </div>
+    <figure class="hero-shot" style="margin-top:32px">
+      <img src="assets/img/triggers.png" width="1100" height="680" loading="lazy" alt="The trigger editor with a folder tree on the left and the Shadow Tempest trigger open on the right">
+      <figcaption><p>The trigger editor: folders from imported packs on the left, every setting on the right, with a <em>Test</em>
+        line to try a pattern against.</p></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>Install</h2>
+    <p class="lead">For now it's built from source. Packages may come later (see the <a href="roadmap.html">roadmap</a>).</p>
+    <div class="two-col">
+      <div>
+        <h3>1. Build</h3>
+        <p class="note">Needs a C++17 compiler, CMake 3.20+, SDL3, PCRE2, zlib, libzip and X11 (libX11, libXext). On Arch or CachyOS:</p>
+<pre><code>sudo pacman -S --needed cmake sdl3 pcre2 zlib libzip libx11 libxext
+git clone https://github.com/Rizilla-OG/EQ-Linux-Parse
+cd EQ-linux-parse
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+./build/eqlp_tests tests/fixtures   # optional
+./build/eq-linux-parse</code></pre>
+      </div>
+      <div>
+        <h3>2. Play</h3>
+        <p class="note">Type <code>/log on</code> in EverQuest. The parser finds the newest <code>eqlog_*.txt</code> in Steam's
+          EverQuest folder, or use <strong>File &gt; Open log</strong>. Play windowed or borderless so the overlays show on top,
+          then pick <strong>Overlay &gt; Lock in place</strong>.</p>
+        <h3>3. A voice (optional)</h3>
+        <p class="note">For a natural voice, unpack <a href="https://github.com/rhasspy/piper/releases">Piper</a> to
+          <code>~/.local/share/eq-linux-parse/piper</code> and put a voice such as <code>en_US-amy-medium</code> in
+          <code>…/voices</code>. For a tiny robotic one, install <code>espeak-ng</code>. Sounds play through PipeWire.</p>
+      </div>
+    </div>
+    <h3 style="margin-top:32px">Where things are kept</h3>
+    <div class="table-scroll"><table>
+      <thead><tr><th>What</th><th>Where</th></tr></thead>
+      <tbody>
+        <tr><td>Settings, triggers, pets, classes, learned mob spells, buff choices</td><td>~/.config/eq-linux-parse/</td></tr>
+        <tr><td>Fight history (a file per day), log archives, Piper and voices</td><td>~/.local/share/eq-linux-parse/</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">All of it is plain text, so you can back it up, look through it or share it.</p>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>Questions</h2>
+    <div class="faq">
+      <details><summary>Does it work on Wayland?</summary>
+        <p>Yes, through XWayland. Wayland doesn't let a window stay on top or place itself, so the app uses X11 for its
+          windows. You won't notice it, apart from needing the game windowed or borderless.</p></details>
+      <details><summary>Will it slow down with my huge log?</summary>
+        <p>EverQuest adds to one log file forever. At start the parser reads only the last 128 MB (about two seconds), then
+          follows new lines as they come. <strong>File &gt; Archive old log</strong> zips the old part away, and won't run while
+          EverQuest is open.</p></details>
+      <details><summary>Can I use my guild's EQLogParser or GINA triggers?</summary>
+        <p>Yes. <strong>Import…</strong> in the trigger editor takes <code>.tgf</code> packs from EQLogParser and <code>.gtp</code>
+          packages from GINA, with their folders, timers, sounds and spoken text. They come in switched off: tick the folders you want. A webhook URL is never imported, so a pack can't
+          send your log anywhere.</p></details>
+      <details><summary>Is it allowed?</summary>
+        <p>It reads the log file EverQuest writes for you, as EQLogParser and GINA do. It never touches the game's
+          memory or network traffic.</p></details>
+      <details><summary>Does it work on TLP servers?</summary>
+        <p>Yes. It's tested on a progression server. Pets, classes and NPC names from any era are learned as they show up.</p></details>
+      <details><summary>Does anything leave my computer?</summary>
+        <p>No, only a webhook you set up yourself. No accounts, no telemetry and no update checks.</p></details>
+    </div>
+  </div>
+</section>
+
+<section id="thanks">
+  <div class="wrap">
+    <h2>Thanks</h2>
+    <p class="lead"><a href="https://github.com/kauffman12/EQLogParser">EQLogParser</a> by kauffman12, whose feature set, trigger
+      format and GINA mapping this follows; <a href="https://eq.gimasoft.com/gina/">GINA</a> by Gimasoft, for its trigger
+      package format and the trigger ideas raiders know it for; <a href="https://github.com/ocornut/imgui">Dear ImGui</a>, <a href="https://libsdl.org">SDL</a>,
+      <a href="https://www.pcre.org">PCRE2</a> and <a href="https://github.com/rhasspy/piper">Piper</a>.
+      EverQuest is a trademark of Daybreak Game Company. This project isn't made or endorsed by Daybreak.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <nav><a href="https://github.com/Rizilla-OG/EQ-Linux-Parse">GitHub</a><a href="roadmap.html">Roadmap</a>
+      <a href="https://github.com/Rizilla-OG/EQ-Linux-Parse/wiki">Wiki</a>
+      <a href="https://github.com/Rizilla-OG/EQ-Linux-Parse/discussions">Discussions</a>
+      <a href="https://github.com/Rizilla-OG/EQ-Linux-Parse/blob/master/CHANGES.md">Changes</a>
+      <a href="https://github.com/Rizilla-OG/EQ-Linux-Parse/blob/master/LICENSE">MIT license</a></nav>
+    <p>EQ-linux-parse by Rizilla-OG.</p>
+  </div>
+</footer>
+
+<script>
+// tour tabs: arrow keys move between them, as a tab list should
+const tabButtons = [...document.querySelectorAll('.tabs-nav [role=tab]')];
+function showTab (button) {
+  for (const other of tabButtons) {
+    const on = other === button;
+    other.setAttribute('aria-selected', on);
+    other.tabIndex = on ? 0 : -1;
+    document.getElementById(other.getAttribute('aria-controls')).classList.toggle('on', on);
+  }
+}
+tabButtons.forEach((button, index) => {
+  button.tabIndex = index ? -1 : 0;
+  button.addEventListener('click', () => showTab(button));
+  button.addEventListener('keydown', (event) => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    const next = tabButtons[(index + step + tabButtons.length) % tabButtons.length];
+    showTab(next); next.focus();
+  });
+});
+</script>
+</body>
+</html>

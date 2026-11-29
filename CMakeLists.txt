@@ -1,0 +1,51 @@
+cmake_minimum_required(VERSION 3.20)
+project(eq_linux_parse CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+if(NOT CMAKE_BUILD_TYPE)
+	set(CMAKE_BUILD_TYPE Release)
+endif()
+
+find_package(SDL3 REQUIRED CONFIG)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8)
+find_package(ZLIB REQUIRED)
+pkg_check_modules(LIBZIP REQUIRED IMPORTED_TARGET libzip)
+pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11 xext)
+
+# parser + fight core, shared by the app and the tools
+add_library(eqlp_core STATIC src/eq_log.cpp src/fight.cpp src/session.cpp src/trigger.cpp
+	src/trigger_import.cpp src/json.cpp src/spells.cpp src/fight_io.cpp src/files.cpp src/xml.cpp src/records.cpp src/spawns.cpp src/exp_track.cpp src/bests.cpp)
+target_include_directories(eqlp_core PUBLIC src)
+target_link_libraries(eqlp_core PUBLIC PkgConfig::PCRE2 ZLIB::ZLIB PkgConfig::LIBZIP)
+target_compile_options(eqlp_core PRIVATE -Wall -Wextra)
+
+# Dear ImGui, vendored unmodified
+add_library(imgui STATIC
+	thirdparty/imgui/imgui.cpp thirdparty/imgui/imgui_draw.cpp thirdparty/imgui/imgui_tables.cpp
+	thirdparty/imgui/imgui_widgets.cpp thirdparty/imgui/imgui_impl_sdl3.cpp thirdparty/imgui/imgui_impl_sdlrenderer3.cpp
+	thirdparty/imgui/imgui_stdlib.cpp)
+target_include_directories(imgui PUBLIC thirdparty/imgui)
+target_link_libraries(imgui PUBLIC SDL3::SDL3)
+
+add_executable(eq-linux-parse app/main.cpp app/config.cpp app/meter.cpp app/ui_main.cpp app/ui_overlay.cpp
+	app/alerts.cpp app/speech.cpp app/ui_triggers.cpp app/clickthrough.cpp app/share.cpp app/autocast.cpp app/buffs.cpp app/classes.cpp app/history.cpp
+	app/ui_charts.cpp app/ui_timeline.cpp app/ui_logs.cpp app/ui_casts.cpp
+	app/ui_npcs.cpp app/ui_who.cpp app/ui_logview.cpp
+	app/ui_loot.cpp app/logarchive.cpp app/multichar.cpp
+	app/ui_fct.cpp app/webhook.cpp app/ui_spawns.cpp app/ui_exp.cpp app/report.cpp app/death_recap.cpp app/ui_bests.cpp app/recast.cpp app/ui_settings.cpp)
+target_link_libraries(eq-linux-parse eqlp_core imgui PkgConfig::X11)
+target_compile_options(eq-linux-parse PRIVATE -Wall -Wextra)
+
+add_executable(eqlp_dump tools/eqlp_dump.cpp)
+target_link_libraries(eqlp_dump eqlp_core)
+
+# tests: made-up data in tests/fixtures; `ctest` or ./build/eqlp_tests
+enable_testing()
+add_executable(eqlp_tests tests/tests.cpp app/config.cpp app/meter.cpp app/share.cpp
+	app/autocast.cpp app/buffs.cpp app/classes.cpp app/history.cpp)
+target_include_directories(eqlp_tests PRIVATE app)
+target_link_libraries(eqlp_tests eqlp_core SDL3::SDL3)
+add_test(NAME eqlp_tests COMMAND eqlp_tests ${CMAKE_SOURCE_DIR}/tests/fixtures)

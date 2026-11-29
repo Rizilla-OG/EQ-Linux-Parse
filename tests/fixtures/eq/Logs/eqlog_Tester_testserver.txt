@@ -1,0 +1,13 @@
+[Sat Nov 28 20:00:00 2026] Logging to 'eqlog.txt' is now *ON*.
+[Sat Nov 28 20:00:01 2026] You punch a test rat for 10 points of damage.
+[Sat Nov 28 20:00:01 2026] Bob slashes a test rat for 20 points of damage. (Critical)
+[Sat Nov 28 20:00:02 2026] A test rat bites YOU for 5 points of damage.
+[Sat Nov 28 20:00:02 2026] A test rat tries to bite YOU, but YOU dodge!
+[Sat Nov 28 20:00:03 2026] Cleo healed you for 4 (9) hit points by Test Heal.
+[Sat Nov 28 20:00:03 2026] Bob`s warder bites a test rat for 7 points of damage.
+[Sat Nov 28 20:00:04 2026] You have slain a test rat!
+[Sat Nov 28 20:00:10 2026] Wiz hit Big Boss for 500 points of fire damage by Test Nuke.
+[Sat Nov 28 20:00:11 2026] Big Boss has taken 30 damage from Test Dot by Nec.
+[Sat Nov 28 20:00:12 2026] Big Boss is pierced by YOUR thorns for 3 points of non-melee damage.
+[Sat Nov 28 20:00:13 2026] Big Boss's corpse is pierced by Bob's thorns for 3 points of non-melee damage.
+[Sat Nov 28 20:00:14 2026] Big Boss has been slain by Bob!

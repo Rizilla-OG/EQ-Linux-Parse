@@ -1,0 +1,535 @@
+// alerts.cpp -- glue between the trigger engine and the screen and speakers,
+// and the alerts overlay window.
+//
+// New log lines go to the engine as they arrive. Once a frame the engine's
+// new alerts are spoken, played and put on screen, and timers are ticked.
+// The alerts overlay shows text alerts (fading out) above the timer bars.
+
+#include "app.h"
+#include "imgui.h"
+#include "imgui_stdlib.h"
+#include "speech.h"
+#include "trigger.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+
+trigger_engine_t			trigger_engine;
+std::string					current_zone;
+std::string					current_log;
+std::vector<shown_alert_t>	shown_alerts;
+
+namespace
+{
+std::string TriggersPath ()	{ return Cfg_Dir() + "/triggers.txt"; }
+
+// a starter set so the window isn't empty on first run
+void DefaultTriggers (std::vector<trigger_t> *triggers)
+{
+	trigger_t	tell;
+	tell.name = "Tell";
+	tell.group = "General";
+	tell.pattern = "{S} tells you, '{S1}'";
+	tell.display = "Tell from {S}: {S1}";
+	tell.speak = "Tell from {S}";
+	triggers->push_back(tell);
+
+	trigger_t	died;
+	died.name = "I died";
+	died.group = "General";
+	died.pattern = "You have been slain by {S}!";
+	died.display = "Slain by {S}";
+	died.speak = "You died";
+	died.priority = 1;
+	triggers->push_back(died);
+
+	trigger_t	mez;
+	mez.name = "Mez timer";
+	mez.group = "Example";
+	mez.enabled = false;
+	mez.pattern = "{S} has been mesmerized.";
+	mez.speak = "{S} mezzed";
+	mez.timer_seconds = 24;
+	mez.timer_name = "Mez: {S}";
+	mez.warning_seconds = 5;
+	mez.warning_speak = "mez fading on {S}";
+	mez.end_display = "MEZ OFF {S}";
+	mez.end_speak = "mez off {S}";
+	mez.end_early.push_back({ "{S} has died.", false });
+	triggers->push_back(mez);
+}
+}
+
+void Alerts_Init ()
+{
+	if (!Trig_Load(&trigger_engine.triggers, TriggersPath().c_str()))
+	{
+		DefaultTriggers(&trigger_engine.triggers);
+		Trig_Save(trigger_engine.triggers, TriggersPath().c_str());
+	}
+	trigger_engine.player = Log_Player();
+	Trig_Compile(&trigger_engine);
+	Speech_Start();
+	if (!Speech_Problem().empty())
+		fprintf(stderr, "speech: %s\n", Speech_Problem().c_str());
+}
+
+void Alerts_Shutdown ()
+{
+	AutoCast_Save();
+	Buffs_Save();
+	Class_Save();
+	Speech_Stop();
+	Trig_Free(&trigger_engine);
+}
+
+void Alerts_SetPlayer (const char *name)
+{
+	if (trigger_engine.player == name)
+		return;
+	trigger_engine.player = name;
+	Trig_Compile(&trigger_engine);
+}
+
+void Alerts_SaveTriggers ()
+{
+	Trig_Save(trigger_engine.triggers, TriggersPath().c_str());
+	Trig_Compile(&trigger_engine);
+	Multi_Recompile();
+}
+
+// zones entered, in log order, for Zone_At
+std::vector<std::pair<time_t, std::string>>	zone_history;
+
+std::string Zone_At (time_t when)
+{
+	auto	after = std::upper_bound(zone_history.begin(), zone_history.end(), when,
+		[](time_t at, const std::pair<time_t, std::string> &entry) { return at < entry.first; });
+	return after == zone_history.begin() ? std::string() : std::prev(after)->second;
+}
+
+void Zone_Clear ()
+{
+	zone_history.clear();
+}
+
+void Alerts_OnLine (const char *line, int len, bool live, const log_event_t *event, void *)
+{
+	// "You have entered Sanctus Seru." (not "...an area where ...")
+	static const char	entered[] = "You have entered ";
+	int	after = 27 + (int)sizeof(entered) - 1;		// where the zone name starts
+	if (len > after && !memcmp(line + 27, entered, sizeof(entered) - 1)
+		&& !(len >= after + 8 && !memcmp(line + after, "an area ", 8)))
+	{
+		int	end = len;
+		while (end > 0 && (line[end - 1] == '\n' || line[end - 1] == '\r' || line[end - 1] == '.'))
+			end--;
+		int	start = 27 + (int)sizeof(entered) - 1;
+		if (end > start)
+		{
+			current_zone.assign(line + start, end - start);
+			Buffs_SetZone(current_zone);
+			zone_history.push_back({ event->when, current_zone });
+		}
+	}
+
+	uint64_t	now = SDL_GetTicks();
+	int			fired = live ? Trig_Line(&trigger_engine, line, len, now) : 0;
+	AutoCast_Line(*event, live, fired > 0, now);
+	if (live)
+		Fct_Event(*event, now);
+	Buffs_Line(line, len, *event, live);
+	Spawns_Line(*event, live);
+	Exp_OnLine(line, len, event->when);
+	DeathRecap_Line(*event, live);
+	Recast_Line(line, len, *event);
+	Class_Line(line, len, *event);
+	if (event->type == EV_CHAT || event->type == EV_NONE)		// custom channels parse as nothing
+		Chat_Line(line, len);
+	if (event->type == EV_NONE)
+		Loot_Line(line, len, event->when);
+}
+
+void Alerts_Replay (const char *path, int last_lines)
+{
+	FILE	*file = fopen(path, "rb");
+	if (!file)
+		return;
+	std::vector<std::string>	lines;
+	std::string					line;
+	while (Log_ReadLine(file, &line))
+	{
+		lines.push_back(line);
+		if ((int)lines.size() > last_lines * 2)
+			lines.erase(lines.begin(), lines.begin() + last_lines);
+	}
+	fclose(file);
+
+	size_t		start = lines.size() > (size_t)last_lines ? lines.size() - last_lines : 0;
+	uint64_t	now = SDL_GetTicks();
+	for (size_t i = start; i < lines.size(); i++)
+		Trig_Line(&trigger_engine, lines[i].c_str(), (int)lines[i].size(), now);
+	trigger_engine.webhooks.clear();		// a replay never posts
+}
+
+void Alerts_Test (const std::string &display, const std::string &speak, const std::string &sound, int priority)
+{
+	trigger_engine.alerts.push_back({ display, speak, sound, priority, SDL_GetTicks(), "" });
+}
+
+void Alerts_Frame (uint64_t now_ms)
+{
+	Trig_Tick(&trigger_engine, now_ms);
+	AutoCast_Tick(now_ms);
+	Buffs_Tick(true);
+
+	// keep what was learned about mob spells, at most every 30 s
+	static uint64_t	next_save;
+	if (now_ms >= next_save)
+	{
+		AutoCast_Save();
+		Buffs_Save();
+		Class_Save();
+		next_save = now_ms + 30000;
+	}
+
+	for (const alert_t &alert : trigger_engine.alerts)
+	{
+		Speech_Say(alert.speak, alert.priority <= 1);
+		Speech_PlaySound(alert.sound);
+		if (!alert.display.empty())
+			shown_alerts.push_back({ alert.display, now_ms + (uint64_t)(cfg.alert_seconds * 1000), alert.priority,
+				AlertWindows_Resolve(alert.window) });
+	}
+	trigger_engine.alerts.clear();
+	for (const webhook_post_t &post : trigger_engine.webhooks)
+		Webhook_Post(post.url, post.text);
+	trigger_engine.webhooks.clear();
+	Webhook_Tick();
+
+	shown_alerts.erase(std::remove_if(shown_alerts.begin(), shown_alerts.end(),
+		[now_ms](const shown_alert_t &a) { return a.until_ms <= now_ms; }), shown_alerts.end());
+	Speech_Tick();
+}
+
+namespace
+{
+// one countdown bar: name on the left, time left on the right
+void DrawTimerBar (ImDrawList *draw, float width, const char *name, double left, double total, bool warn)
+{
+	float	line = ImGui::GetTextLineHeight() + 4;
+	ImVec2	pos = ImGui::GetCursorScreenPos();
+	float	fill = (float)(total > 0 ? left / total : 0);
+	draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + line - 2), IM_COL32(0, 0, 0, 120), 2.0f);
+	draw->AddRectFilled(pos, ImVec2(pos.x + width * fill, pos.y + line - 2),
+		warn ? IM_COL32(200, 60, 40, 220) : IM_COL32(40, 90, 180, 220), 2.0f);
+
+	char	clock[16];
+	if (left >= 60)
+		snprintf(clock, sizeof(clock), "%d:%02d", (int)left / 60, (int)left % 60);
+	else
+		snprintf(clock, sizeof(clock), "%.0f", left);
+	float	clock_width = ImGui::CalcTextSize(clock).x;
+	draw->AddText(ImVec2(pos.x + 5, pos.y + 2), IM_COL32(0, 0, 0, 220), name);
+	draw->AddText(ImVec2(pos.x + 4, pos.y + 1), IM_COL32(255, 255, 255, 255), name);
+	draw->AddText(ImVec2(pos.x + width - clock_width - 4, pos.y + 1), IM_COL32(255, 255, 255, 255), clock);
+	ImGui::Dummy(ImVec2(width, line));
+}
+
+// a buff on you: thinner green bar, h:mm:ss for long ones, no clock when endless
+void DrawBuffBar (ImDrawList *draw, float width, const char *name, double left, double total, bool warn)
+{
+	float	line = ImGui::GetTextLineHeight() + 2;
+	ImVec2	pos = ImGui::GetCursorScreenPos();
+	float	fill = total > 0 ? (float)(left / total) : 1.0f;
+	draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + line - 2), IM_COL32(0, 0, 0, 110), 2.0f);
+	draw->AddRectFilled(pos, ImVec2(pos.x + width * fill, pos.y + line - 2),
+		warn ? IM_COL32(200, 120, 30, 210) : IM_COL32(40, 140, 70, 200), 2.0f);
+
+	char	clock[24] = "";
+	if (total > 0)
+	{
+		int	s = (int)left;
+		if (s >= 3600)
+			snprintf(clock, sizeof(clock), "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
+		else
+			snprintf(clock, sizeof(clock), "%d:%02d", s / 60, s % 60);
+	}
+	float	clock_width = ImGui::CalcTextSize(clock).x;
+	draw->AddText(ImVec2(pos.x + 5, pos.y + 1), IM_COL32(0, 0, 0, 220), name);
+	draw->AddText(ImVec2(pos.x + 4, pos.y), IM_COL32(235, 255, 235, 255), name);
+	draw->AddText(ImVec2(pos.x + width - clock_width - 4, pos.y), IM_COL32(255, 255, 255, 255), clock);
+	ImGui::Dummy(ImVec2(width, line));
+}
+
+// one of your spells on someone else: purple, mm:ss
+void DrawTargetBar (ImDrawList *draw, float width, const char *name, double left, double total, bool warn)
+{
+	float	line = ImGui::GetTextLineHeight() + 2;
+	ImVec2	pos = ImGui::GetCursorScreenPos();
+	float	fill = total > 0 ? (float)(left / total) : 0.0f;
+	draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + line - 2), IM_COL32(0, 0, 0, 110), 2.0f);
+	draw->AddRectFilled(pos, ImVec2(pos.x + width * fill, pos.y + line - 2),
+		warn ? IM_COL32(210, 60, 60, 220) : IM_COL32(120, 70, 170, 210), 2.0f);
+	char	clock[16];
+	snprintf(clock, sizeof(clock), "%d:%02d", (int)left / 60, (int)left % 60);
+	float	clock_width = ImGui::CalcTextSize(clock).x;
+	draw->AddText(ImVec2(pos.x + 5, pos.y + 1), IM_COL32(0, 0, 0, 220), name);
+	draw->AddText(ImVec2(pos.x + 4, pos.y), IM_COL32(245, 235, 255, 255), name);
+	draw->AddText(ImVec2(pos.x + width - clock_width - 4, pos.y), IM_COL32(255, 255, 255, 255), clock);
+	ImGui::Dummy(ImVec2(width, line));
+}
+
+// one centred text alert with a drop shadow; false when it no longer fits
+bool DrawAlertText (ImDrawList *draw, float width, float bottom, const char *text, bool urgent, int alpha)
+{
+	ImU32	color = urgent ? IM_COL32(255, 80, 60, alpha) : IM_COL32(255, 230, 120, alpha);
+	ImVec2	size = ImGui::CalcTextSize(text, nullptr, false, width);
+	ImVec2	pos = ImGui::GetCursorScreenPos();
+	if (pos.y + size.y > bottom)
+		return false;
+	pos.x += (width - std::min(size.x, width)) * 0.5f;
+	draw->AddText(nullptr, 0.0f, ImVec2(pos.x + 2, pos.y + 2), IM_COL32(0, 0, 0, alpha), text, nullptr, width);
+	draw->AddText(nullptr, 0.0f, pos, color, text, nullptr, width);
+	ImGui::Dummy(ImVec2(width, size.y));
+	return true;
+}
+}
+
+std::vector<alert_window_t> AlertWindows_Get ()
+{
+	std::vector<alert_window_t>	windows;
+	size_t	start = 0;
+	while (start < cfg.alert_windows.size())
+	{
+		size_t		end = cfg.alert_windows.find(';', start);
+		std::string	one = cfg.alert_windows.substr(start, end == std::string::npos ? std::string::npos : end - start);
+		alert_window_t	window = { "", 100, 100, 320, 200 };
+		char	name[128] = "";
+		if (sscanf(one.c_str(), "%127[^,],%d,%d,%d,%d", name, &window.x, &window.y, &window.w, &window.h) >= 1 && name[0])
+		{
+			window.name = name;
+			windows.push_back(window);
+		}
+		if (end == std::string::npos)
+			break;
+		start = end + 1;
+	}
+	return windows;
+}
+
+void AlertWindows_Set (const std::vector<alert_window_t> &windows)
+{
+	cfg.alert_windows.clear();
+	for (const alert_window_t &window : windows)
+	{
+		char	one[200];
+		snprintf(one, sizeof(one), "%s,%d,%d,%d,%d", window.name.c_str(), window.x, window.y, window.w, window.h);
+		cfg.alert_windows += (cfg.alert_windows.empty() ? "" : ";") + std::string(one);
+	}
+}
+
+std::string AlertWindows_Resolve (const std::string &name)
+{
+	if (name.empty())
+		return "";
+	for (const alert_window_t &window : AlertWindows_Get())
+	{
+		if (window.name == name)
+			return name;
+	}
+	return "";		// a window that was removed: its alerts go to the main one
+}
+
+bool	alert_windows_open;
+
+// Triggers > Alert windows...: add and remove named alert windows
+void UI_AlertWindowsManager (bool *open)
+{
+	ImGui::SetNextWindowSize(ImVec2(420, 300), ImGuiCond_FirstUseEver);
+	if (!ImGui::Begin("Alert windows###alertwindows", open))
+	{
+		ImGui::End();
+		return;
+	}
+	ImGui::TextWrapped("Extra windows for alerts, like \"Raid calls\". Pick one per trigger in the trigger editor "
+		"(Window). Mob spell, buff and other characters' bars stay in the main Alerts window.");
+	std::vector<alert_window_t>	windows = AlertWindows_Get();
+	bool	changed = false;
+	for (size_t index = 0; index < windows.size(); index++)
+	{
+		ImGui::PushID((int)index);
+		ImGui::BulletText("%s", windows[index].name.c_str());
+		ImGui::SameLine();
+		if (ImGui::SmallButton("remove"))
+		{
+			windows.erase(windows.begin() + index);
+			changed = true;
+			ImGui::PopID();
+			break;
+		}
+		ImGui::PopID();
+	}
+	static std::string	new_name;
+	ImGui::SetNextItemWidth(200);
+	ImGui::InputTextWithHint("##newwindow", "new window name", &new_name);
+	ImGui::SameLine();
+	bool	clash = AlertWindows_Resolve(new_name) == new_name && !new_name.empty();
+	ImGui::BeginDisabled(new_name.empty() || clash || new_name.find_first_of(",;") != std::string::npos);
+	if (ImGui::Button("Add"))
+	{
+		windows.push_back({ new_name, 120 + 30 * (int)windows.size(), 120 + 30 * (int)windows.size(), 320, 200 });
+		new_name.clear();
+		changed = true;
+	}
+	ImGui::EndDisabled();
+	if (changed)
+		AlertWindows_Set(windows);
+	ImGui::End();
+}
+
+void UI_Alerts (const std::string &window)
+{
+	uint64_t	now = SDL_GetTicks();
+	bool		placing = !cfg.overlay_locked;
+	bool		main_window = window.empty();
+
+	const ImGuiViewport	*vp = ImGui::GetMainViewport();
+	ImGui::SetNextWindowPos(vp->Pos);
+	ImGui::SetNextWindowSize(vp->Size);
+	ImGui::SetNextWindowBgAlpha(placing ? 0.45f : 0.0f);
+	ImGuiWindowFlags	flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
+		| ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4, 3));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, placing ? 1.0f : 0.0f);		// locked: nothing but what it shows
+	ImGui::Begin("##alerts", nullptr, flags);
+	ImDrawList	*draw = ImGui::GetWindowDrawList();
+	float		width = ImGui::GetContentRegionAvail().x;
+	float		bottom = vp->Pos.y + vp->Size.y;
+
+	// while unlocked: a bright frame, a title, and sample alerts so it's
+	// clear how much room bars and text take
+	if (placing)
+	{
+		ImVec2	tl(vp->Pos.x + 1, vp->Pos.y + 1);
+		ImVec2	br(vp->Pos.x + vp->Size.x - 1, vp->Pos.y + vp->Size.y - 1);
+		draw->AddRect(tl, br, IM_COL32(255, 200, 60, 255), 4.0f, 0, 2.0f);
+		draw->AddTriangleFilled(ImVec2(br.x - 14, br.y), br, ImVec2(br.x, br.y - 14), IM_COL32(255, 200, 60, 255));
+		ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.25f, 1.0f), "%s%s -- drag to move, corner to resize",
+			main_window ? "ALERTS" : "ALERTS: ", window.c_str());
+		ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "Overlay > Lock in place when done");
+	}
+
+	// timer bars on top, soonest to end first
+	std::vector<const live_timer_t *>	timers;
+	for (const live_timer_t &t : trigger_engine.timers)
+	{
+		if (AlertWindows_Resolve(trigger_engine.triggers[t.trigger].window) == window)
+			timers.push_back(&t);
+	}
+	std::sort(timers.begin(), timers.end(), [](auto *a, auto *b) { return a->end_ms < b->end_ms; });
+	for (const live_timer_t *t : timers)
+	{
+		const trigger_t	&trig = trigger_engine.triggers[t->trigger];
+		double			left = t->end_ms > now ? (t->end_ms - now) / 1000.0 : 0;
+		double			total = (t->end_ms - t->start_ms) / 1000.0;
+		DrawTimerBar(draw, width, t->name.c_str(), left, total, trig.warning_seconds > 0 && left <= trig.warning_seconds);
+	}
+	std::vector<Multi_timer_t>	others;
+	if (main_window)
+	{
+		others = Multi_Timers();
+		for (Multi_timer_t &spawn : Spawns_Timers())
+			others.push_back(spawn);
+		if (cfg.recast_timers)
+		{
+			for (Multi_timer_t &recast : Recast_Timers())
+				others.push_back(recast);
+		}
+	}
+	for (const Multi_timer_t &other : others)
+	{
+		double	left = other.end_ms > now ? (other.end_ms - now) / 1000.0 : 0;
+		DrawTimerBar(draw, width, other.name.c_str(), left, (other.end_ms - other.start_ms) / 1000.0,
+			other.warning_seconds > 0 && left <= other.warning_seconds);
+	}
+	for (const auto_timer_t &t : main_window ? auto_timers : std::vector<auto_timer_t>())
+	{
+		double	left = t.end_ms > now ? (t.end_ms - now) / 1000.0 : 0;
+		DrawTimerBar(draw, width, t.name.c_str(), left, (t.end_ms - t.start_ms) / 1000.0, left <= AutoCast_WarnSeconds());
+	}
+	// your spells on others (mez, slow, DoTs, buffs you cast), purple
+	if (cfg.target_timers && main_window)
+	{
+		time_t							log_now = Buffs_Now();
+		std::vector<const target_timer_t *>	mine;
+		for (const target_timer_t &t : target_timers)
+		{
+			if (Buffs_TargetPrefs()[t.spell].bar)
+				mine.push_back(&t);
+		}
+		std::sort(mine.begin(), mine.end(), [](auto *a, auto *b) { return a->end < b->end; });
+		for (const target_timer_t *t : mine)
+		{
+			double		left = std::max<double>(0, (double)(t->end - log_now));
+			std::string	name = t->spell + ": " + t->target;
+			DrawTargetBar(draw, width, name.c_str(), left, (double)(t->end - t->start), left <= cfg.target_warn_seconds);
+		}
+	}
+
+	// buffs on you, green, soonest to fade first; ones that last until
+	// removed sit at the end with no clock
+	if (cfg.buff_bars && main_window)
+	{
+		time_t						log_now = Buffs_Now();
+		std::vector<const active_buff_t *>	buffs;
+		for (const active_buff_t &b : active_buffs)
+		{
+			if (Buffs_Prefs()[b.name].bar)
+				buffs.push_back(&b);
+		}
+		std::sort(buffs.begin(), buffs.end(), [](auto *a, auto *b)
+			{ return (a->end ? a->end : INT64_MAX) < (b->end ? b->end : INT64_MAX); });
+		for (const active_buff_t *b : buffs)
+		{
+			double	left = b->end ? std::max<double>(0, (double)(b->end - log_now)) : 0;
+			double	total = b->end ? (double)(b->end - b->start) : 0;
+			DrawBuffBar(draw, width, b->name.c_str(), left, total, b->end && left <= cfg.buff_warn_seconds);
+		}
+	}
+	if (placing && timers.empty() && auto_timers.empty())
+	{
+		// samples count down over and over
+		double	cycle = (now % 30000) / 1000.0;
+		DrawTimerBar(draw, width, "Sample timer: Mez (an imperial guard)", 30 - cycle, 30, false);
+		DrawTimerBar(draw, width, "Sample timer: Complete Heal", 10 - fmod(cycle, 10), 10, 10 - fmod(cycle, 10) < 4);
+	}
+
+	if (main_window)
+		DeathRecap_Draw(&app_session, width);
+
+	// text alerts under the timers, newest first, as many as fit,
+	// fading over their last second
+	ImGui::PushFont(nullptr, cfg.alert_font_size);
+	for (auto it = shown_alerts.rbegin(); it != shown_alerts.rend(); ++it)
+	{
+		if (it->window != window)
+			continue;
+		float	left = (float)(it->until_ms - now) / 1000.0f;
+		int		alpha = (int)(255 * SDL_clamp(left, 0.0f, 1.0f));
+		if (!DrawAlertText(draw, width, bottom, it->text.c_str(), it->priority <= 1, alpha))
+			break;
+	}
+	if (placing && shown_alerts.empty())
+	{
+		DrawAlertText(draw, width, bottom, "Sample alert text", false, 255);
+		DrawAlertText(draw, width, bottom, "Urgent alert", true, 255);
+	}
+	ImGui::PopFont();
+
+	ImGui::End();
+	ImGui::PopStyleVar(2);
+}

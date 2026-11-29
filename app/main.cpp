@@ -1,0 +1,661 @@
+// main.cpp -- start up, the SDL event loop, and the two windows.
+//
+// The main window and the overlay each own an SDL renderer and an ImGui
+// context; every event is offered to both and the ImGui SDL backend drops
+// the ones for the other window. The loop sleeps in SDL_WaitEventTimeout:
+// during a fight it wakes at the meter's frame rate (cfg.meter_fps), and
+// otherwise ten times a second, so the app idles near zero CPU beside the game.
+//
+// X11 (XWayland on KDE) is asked for first: Wayland lets neither a window
+// keep itself on top nor place itself, and the overlay needs both.
+//
+// eq-linux-parse [--log FILE] [--player NAME] [--shot DIR] [--fight N] [--tab N] [--person NAME]
+//   --shot renders a few frames off screen (no windows), saves main.png, overlay.png and
+//   alerts.png in DIR, quits.
+//   --triggers opens the trigger editor (for screenshots).
+//   --replay N runs the log's last N lines through the triggers at start.
+//   --import FILE adds a trigger pack in the editor (unsaved), as Import... does.
+//   --fights 3,7,9 picks those fights combined (for screenshots); --day 2026-11-28 shows a history day.
+
+#include "app.h"
+#include "imgui.h"
+#include "imgui_impl_sdl3.h"
+#include "imgui_impl_sdlrenderer3.h"
+#include "speech.h"
+#include "trigger.h"
+
+#include <algorithm>
+#include <csignal>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <unistd.h>
+
+namespace
+{
+const char	*const font_paths[] =
+{
+	"/usr/share/fonts/noto/NotoSans-Regular.ttf",
+	"/usr/share/fonts/TTF/DejaVuSans.ttf",
+	"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+};
+
+std::mutex	picked_lock;
+std::string	picked_files[NUM_PICKS];		// one slot per dialog purpose
+std::string	imgui_ini_path;
+
+// overlay hit test: while unlocked the top strip drags, the corner resizes
+SDL_HitTestResult SDLCALL OverlayHitTest (SDL_Window *window, const SDL_Point *area, void *data)
+{
+	if (cfg.overlay_locked)
+		return SDL_HITTEST_NORMAL;
+
+	int	w, h;
+	SDL_GetWindowSize(window, &w, &h);
+	if (area->x >= w - 16 && area->y >= h - 16)
+		return SDL_HITTEST_RESIZE_BOTTOMRIGHT;
+	// the meter keeps its mode button at the left of the strip clickable;
+	// the alerts window drags from anywhere
+	bool	alerts = data != nullptr;
+	if (alerts || (area->y < 22 && area->x > 48))
+		return SDL_HITTEST_DRAGGABLE;
+	return SDL_HITTEST_NORMAL;
+}
+
+void SDLCALL OpenDialogDone (void *purpose, const char *const *files, int)
+{
+	if (!files || !files[0])
+		return;
+	std::lock_guard<std::mutex>	hold(picked_lock);
+	picked_files[(intptr_t)purpose] = files[0];
+}
+
+void Style ()
+{
+	ImGui::StyleColorsDark();
+	ImGuiStyle	&style = ImGui::GetStyle();
+	style.WindowRounding = 0;
+	style.FrameRounding = 3;
+	style.TabRounding = 3;
+	style.ScrollbarRounding = 3;
+	style.CellPadding = ImVec2(5, 2);
+	style.Colors[ImGuiCol_WindowBg] = ImVec4(0.09f, 0.10f, 0.12f, 1.0f);
+	style.Colors[ImGuiCol_TableRowBgAlt] = ImVec4(1, 1, 1, 0.03f);
+	// lighter boxes so empty checkboxes and fields show on the dark background
+	style.Colors[ImGuiCol_FrameBg] = ImVec4(0.20f, 0.23f, 0.29f, 1.0f);
+	style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.26f, 0.31f, 0.40f, 1.0f);
+	style.Colors[ImGuiCol_FrameBgActive] = ImVec4(0.30f, 0.37f, 0.48f, 1.0f);
+}
+
+bool OpenWindow (ui_window_t *win, const char *title, int x, int y, int width, int height, SDL_WindowFlags flags, bool transparent)
+{
+	win->window = SDL_CreateWindow(title, width, height, flags);
+	if (!win->window)
+	{
+		fprintf(stderr, "window: %s\n", SDL_GetError());
+		return false;
+	}
+	SDL_SetWindowPosition(win->window, x, y);
+	win->renderer = SDL_CreateRenderer(win->window, nullptr);
+	// only the main window waits for the screen: three windows each waiting
+	// a refresh would slow the loop to a third of the refresh rate
+	SDL_SetRenderVSync(win->renderer, transparent ? 0 : 1);
+	win->transparent = transparent;
+	win->kind = transparent ? WINDOW_METER : WINDOW_MAIN;
+
+	win->imgui = ImGui::CreateContext();
+	ImGui::SetCurrentContext(win->imgui);
+	ImGuiIO	&io = ImGui::GetIO();
+	io.IniFilename = transparent ? nullptr : imgui_ini_path.c_str();
+	for (const char *path : font_paths)
+	{
+		if (SDL_GetPathInfo(path, nullptr))
+		{
+			io.Fonts->AddFontFromFileTTF(path, transparent ? cfg.font_size - 1 : cfg.font_size);
+			break;
+		}
+	}
+	Style();
+	ImGui_ImplSDL3_InitForSDLRenderer(win->window, win->renderer);
+	ImGui_ImplSDLRenderer3_Init(win->renderer);
+	return true;
+}
+
+void CloseWindow (ui_window_t *win)
+{
+	if (!win->window)
+		return;
+	ImGui::SetCurrentContext(win->imgui);
+	ImGui_ImplSDLRenderer3_Shutdown();
+	ImGui_ImplSDL3_Shutdown();
+	ImGui::DestroyContext(win->imgui);
+	SDL_DestroyRenderer(win->renderer);
+	SDL_DestroyWindow(win->window);
+	*win = ui_window_t();
+}
+
+bool OpenOverlay (ui_window_t *win)
+{
+	SDL_WindowFlags	flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT
+		| SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
+	if (!OpenWindow(win, "EQ overlay", cfg.overlay_x, cfg.overlay_y, cfg.overlay_w, cfg.overlay_h, flags, true))
+		return false;
+	SDL_SetWindowHitTest(win->window, OverlayHitTest, nullptr);
+	return true;
+}
+
+// the extra alert windows: open the ones in the settings, close removed ones,
+// and keep their places in the settings
+void SyncExtraAlerts (std::vector<ui_window_t> &extras, bool shown)
+{
+	std::vector<alert_window_t>	wanted = shown ? AlertWindows_Get() : std::vector<alert_window_t>();
+	for (size_t index = 0; index < extras.size();)
+	{
+		bool	keep = std::any_of(wanted.begin(), wanted.end(),
+			[&](const alert_window_t &window) { return window.name == extras[index].name; });
+		if (!keep)
+		{
+			CloseWindow(&extras[index]);
+			extras.erase(extras.begin() + index);
+			continue;
+		}
+		index++;
+	}
+	for (const alert_window_t &window : wanted)
+	{
+		bool	open = std::any_of(extras.begin(), extras.end(), [&](const ui_window_t &win) { return win.name == window.name; });
+		if (open)
+			continue;
+		ui_window_t		win = {};
+		SDL_WindowFlags	flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT
+			| SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
+		if (!OpenWindow(&win, ("EQ alerts: " + window.name).c_str(), window.x, window.y, window.w, window.h, flags, true))
+			continue;
+		win.kind = WINDOW_ALERTS;
+		win.name = window.name;
+		SDL_SetWindowHitTest(win.window, OverlayHitTest, (void *)1);
+		extras.push_back(win);
+	}
+}
+
+// writes where the extra alert windows are now into the settings
+void SaveExtraPlaces (const std::vector<ui_window_t> &extras)
+{
+	std::vector<alert_window_t>	windows = AlertWindows_Get();
+	for (alert_window_t &window : windows)
+	{
+		for (const ui_window_t &win : extras)
+		{
+			if (win.name == window.name && win.window)
+			{
+				SDL_GetWindowPosition(win.window, &window.x, &window.y);
+				SDL_GetWindowSize(win.window, &window.w, &window.h);
+			}
+		}
+	}
+	AlertWindows_Set(windows);
+}
+
+bool OpenFct (ui_window_t *win)
+{
+	SDL_WindowFlags	flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT
+		| SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
+	if (!OpenWindow(win, "EQ combat text", cfg.fct_x, cfg.fct_y, cfg.fct_w, cfg.fct_h, flags, true))
+		return false;
+	win->kind = WINDOW_FCT;
+	SDL_SetWindowHitTest(win->window, OverlayHitTest, (void *)1);
+	return true;
+}
+
+bool OpenAlerts (ui_window_t *win)
+{
+	SDL_WindowFlags	flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT
+		| SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
+	if (!OpenWindow(win, "EQ alerts", cfg.alerts_x, cfg.alerts_y, cfg.alerts_w, cfg.alerts_h, flags, true))
+		return false;
+	win->kind = WINDOW_ALERTS;
+	SDL_SetWindowHitTest(win->window, OverlayHitTest, (void *)1);
+	return true;
+}
+
+// Copy image: the rectangle asked for, grabbed after the main window draws
+SDL_Rect				image_request;
+bool					image_requested;
+std::vector<uint8_t>	clipboard_png;			// what the clipboard hands out
+
+const void *SDLCALL ClipboardPng (void *, const char *mime_type, size_t *size)
+{
+	if (strcmp(mime_type, "image/png") != 0 || clipboard_png.empty())
+	{
+		*size = 0;
+		return nullptr;
+	}
+	*size = clipboard_png.size();
+	return clipboard_png.data();
+}
+
+void CopyImage (ui_window_t *win)
+{
+	image_requested = false;
+	// the rectangle is in window units; the renderer reads pixels (HiDPI: 2x)
+	float		density = SDL_GetWindowPixelDensity(win->window);
+	SDL_Rect	pixels = { (int)(image_request.x * density), (int)(image_request.y * density),
+		(int)(image_request.w * density), (int)(image_request.h * density) };
+	SDL_Surface	*picture = SDL_RenderReadPixels(win->renderer, &pixels);
+	if (!picture)
+		return;
+	SDL_IOStream	*memory = SDL_IOFromDynamicMem();
+	if (memory && SDL_SavePNG_IO(picture, memory, false))
+	{
+		Sint64	size = SDL_GetIOSize(memory);
+		clipboard_png.resize((size_t)std::max<Sint64>(0, size));
+		SDL_SeekIO(memory, 0, SDL_IO_SEEK_SET);
+		SDL_ReadIO(memory, clipboard_png.data(), clipboard_png.size());
+		static const char	*const mime_types[] = { "image/png" };
+		SDL_SetClipboardData(ClipboardPng, nullptr, nullptr, mime_types, 1);
+	}
+	if (memory)
+		SDL_CloseIO(memory);
+	SDL_DestroySurface(picture);
+}
+
+// saves what the window shows right now, before it's presented
+void SaveShot (ui_window_t *win, const std::string &path)
+{
+	SDL_Surface	*shot = SDL_RenderReadPixels(win->renderer, nullptr);
+	if (!shot)
+		return;
+	if (!SDL_SavePNG(shot, path.c_str()))
+		fprintf(stderr, "%s: %s\n", path.c_str(), SDL_GetError());
+	SDL_DestroySurface(shot);
+}
+
+void DrawWindow (ui_window_t *win, session_t *session, view_t *view, bool *quit, const std::string &shot_path)
+{
+	ImGui::SetCurrentContext(win->imgui);
+	ImGui_ImplSDLRenderer3_NewFrame();
+	ImGui_ImplSDL3_NewFrame();
+	ImGui::NewFrame();
+	if (win->kind == WINDOW_ALERTS)
+		UI_Alerts(win->name);
+	else if (win->kind == WINDOW_FCT)
+		UI_Fct();
+	else if (win->kind == WINDOW_METER)
+		UI_Overlay(session, view);
+	else
+		UI_Main(session, view, quit);
+	ImGui::Render();
+
+	if (win->transparent)
+		SDL_SetRenderDrawColor(win->renderer, 0, 0, 0, 0);
+	else
+		SDL_SetRenderDrawColor(win->renderer, 23, 25, 30, 255);
+	SDL_RenderClear(win->renderer);
+	ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), win->renderer);
+	if (!shot_path.empty())
+		SaveShot(win, shot_path);
+	if (image_requested && win->kind == WINDOW_MAIN)
+		CopyImage(win);
+	SDL_RenderPresent(win->renderer);
+}
+}
+
+void App_ShowOpenDialog (SDL_Window *parent, pick_t purpose)
+{
+	static const SDL_DialogFileFilter	log_filters[] = { { "EverQuest logs", "txt" }, { "All files", "*" } };
+	static const SDL_DialogFileFilter	pack_filters[] = { { "Trigger packs", "tgf;gz;gtp" }, { "All files", "*" } };
+	static const SDL_DialogFileFilter	sound_filters[] = { { "Sounds", "wav;ogg;mp3;flac" }, { "All files", "*" } };
+	const SDL_DialogFileFilter	*filters = purpose == PICK_LOG ? log_filters : purpose == PICK_SOUND ? sound_filters : pack_filters;
+	std::string	start = purpose == PICK_LOG ? cfg.log_path : "";
+	SDL_ShowOpenFileDialog(OpenDialogDone, (void *)(intptr_t)purpose, parent, filters, 2,
+		start.empty() ? nullptr : start.c_str(), false);
+}
+
+session_t	app_session;		// the log being followed
+
+bool App_OpenLog (const std::string &path, bool remember)
+{
+	if (path.empty() || access(path.c_str(), R_OK) != 0)
+		return false;
+	bool	other_log = path != app_session.path;
+	Chat_Clear();
+	Exp_Clear();
+	Zone_Clear();
+	Recast_Clear();
+	Loot_Clear();
+	Buffs_Init(path);					// spell data first: the backlog read feeds buffs
+	if (other_log)
+		Fight_ResetNames();
+	std::string	pets_path = Cfg_Dir() + "/pets.txt";
+	if (!Session_Open(&app_session, path.c_str(), pets_path.c_str()))
+		return false;
+	current_log = path;
+	Alerts_SetPlayer(Log_Player());
+	Multi_Sync();			// the open log is never watched twice
+	if (remember)
+		cfg.log_path = path;
+	return true;
+}
+
+void App_RequestImageCopy (int x, int y, int w, int h)
+{
+	if (w <= 0 || h <= 0)
+		return;
+	image_request = { x, y, w, h };
+	image_requested = true;
+}
+
+std::string App_TakePicked (pick_t purpose)
+{
+	std::lock_guard<std::mutex>	hold(picked_lock);
+	std::string	path;
+	path.swap(picked_files[purpose]);
+	return path;
+}
+
+int main (int argc, char **argv)
+{
+	std::string	log_arg, shot_dir, person_arg, player_arg, import_arg, fights_arg, day_arg;
+	int			fight_arg = -1, tab_arg = 0, replay_lines = 0;
+	bool		show_last_death = false;
+	// options: "--triggers" stands alone, every other one takes a value
+	for (int i = 1; i < argc; i++)
+	{
+		const char	*option = argv[i];
+		if (!strcmp(option, "--triggers"))
+		{
+			trigger_editor_open = true;
+			continue;
+		}
+		if (!strcmp(option, "--log-window"))
+		{
+			log_window_open = true;
+			continue;
+		}
+		if (!strcmp(option, "--spawns"))
+		{
+			spawns_window_open = true;
+			continue;
+		}
+		if (!strcmp(option, "--exp"))
+		{
+			exp_window_open = true;
+			continue;
+		}
+		if (!strcmp(option, "--report"))
+		{
+			report_window_open = true;
+			continue;
+		}
+		if (!strcmp(option, "--settings"))
+		{
+			settings_window_open = true;
+			continue;
+		}
+		if (!strcmp(option, "--bests"))
+		{
+			bests_window_open = true;
+			continue;
+		}
+		if (!strcmp(option, "--last-death"))
+		{
+			show_last_death = true;
+			continue;
+		}
+		if (i + 1 >= argc)
+		{
+			fprintf(stderr, "%s needs a value\n", option);
+			break;
+		}
+		const char	*value = argv[++i];
+		if (!strcmp(option, "--log"))				log_arg = value;
+		else if (!strcmp(option, "--shot"))			shot_dir = value;
+		else if (!strcmp(option, "--fight"))		fight_arg = atoi(value);
+		else if (!strcmp(option, "--tab"))			tab_arg = atoi(value);
+		else if (!strcmp(option, "--person"))		person_arg = value;
+		else if (!strcmp(option, "--player"))		player_arg = value;
+		else if (!strcmp(option, "--fights"))		fights_arg = value;
+		else if (!strcmp(option, "--day"))			day_arg = value;
+		else if (!strcmp(option, "--import"))		import_arg = value;
+		else if (!strcmp(option, "--replay"))		replay_lines = atoi(value);
+		else
+			fprintf(stderr, "unknown option %s\n", option);
+	}
+
+	// a speech process that dies must not take the app with it: writes to
+	// its closed pipe fail with EPIPE instead of killing us
+	signal(SIGPIPE, SIG_IGN);
+
+	Cfg_Load();
+	imgui_ini_path = Cfg_Dir() + "/imgui.ini";
+
+	// screenshot runs render off screen: no windows pop up on the desktop
+	if (!getenv("SDL_VIDEO_DRIVER"))
+		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, shot_dir.empty() ? "x11,wayland" : "offscreen");
+	SDL_SetAppMetadata("EQ-linux-parse", "0.1", "eq-linux-parse");
+	if (!SDL_Init(SDL_INIT_VIDEO))
+	{
+		fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+		return 1;
+	}
+
+	// open the log: command line, then saved path, then newest live log.
+	// The line hook goes in first so the backlog teaches the mob spell timers.
+	session_t			&session = app_session;
+	std::string			path = !log_arg.empty() ? log_arg : !cfg.log_path.empty() ? cfg.log_path : Session_FindLiveLog();
+	std::string			pets_path = Cfg_Dir() + "/pets.txt";
+	AutoCast_Load();
+	Spawns_Init(shot_dir.empty());		// before the backlog, which teaches it respawns
+	Bests_Init(shot_dir.empty());
+	Class_Load();
+	session.on_new_line = Alerts_OnLine;
+	if (!path.empty() && !App_OpenLog(path, false))
+		fprintf(stderr, "can't open %s\n", path.c_str());
+	session.pets_path = pets_path;
+	if (!player_arg.empty())
+		Log_SetPlayer(player_arg.c_str());
+	if (!shot_dir.empty())
+		cfg.tts_engine = TTS_OFF;		// screenshots stay quiet
+	Alerts_Init();
+	Multi_Sync();
+	Multi_Recompile();		// watches opened with the log, before the triggers were loaded
+	if (!import_arg.empty())
+		Triggers_Import(import_arg.c_str());
+	if (show_last_death)
+		DeathRecap_ShowLast(&session);
+	if (replay_lines > 0 && !session.path.empty())
+		Alerts_Replay(session.path.c_str(), replay_lines);
+
+	ui_window_t	main_window = {}, overlay = {}, alerts = {}, fct = {};
+	std::vector<ui_window_t>	extra_alerts;		// named alert windows
+	if (!OpenWindow(&main_window, "EQ-linux-parse", cfg.main_x, cfg.main_y, cfg.main_w, cfg.main_h, SDL_WINDOW_RESIZABLE, false))
+		return 1;
+	if (cfg.overlay_on || !shot_dir.empty())
+		OpenOverlay(&overlay);
+	if (cfg.alerts_on || !shot_dir.empty())
+		OpenAlerts(&alerts);
+	if (cfg.fct_on || !shot_dir.empty())
+		OpenFct(&fct);
+
+	static view_t	main_view, overlay_view;
+	main_view.pick = fight_arg;
+	main_view.tab = tab_arg;
+	main_view.force_tab = true;
+	main_view.person = person_arg;
+	main_view.day = day_arg;
+	for (const char *p = fights_arg.c_str(); *p;)
+	{
+		char	*end;
+		long	n = strtol(p, &end, 10);
+		if (end == p)
+			break;
+		main_view.picks.push_back((int)n);
+		p = *end == ',' ? end + 1 : end;
+	}
+	overlay_view.pick = !shot_dir.empty() ? fight_arg : -1;
+
+	bool	quit = false;
+	int		frame = 0;
+	while (!quit)
+	{
+		// a fight going on: wake at the meter's frame rate; quiet: ten
+		// times a second, so the app idles near zero CPU beside the game
+		bool		fighting = !session.log.open.empty();
+		int			wait_ms = fighting ? 1000 / std::max(1, cfg.meter_fps) : 100;
+		SDL_Event	ev;
+		bool		have = SDL_WaitEventTimeout(&ev, wait_ms);
+		while (have)
+		{
+			if (ev.type == SDL_EVENT_QUIT)
+				quit = true;
+			else if (ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+			{
+				if (overlay.window && ev.window.windowID == SDL_GetWindowID(overlay.window))
+					cfg.overlay_on = false;
+				else if (alerts.window && ev.window.windowID == SDL_GetWindowID(alerts.window))
+					cfg.alerts_on = false;
+				else if (fct.window && ev.window.windowID == SDL_GetWindowID(fct.window))
+					cfg.fct_on = false;
+				else if (std::any_of(extra_alerts.begin(), extra_alerts.end(),
+					[&](const ui_window_t &win) { return ev.window.windowID == SDL_GetWindowID(win.window); }))
+				{
+					// extra alert windows go away from Triggers > Alert windows, not Alt+F4
+				}
+				else
+					quit = true;
+			}
+			for (ui_window_t *win : { &main_window, &overlay, &alerts, &fct })
+			{
+				if (!win->window)
+					continue;
+				ImGui::SetCurrentContext(win->imgui);
+				ImGui_ImplSDL3_ProcessEvent(&ev);
+			}
+			for (ui_window_t &win : extra_alerts)
+			{
+				ImGui::SetCurrentContext(win.imgui);
+				ImGui_ImplSDL3_ProcessEvent(&ev);
+			}
+			have = SDL_PollEvent(&ev);
+		}
+
+		// a log picked in the file dialog
+		std::string	picked = App_TakePicked(PICK_LOG);
+		if (!picked.empty() && !App_OpenLog(picked, true))
+			fprintf(stderr, "can't open %s\n", picked.c_str());
+
+		// a shorter log (cleared, archived) is read again in full, chat and loot too
+		if (Session_Shrank(&session))
+		{
+			std::string	same_log = session.path;		// a copy: opening resets the session
+			App_OpenLog(same_log, false);
+		}
+		Session_Poll(&session, SDL_GetTicks());
+		if (shot_dir.empty())			// screenshots never write history
+			History_Sync(&session);
+		Multi_Poll(SDL_GetTicks());
+		Spawns_Frame();
+		Bests_Frame(&session);
+		Recast_Frame();
+		Alerts_Frame(SDL_GetTicks());
+
+		// overlay turned on or off from the menu
+		if (cfg.overlay_on && !overlay.window && shot_dir.empty())
+			OpenOverlay(&overlay);
+		else if (!cfg.overlay_on && overlay.window && shot_dir.empty())
+		{
+			SDL_GetWindowPosition(overlay.window, &cfg.overlay_x, &cfg.overlay_y);
+			SDL_GetWindowSize(overlay.window, &cfg.overlay_w, &cfg.overlay_h);
+			CloseWindow(&overlay);
+		}
+		if (cfg.fct_on && !fct.window && shot_dir.empty())
+			OpenFct(&fct);
+		else if (!cfg.fct_on && fct.window && shot_dir.empty())
+		{
+			SDL_GetWindowPosition(fct.window, &cfg.fct_x, &cfg.fct_y);
+			SDL_GetWindowSize(fct.window, &cfg.fct_w, &cfg.fct_h);
+			CloseWindow(&fct);
+		}
+		if (cfg.alerts_on && !alerts.window && shot_dir.empty())
+			OpenAlerts(&alerts);
+		else if (!cfg.alerts_on && alerts.window && shot_dir.empty())
+		{
+			SDL_GetWindowPosition(alerts.window, &cfg.alerts_x, &cfg.alerts_y);
+			SDL_GetWindowSize(alerts.window, &cfg.alerts_w, &cfg.alerts_h);
+			CloseWindow(&alerts);
+		}
+
+		// locked overlays let clicks through to the game
+		bool	extras_shown = cfg.alerts_on || !shot_dir.empty();
+		if (!extras_shown && !extra_alerts.empty())
+			SaveExtraPlaces(extra_alerts);		// keep their places before they close
+		SyncExtraAlerts(extra_alerts, extras_shown);
+		std::vector<ui_window_t *>	overlays = { &overlay, &alerts, &fct };
+		for (ui_window_t &win : extra_alerts)
+			overlays.push_back(&win);
+		for (ui_window_t *win : overlays)
+		{
+			if (win->window && win->click_through != cfg.overlay_locked)
+			{
+				Window_SetClickThrough(win->window, cfg.overlay_locked);
+				win->click_through = cfg.overlay_locked;
+			}
+		}
+
+		// screenshot mode: let layout settle a few frames, then save and quit
+		bool	shoot = !shot_dir.empty() && frame == 4;
+		DrawWindow(&main_window, &session, &main_view, &quit, shoot ? shot_dir + "/main.png" : "");
+		if (overlay.window)
+			DrawWindow(&overlay, &session, &overlay_view, &quit, shoot ? shot_dir + "/overlay.png" : "");
+		if (alerts.window)
+			DrawWindow(&alerts, &session, nullptr, &quit, shoot ? shot_dir + "/alerts.png" : "");
+		if (fct.window)
+			DrawWindow(&fct, &session, nullptr, &quit, shoot ? shot_dir + "/fct.png" : "");
+		for (ui_window_t &win : extra_alerts)
+			DrawWindow(&win, &session, nullptr, &quit, shoot ? shot_dir + "/alerts-" + win.name + ".png" : "");
+		if (shoot)
+			quit = true;
+		frame++;
+	}
+
+	if (shot_dir.empty())
+	{
+		SDL_GetWindowPosition(main_window.window, &cfg.main_x, &cfg.main_y);
+		SDL_GetWindowSize(main_window.window, &cfg.main_w, &cfg.main_h);
+		if (overlay.window)
+		{
+			SDL_GetWindowPosition(overlay.window, &cfg.overlay_x, &cfg.overlay_y);
+			SDL_GetWindowSize(overlay.window, &cfg.overlay_w, &cfg.overlay_h);
+		}
+		if (alerts.window)
+		{
+			SDL_GetWindowPosition(alerts.window, &cfg.alerts_x, &cfg.alerts_y);
+			SDL_GetWindowSize(alerts.window, &cfg.alerts_w, &cfg.alerts_h);
+		}
+		if (fct.window)
+		{
+			SDL_GetWindowPosition(fct.window, &cfg.fct_x, &cfg.fct_y);
+			SDL_GetWindowSize(fct.window, &cfg.fct_w, &cfg.fct_h);
+		}
+		SaveExtraPlaces(extra_alerts);
+		Cfg_Save();
+	}
+
+	Logview_Shutdown();
+	Multi_Shutdown();
+	Archive_Shutdown();
+	Alerts_Shutdown();
+	Spawns_Save();
+	Bests_Save();
+	for (ui_window_t &win : extra_alerts)
+		CloseWindow(&win);
+	CloseWindow(&fct);
+	CloseWindow(&alerts);
+	CloseWindow(&overlay);
+	CloseWindow(&main_window);
+	Session_Close(&session);
+	SDL_Quit();
+	return 0;
+}

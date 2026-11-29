@@ -1,0 +1,5 @@
+#SPELLINDEX^CASTERMETXT^CASTEROTHERTXT^CASTEDMETXT^CASTEDOTHERTXT^SPELLGONE^
+1^^^You feel the spirit of the test wolf.^ is surrounded by a test aura.^The test wolf leaves you.^
+2^^^You are test mesmerized.^ has been test mesmerized.^You are no longer test mesmerized.^
+3^^^^^^
+4^^^Your feet tap.^ taps along.^The tapping fades.^

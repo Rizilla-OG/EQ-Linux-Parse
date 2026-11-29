@@ -1,0 +1,1227 @@
+// tests.cpp -- eqlp_tests: checks the parser, fights, triggers, imports,
+// spell data, mob spell learning, buff and target timers, classes and the
+// chat share line, all against made-up lines and tests/fixtures.
+//
+// eqlp_tests [FIXTURES_DIR]
+// With EQLP_SAMPLE=<a real eqlog> set, it also checks that the parser's
+// melee total for EQLP_SAMPLE_PLAYER matches a plain text count of it.
+//
+// Settings files go to a throwaway folder, never ~/.config.
+
+#include "app.h"
+#include "bests.h"
+#include "exp_track.h"
+#include "fight_io.h"
+#include "json.h"
+#include "spawns.h"
+#include "spells.h"
+#include "trigger.h"
+#include "trigger_import.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <unistd.h>
+#include <zlib.h>
+
+namespace
+{
+int			checks, failures;
+std::string	fixtures = "tests/fixtures";
+std::vector<std::string>	alerts;		// what Alerts_Test was asked to show
+
+#define CHECK(cond) Check((cond), #cond, __FILE__, __LINE__)
+#define CHECK_EQ(a, b) CheckEq((a), (b), #a, __FILE__, __LINE__)
+
+void Check (bool ok, const char *what, const char *file, int line)
+{
+	checks++;
+	if (!ok)
+	{
+		failures++;
+		printf("  FAIL %s:%d  %s\n", file, line, what);
+	}
+}
+
+template <typename A, typename B>
+void CheckEq (const A &a, const B &b, const char *what, const char *file, int line)
+{
+	checks++;
+	if (!(a == b))
+	{
+		failures++;
+		printf("  FAIL %s:%d  %s\n", file, line, what);
+	}
+}
+
+void CheckEq (const std::string &a, const char *b, const char *what, const char *file, int line)
+{
+	checks++;
+	if (a != b)
+	{
+		failures++;
+		printf("  FAIL %s:%d  %s: got \"%s\", want \"%s\"\n", file, line, what, a.c_str(), b);
+	}
+}
+
+void CheckEq (const char *a, const char *b, const char *what, const char *file, int line)
+{
+	CheckEq(std::string(a), b, what, file, line);
+}
+
+// log_event_t names are char arrays: compare the text, not the address
+template <size_t N, size_t M>
+void CheckEq (const char (&a)[N], const char (&b)[M], const char *what, const char *file, int line)
+{
+	CheckEq(std::string(a), (const char *)b, what, file, line);
+}
+
+// "[Sat Nov 28 20:00:SS 2026] body"
+std::string Line (const char *body, int second = 0, int minute = 0)
+{
+	char	buf[512];
+	snprintf(buf, sizeof(buf), "[Sat Nov 28 20:%02d:%02d 2026] %s", minute, second, body);
+	return buf;
+}
+
+log_event_t Parse (const char *body)
+{
+	std::string	line = Line(body);
+	log_event_t	ev;
+	Log_ParseLine(line.c_str(), (int)line.size(), &ev);
+	return ev;
+}
+
+void TestParser ()
+{
+	printf("parser\n");
+	Log_SetPlayer("Tester");
+
+	log_event_t	ev = Parse("Bob slashes a test rat for 87 points of damage. (Critical Flurry)");
+	CHECK_EQ(ev.type, EV_MELEE);
+	CHECK_EQ(ev.source, "Bob");
+	CHECK_EQ(ev.target, "a test rat");
+	CHECK_EQ(ev.amount, 87);
+	CHECK((ev.flags & HIT_CRIT) && (ev.flags & HIT_FLURRY));
+
+	ev = Parse("You punch Vyzh`dra the Cursed for 7 points of damage.");
+	CHECK_EQ(ev.source, "Tester");
+	CHECK_EQ(ev.target, "Vyzh`dra the Cursed");
+	CHECK_EQ(ev.spell, "punch");
+
+	ev = Parse("A temple guard punches YOU for 57 points of damage. (Riposte)");
+	CHECK_EQ(ev.source, "a temple guard");		// "A" folded to "a"
+	CHECK_EQ(ev.target, "Tester");
+	CHECK(ev.flags & HIT_RIPOSTE);
+
+	ev = Parse("Grindle tries to slash an imperial guard, but an imperial guard parries!");
+	CHECK_EQ(ev.type, EV_MISS);
+	CHECK_EQ(ev.miss, MISS_PARRY);
+	ev = Parse("You try to punch a rat, but miss!");
+	CHECK_EQ(ev.miss, MISS_MISS);
+
+	ev = Parse("Marrow hit Vyzh`dra the Cursed for 512 points of fire damage by Tears of Solusek.");
+	CHECK_EQ(ev.type, EV_NUKE);
+	CHECK_EQ(ev.spell, "Tears of Solusek");
+	CHECK_EQ(ev.amount, 512);
+
+	ev = Parse("Advisor Zekuzh has taken 106 damage from Breath of Ro by Pellwick.");
+	CHECK_EQ(ev.type, EV_DOT);
+	CHECK_EQ(ev.source, "Pellwick");
+	ev = Parse("Rocko has taken 575 damage by Caustic Mist.");
+	CHECK_EQ(ev.type, EV_DOT);
+	CHECK_EQ(ev.source, "");
+	ev = Parse("You have taken 50 damage from Caustic Mist by Vyzh`dra the Cursed.");
+	CHECK_EQ(ev.target, "Tester");
+
+	ev = Parse("An imperial guard is pierced by Corvane's thorns for 30 points of non-melee damage.");
+	CHECK_EQ(ev.type, EV_DS);
+	CHECK_EQ(ev.source, "Corvane");
+	ev = Parse("YOU are pierced by a Bone Spiked Golem's thorns for 12 points of non-melee damage!");
+	CHECK_EQ(ev.type, EV_DS);
+	CHECK_EQ(ev.target, "Tester");
+
+	ev = Parse("Rookette healed Child for 1418 (1639) hit points by Sha's Restoration.");
+	CHECK_EQ(ev.type, EV_HEAL);
+	CHECK_EQ(ev.amount, 1418);
+	CHECK_EQ(ev.full, 1639);
+	ev = Parse("Ondric healed himself for 12 hit points.");
+	CHECK_EQ(ev.target, "Ondric");
+
+	CHECK_EQ(Parse("Janer has died.").type, EV_DEATH);
+	ev = Parse("You have slain a temple guard!");
+	CHECK_EQ(ev.target, "a temple guard");
+	CHECK_EQ(Parse("Base begins singing Niv's Harmonic.").type, EV_CAST);
+	CHECK_EQ(Parse("Vesper tells the raid, 'ok'").type, EV_CHAT);
+	ev = Parse("Halvane says, 'My leader is Fennick.'");
+	CHECK_EQ(ev.type, EV_PET_OWNER);
+	CHECK_EQ(ev.target, "Fennick");
+
+	ev = Parse("A shrouded willsapper was slain by Garvel!");
+	CHECK_EQ(ev.type, EV_DEATH);
+	CHECK_EQ(ev.target, "a shrouded willsapper");
+	CHECK_EQ(ev.source, "Garvel");
+	ev = Parse("Emperor Ssraeshza  punches Oakhart for 669 points of damage.");
+	CHECK_EQ(ev.source, "Emperor Ssraeshza");		// padding trimmed
+	ev = Parse("The gods have healed Tibbet for 3000 points of damage.");
+	CHECK_EQ(ev.type, EV_HEAL);
+	CHECK_EQ(ev.target, "Tibbet");
+	CHECK_EQ(ev.amount, 3000);
+	ev = Parse("You resist a mangled clairvoyant's Root!");
+	CHECK_EQ(ev.type, EV_RESIST);
+	CHECK_EQ(ev.source, "a mangled clairvoyant");
+	CHECK_EQ(ev.spell, "Root");
+	ev = Parse("Arbiter Korazhk resisted your Strike of Opportunity V!");
+	CHECK_EQ(ev.type, EV_RESIST);
+	CHECK_EQ(ev.target, "Arbiter Korazhk");
+
+	ev = Parse("Morlo has captured Emperor Ssraeshza 's attention!");
+	CHECK_EQ(ev.type, EV_TAUNT);
+	CHECK_EQ(ev.target, "Emperor Ssraeshza");
+	CHECK_EQ(ev.miss, (uint8_t)TAUNT_TOOK);
+	ev = Parse("Morlo failed to taunt an imperial guard.");
+	CHECK_EQ(ev.miss, (uint8_t)TAUNT_FAILED);
+	CHECK_EQ(ev.target, "an imperial guard");
+	ev = Parse("Morlo was partially successful in capturing Emperor Ssraeshza 's attention.");
+	CHECK_EQ(ev.miss, (uint8_t)TAUNT_PARTIAL);
+
+	char	name[64];
+	CHECK(Log_PlayerFromPath("/x/Logs/eqlog_Rizilla_frostreaver.txt", name, sizeof(name)));
+	CHECK_EQ(name, "Rizilla");
+	CHECK(Log_ParseStamp("[Sat Nov 28 20:00:01 2026]", 26) - Log_ParseStamp("[Sat Nov 28 20:00:00 2026]", 26) == 1);
+}
+
+void TestFights ()
+{
+	printf("fights\n");
+	Log_SetPlayer("Tester");
+	session_t	*s = new session_t();
+	std::string	log = fixtures + "/eq/Logs/eqlog_Tester_testserver.txt";
+	CHECK(Session_Open(s, log.c_str(), ""));
+	Fight_Tick(&s->log, 0, true);
+
+	// rat (killed, own fight), Big Boss (killed); the corpse line is ignored
+	const fight_t	*rat = nullptr, *boss = nullptr;
+	for (const fight_t &f : s->log.done)
+	{
+		if (f.name == "a test rat")
+			rat = &f;
+		if (f.name == "Big Boss")
+			boss = &f;
+		CHECK(f.name.find("corpse") == std::string::npos);
+	}
+	CHECK(rat && rat->killed);
+	CHECK(boss && boss->killed);
+	if (rat)
+	{
+		CHECK_EQ(rat->people.at("Tester").dmg_melee, 10);
+		CHECK_EQ(rat->people.at("Tester").taken_melee, 5);
+		CHECK_EQ(rat->people.at("Tester").avoided[MISS_DODGE], 1);
+		CHECK_EQ(rat->people.at("Tester").heal_in, 4);
+		CHECK_EQ(rat->people.at("Cleo").overheal_out, 5);
+		CHECK_EQ(rat->people.at("Bob").dmg_melee, 27);		// warder folds into Bob
+	}
+	if (boss)
+	{
+		CHECK_EQ(boss->people.at("Wiz").dmg_nuke, 500);
+		CHECK_EQ(boss->people.at("Nec").dmg_dot, 30);
+		CHECK_EQ(boss->people.at("Tester").dmg_ds, 3);
+	}
+
+	// a single-word NPC: the logging player fights it, so it's an NPC
+	{
+		fight_log_t	fl;
+		Fight_Init(&fl);
+		const char	*lines[] = {
+			"Fennick tells the raid, 'pull Bronus'",
+			"You punch Bronus for 40 points of damage.",
+			"Fennick hits Bronus for 60 points of damage.",
+			"Bronus hits Fennick for 9 points of damage.",
+		};
+		for (const char *body : lines)
+		{
+			std::string	line = Line(body, 30);
+			log_event_t	ev;
+			Log_ParseLine(line.c_str(), (int)line.size(), &ev);
+			Fight_Feed(&fl, &ev);
+		}
+		Fight_Tick(&fl, 0, true);
+		CHECK_EQ(fl.done.size(), (size_t)1);
+		if (fl.done.size() == 1)
+		{
+			CHECK_EQ(fl.done[0].name, "Bronus");
+			CHECK_EQ(fl.done[0].people.at("Tester").dmg_melee, 40);
+			CHECK_EQ(fl.done[0].people.at("Fennick").dmg_melee, 60);
+			CHECK_EQ(fl.done[0].people.at("Fennick").taken_melee, 9);
+		}
+		CHECK(!Fight_IsPlayerName("Bronus"));
+		CHECK(Fight_IsPlayerName("Fennick"));
+		CHECK_EQ(Parse("Fennick tells you, 'hi'").spell, "you");
+		CHECK_EQ(Parse("Fennick says out of character, 'hi'").spell, "ooc");
+	}
+
+	// boxing: a boxed character's numbers come from their own log, never twice
+	{
+		char	main_path[] = "/tmp/eqlp_box_XXXXXX";
+		int		handle = mkstemp(main_path);
+		close(handle);
+		FILE	*main_log = fopen(main_path, "w");
+		fputs("[Sat Nov 28 20:00:00 2026] Welcome to EverQuest!\n", main_log);
+		fclose(main_log);
+		// stamped now: the session closes fights by the real clock
+		char	stamp[40];
+		time_t	now_log = Log_Now();
+		tm		date;
+		gmtime_r(&now_log, &date);
+		strftime(stamp, sizeof(stamp), "[%a %b %d %H:%M:%S %Y]", &date);
+		auto	stamped = [&](const char *line) { return std::string(stamp) + (line + 26); };		// swaps the fixed stamp
+		session_t	*boxing = new session_t();
+		CHECK(Session_Open(boxing, main_path, ""));
+		Log_SetPlayer("Tester");
+		boxing->boxed = { "Fennick" };
+		main_log = fopen(main_path, "a");
+		for (const char *line : { "[Sat Nov 28 20:00:01 2026] You punch a gnoll for 20 points of damage.\n",
+			"[Sat Nov 28 20:00:01 2026] Fennick slashes a gnoll for 10 points of damage.\n",		// your view of Fennick: partial
+			"[Sat Nov 28 20:00:02 2026] A gnoll hits Fennick for 5 points of damage.\n" })
+			fputs(stamped(line).c_str(), main_log);
+		fclose(main_log);
+		Session_Poll(boxing, 1000);
+		const char	*box_lines[] = {
+			"[Sat Nov 28 20:00:01 2026] You slash a gnoll for 10 points of damage.",
+			"[Sat Nov 28 20:00:01 2026] You slash a gnoll for 15 points of damage.",
+			"[Sat Nov 28 20:00:02 2026] A gnoll hits YOU for 5 points of damage.",
+			"[Sat Nov 28 20:00:02 2026] Tester punches a gnoll for 20 points of damage.",		// yours: your log has it
+		};
+		for (const char *line : box_lines)
+		{
+			std::string	now_line = stamped(line);
+			Session_FeedBoxLine(boxing, "Fennick", now_line.c_str(), (int)now_line.size());
+		}
+		CHECK_EQ(Log_Player(), std::string("Tester"));
+		Fight_Tick(&boxing->log, 0, true);
+		CHECK(boxing->log.done.size() == 1);
+		if (boxing->log.done.size() == 1)
+		{
+			const fight_t	&gnoll = boxing->log.done[0];
+			CHECK_EQ(gnoll.people.at("Tester").dmg_melee, 20);
+			CHECK_EQ(gnoll.people.at("Fennick").dmg_melee, 25);
+			CHECK_EQ(gnoll.people.at("Fennick").taken_melee, 5);
+		}
+		Session_Close(boxing);
+		delete boxing;
+		remove(main_path);
+	}
+
+	// an idle log's last fight closes on the clock, so it reaches history
+	{
+		session_t	*idle = new session_t();
+		Session_Open(idle, (fixtures + "/eq/Logs/eqlog_Tester_testserver.txt").c_str(), "");
+		Session_Poll(idle, 0);
+		CHECK(idle->log.open.empty());
+		Session_Close(idle);
+		delete idle;
+	}
+
+	// every counted event is kept, tagged with its fight
+	{
+		const record_store_t	&store = s->log.records;
+		int		rat_events = 0;
+		for (const event_record_t &record : store.events)
+		{
+			if (rat && record.fight == rat->serial)
+				rat_events++;
+		}
+		CHECK(rat && rat->serial != 0 && boss && boss->serial != rat->serial);
+		CHECK(rat_events >= 6);		// punch, slash, bite, dodge, heal, warder bite, slain
+		CHECK_EQ(store.Name(store.events[0].source), "Tester");
+	}
+
+	// merge: two fights, the bigger names it
+	std::vector<const fight_t *>	both = { rat, boss };
+	fight_t	merged = Fight_Merge(both);
+	CHECK_EQ(merged.name, "Big Boss +1");
+	CHECK(merged.Serials().size() == 2);
+	Session_Close(s);
+	delete s;
+}
+
+trigger_engine_t *Engine (std::vector<trigger_t> triggers)
+{
+	trigger_engine_t	*e = new trigger_engine_t();
+	e->player = "Tester";
+	e->triggers = std::move(triggers);
+	Trig_Compile(e);
+	return e;
+}
+
+void Fire (trigger_engine_t *e, const char *body, uint64_t ms)
+{
+	std::string	line = Line(body);
+	Trig_Line(e, line.c_str(), (int)line.size(), ms);
+}
+
+void TestTriggers ()
+{
+	printf("triggers\n");
+	trigger_t	tell;
+	tell.name = "tell";
+	tell.pattern = "{S} tells you, '{S1}'";
+	tell.display = "${S}: {S1}";
+	trigger_t	big;
+	big.name = "big";
+	big.pattern = "hits YOU for {N>=1000} points";
+	big.speak = "big hit {N}";
+	trigger_t	me;
+	me.name = "me";
+	me.pattern = "{C} has died.";
+	me.speak = "dead";
+	trigger_t	timed;
+	timed.name = "mez";
+	timed.pattern = "^(?<mob>.+) has been mesmerized\\.$";
+	timed.regex = true;
+	timed.timer_seconds = 10;
+	timed.timer_name = "Mez {mob}";
+	timed.warning_seconds = 3;
+	timed.warning_speak = "soon {mob}";
+	timed.end_speak = "off {mob}";
+	timed.timer_again = TIMER_RESTART;
+	timed.end_early.push_back({ "{S} has died.", false });
+	trigger_t	ts;
+	ts.name = "ts";
+	ts.pattern = "start timer {TS} now";
+	trigger_t	lock;
+	lock.name = "lock";
+	lock.pattern = "spam";
+	lock.speak = "spam {COUNTER}";
+	lock.lockout = 5;
+
+	trigger_engine_t	*e = Engine({ tell, big, me, timed, ts, lock });
+	for (const std::string &err : e->errors)
+		CHECK(err.empty());
+
+	Fire(e, "Fennick tells you, 'need mana?'", 1000);
+	Fire(e, "A dragon hits YOU for 999 points of damage.", 1000);
+	Fire(e, "A dragon hits YOU for 4000 points of damage.", 1000);
+	Fire(e, "Tester has died.", 1000);
+	CHECK_EQ(e->alerts.size(), (size_t)3);
+	if (e->alerts.size() == 3)
+	{
+		CHECK_EQ(e->alerts[0].display, "Fennick: need mana?");
+		CHECK_EQ(e->alerts[1].speak, "big hit 4000");
+		CHECK_EQ(e->alerts[2].speak, "dead");
+	}
+	e->alerts.clear();
+
+	// timer: start, restart (one bar), warning, end
+	Fire(e, "a guard has been mesmerized.", 1000);
+	Fire(e, "a guard has been mesmerized.", 2000);
+	CHECK_EQ(e->timers.size(), (size_t)1);
+	CHECK_EQ(e->timers[0].name, "Mez a guard");
+	Trig_Tick(e, 9500);
+	Trig_Tick(e, 12500);
+	CHECK(e->timers.empty());
+	bool	warned = false, ended = false;
+	for (const alert_t &a : e->alerts)
+	{
+		warned |= a.speak == "soon a guard";
+		ended |= a.speak == "off a guard";
+	}
+	CHECK(warned && ended);
+
+	// early end
+	Fire(e, "a guard has been mesmerized.", 20000);
+	Fire(e, "a guard has died.", 21000);
+	CHECK(e->timers.empty());
+
+	// {TS} sets the length
+	Fire(e, "start timer 1:30 now", 30000);
+	CHECK(e->timers.size() == 1 && e->timers[0].end_ms - e->timers[0].start_ms == 90000);
+	Trig_StopAll(e);
+
+	// lockout and counter
+	e->alerts.clear();
+	Fire(e, "spam", 40000);
+	Fire(e, "spam", 41000);
+	Fire(e, "spam", 46000);
+	CHECK_EQ(e->alerts.size(), (size_t)2);
+	if (e->alerts.size() == 2)
+		CHECK_EQ(e->alerts[1].speak, "spam 2");
+
+	// test a trigger over a whole log
+	trigger_t	rat;
+	rat.pattern = "{S} bites YOU for {N} points";
+	rat.display = "{S} bit for {N}";
+	std::vector<trigger_hit_t>	hits;
+	int			matches = 0;
+	std::string	err;
+	CHECK(Trig_TestLog(rat, "Tester", (fixtures + "/eq/Logs/eqlog_Tester_testserver.txt").c_str(), 10, &hits, &matches, &err));
+	CHECK_EQ(matches, 1);
+	CHECK(hits.size() == 1 && hits[0].display == "A test rat bit for 5");
+
+	// timers follow their trigger by id when others are deleted; lockouts carry over
+	{
+		trigger_t	first;
+		first.name = "first";
+		first.pattern = "aaa";
+		trigger_t	bar;
+		bar.name = "bar";
+		bar.pattern = "^(?<mob>.+) has been mesmerized\\.$";
+		bar.regex = true;
+		bar.timer_seconds = 30;
+		bar.end_speak = "bar ended";
+		bar.lockout = 60;
+		trigger_engine_t	*moving = Engine({ first, bar });
+		Fire(moving, "a rat has been mesmerized.", 1000);
+		CHECK_EQ(moving->timers.size(), (size_t)1);
+		moving->triggers.erase(moving->triggers.begin());		// delete "first", then Save
+		Trig_Compile(moving);
+		CHECK(moving->timers.size() == 1 && moving->timers[0].trigger == 0);
+		moving->alerts.clear();
+		Fire(moving, "a rat has been mesmerized.", 5000);		// still locked out
+		CHECK(moving->alerts.empty());
+		Trig_Tick(moving, 40000);
+		CHECK(!moving->alerts.empty() && moving->alerts.back().speak == "bar ended");
+		Trig_Free(moving);
+		delete moving;
+	}
+
+	// the line before must match too; captures from both lines can be used
+	{
+		trigger_t	two_lines;
+		two_lines.name = "two lines";
+		two_lines.previous_pattern = "{S1} roars with fury!";
+		two_lines.pattern = "{S} begins to cast a spell.";
+		two_lines.speak = "{S1} enraged, {S} casting";
+		trigger_engine_t	*paired = Engine({ two_lines });
+		Fire(paired, "Sky Boss begins to cast a spell.", 1000);		// no line before
+		Fire(paired, "Nothing to see.", 1100);
+		Fire(paired, "Sky Boss begins to cast a spell.", 1200);		// wrong line before
+		CHECK(paired->alerts.empty());
+		Fire(paired, "Sky Boss roars with fury!", 1300);
+		Fire(paired, "Wizard Pal begins to cast a spell.", 1400);
+		CHECK(paired->alerts.size() == 1 && paired->alerts[0].speak == "Sky Boss enraged, Wizard Pal casting");
+		trigger_test_t	tested = Trig_Test(two_lines, "Tester", "Pal begins to cast a spell.", "Boss roars with fury!");
+		CHECK(tested.matched && tested.speak == "Boss enraged, Pal casting");
+		CHECK(!Trig_Test(two_lines, "Tester", "Pal begins to cast a spell.", "something else").matched);
+		Trig_Free(paired);
+		delete paired;
+	}
+
+	// characters, variables, conditions, webhooks
+	{
+		trigger_t	add;
+		add.name = "add up";
+		add.pattern = "{S} joins the fight";
+		add.var_action = VAR_ADD;
+		add.var_name = "Adds";
+		add.speak = "add {var:adds}";
+		trigger_t	third;
+		third.name = "third add";
+		third.pattern = "{S} joins the fight";
+		third.condition = "adds >= 3";
+		third.speak = "three adds";
+		third.webhook_url = "https://example.invalid/hook";
+		third.webhook_text = "{S} is add {var:adds}";
+		trigger_t	reset;
+		reset.pattern = "The fight is over";
+		reset.var_action = VAR_CLEAR;
+		reset.var_name = "adds";
+		trigger_t	other;
+		other.pattern = "{S} joins the fight";
+		other.characters = "Fennick, Somebody";
+		other.speak = "not for Tester";
+		trigger_engine_t	*vars = Engine({ add, third, reset, other });
+		Fire(vars, "a whelp joins the fight", 1000);
+		Fire(vars, "a whelp joins the fight", 1100);
+		Fire(vars, "a drake joins the fight", 1200);
+		std::vector<std::string>	said;
+		for (const alert_t &alert : vars->alerts)
+			said.push_back(alert.speak);
+		CHECK(said.size() == 4 && said[0] == "add 1" && said[1] == "add 2" && said[2] == "add 3" && said[3] == "three adds");
+		CHECK(vars->webhooks.size() == 1 && vars->webhooks[0].text == "a drake is add 3");
+		Fire(vars, "The fight is over", 1300);
+		CHECK(!vars->variables.count("adds"));
+		Trig_Free(vars);
+		delete vars;
+	}
+
+	// buffs hold still in zones that stop them (the Nexus, PoK, the Bazaar...)
+	{
+		CHECK(Buffs_ZoneFreezes("The Nexus") && Buffs_ZoneFreezes("The Plane of Knowledge") && Buffs_ZoneFreezes("The Bazaar"));
+		CHECK(Buffs_ZoneFreezes("Guild Hall") && !Buffs_ZoneFreezes("Sanctus Seru") && !Buffs_ZoneFreezes(""));
+		std::vector<active_buff_t>	saved = active_buffs;
+		active_buffs = { { "Spirit of Wolf", "The spirit of wolf leaves you.", 1000, 2000, false, "" } };
+		Buffs_SetZone("Sanctus Seru");
+		Buffs_ZoneTime(1000);
+		Buffs_SetZone("The Nexus");
+		Buffs_ZoneTime(1100);		// enters: nothing held yet
+		Buffs_ZoneTime(1400);		// 300 s in the Nexus
+		Buffs_SetZone("Sanctus Seru");
+		Buffs_ZoneTime(1500);		// leaves after 100 more
+		Buffs_ZoneTime(1600);		// counting again
+		CHECK(active_buffs[0].start == 1400 && active_buffs[0].end == 2400);
+		active_buffs = saved;
+	}
+
+	// personal bests
+	{
+		best_table_t	bests;
+		double	old_best = 0;
+		CHECK(Best_Kill(&bests, "Emperor Ssraeshza", 290, 900, 1000, &old_best) == 0);		// first kill: a best, not "beaten"
+		CHECK(Best_Kill(&bests, "Emperor Ssraeshza", 250, 900, 2000, &old_best) == 0);
+		CHECK(Best_Kill(&bests, "Emperor Ssraeshza", 312, 900, 3000, &old_best) == 1 && old_best == 290);
+		CHECK(Best_Kill(&bests, "Emperor Ssraeshza", 999, 900, 2500, &old_best) == 0);		// old line read again
+		CHECK(Best_Kill(&bests, "Emperor Ssraeshza", 999, 10, 4000, &old_best) == 0);		// too short to count
+		const best_t	*emperor = Best_Find(bests, "emperor ssraeshza");
+		CHECK(emperor && emperor->best == 312 && emperor->best_when == 3000 && emperor->kills == 3 && emperor->last == 312);
+		char	path[] = "/tmp/eqlp_bests_XXXXXX";
+		int		handle = mkstemp(path);
+		close(handle);
+		CHECK(Best_Save(&bests, path));
+		best_table_t	loaded;
+		CHECK(Best_Load(&loaded, path));
+		const best_t	*back = Best_Find(loaded, "Emperor Ssraeshza");
+		CHECK(back && back->name == "Emperor Ssraeshza" && back->best == 312 && back->kills == 3 && back->last_when == 3000);
+		remove(path);
+	}
+
+	// experience and AA rates
+	{
+		exp_tracker_t	exp;
+		auto	line = [&](const char *body, time_t when) { Exp_Line(&exp, body, (int)strlen(body), when); };
+		line("You gain party experience (with a bonus)!", 1000);
+		line("You gained raid experience (with a bonus)! (0.250%)", 1600);
+		line("You have gained an ability point!  You now have 1 ability point.", 1800);
+		line("You gain experience!", 2200);
+		line("You have gained an ability point!  You now have 2 ability points.", 2400);
+		line("Tumbly experiences a mystical transvergence.", 2500);
+		line("You regain some experience from resurrection. (5%)", 2600);
+		exp_stats_t	stats = Exp_Stats(exp, 3400);		// 40 minutes in, still playing
+		CHECK(stats.gains == 3 && stats.percent_shown == 1 && stats.percent > 0.249 && stats.percent < 0.251);
+		CHECK(stats.aa == 2 && exp.aa_banked == 2 && stats.minutes_per_aa == 10.0 && stats.next_aa_in == -400);
+		CHECK(stats.hours > 0.666 && stats.hours < 0.667 && stats.gains_per_hour > 4.49 && stats.gains_per_hour < 4.51 && !stats.away);
+		CHECK(Exp_Stats(exp, 2600 + SESSION_GAP).away && Exp_Stats(exp, 2600 + SESSION_GAP).hours < 0.5);
+		line("You gain experience!", 2600 + SESSION_GAP + 10);		// back after time away: new session
+		CHECK(Exp_Stats(exp, 2600 + SESSION_GAP + 20).gains == 1);
+	}
+
+	// spawn timers: learned from the shortest gap, typed ones kept, old lines ignored
+	{
+		spawn_table_t	spawns;
+		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 10000);
+		CHECK(spawns.spawns.size() == 1 && spawns.spawns.begin()->second.respawn == 0);
+		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 10000 + 1505);		// 25:05 later
+		spawn_t	&seru = spawns.spawns[Spawn_Key("sanctus seru", "lord inquisitor seru")];
+		CHECK(seru.respawn == 1500 && seru.kills == 2);
+		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 11505 + 1300);		// quicker: learned down
+		CHECK(seru.respawn == 1300);
+		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 12805 + 60);		// too short: a second one up
+		CHECK(seru.respawn == 1300 && seru.kills == 4);
+		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 11000);			// re-read old line
+		CHECK(seru.kills == 4);
+		long	left;
+		CHECK(Spawn_Left(seru, 12865 + 1000, &left) && left == 300);
+		seru.respawn = 2400;
+		seru.by_hand = true;
+		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 12865 + 1500);
+		CHECK(seru.respawn == 2400);
+		Spawn_Kill(&spawns, "Ssraeshza Temple", "Lord Inquisitor Seru", 20000);		// other zone, own timer
+		CHECK(spawns.spawns.size() == 2);
+
+		CHECK(Spawn_ParseTime("6:40") == 400 && Spawn_ParseTime("18") == 1080 && Spawn_ParseTime("1:02:00") == 3720);
+		CHECK(Spawn_ParseTime("90s") == 90 && Spawn_ParseTime("2m:10s") == 130 && Spawn_ParseTime("soon") == 0);
+		CHECK(Spawn_FormatTime(400) == "6:40" && Spawn_FormatTime(3720) == "1:02:00");
+
+		char	path[] = "/tmp/eqlp_spawns_XXXXXX";
+		int		handle = mkstemp(path);
+		close(handle);
+		CHECK(Spawn_Save(&spawns, path));
+		spawn_table_t	loaded;
+		CHECK(Spawn_Load(&loaded, path) && loaded.spawns.size() == 2);
+		const spawn_t	&back = loaded.spawns[Spawn_Key("Sanctus Seru", "Lord Inquisitor Seru")];
+		CHECK(back.respawn == 2400 && back.by_hand && back.last_kill == 14365 && back.kills == 5 && back.zone == "Sanctus Seru");
+		remove(path);
+	}
+
+	// records are found by time, with an hour of slack for clock steps
+	{
+		record_store_t	store;
+		for (time_t when : { 1000, 2000, 5000, 9000, 9000, 20000 })
+		{
+			event_record_t	record = {};
+			record.when = when;
+			store.events.push_back(record);
+		}
+		CHECK(store.First(9000) == 3 && store.First(6000) == 2);		// 6000 reaches back an hour, to 5000
+		CHECK(store.First(20000) == 5);
+		CHECK(store.First(99999) == store.events.size());
+		CHECK(store.Name(12345).empty());		// an id from an older store reads as ""
+		CHECK(record_store_t::Past(store.events[5], 10000) && !record_store_t::Past(store.events[4], 9000));
+	}
+
+	// a {m,n} count isn't text the line must hold
+	trigger_t	counted;
+	counted.pattern = "^Go \\w{1,30}$";
+	counted.regex = true;
+	CHECK(Trig_Test(counted, "Tester", "Go home").matched);
+
+	// a bad regex is reported, not fatal
+	trigger_t	bad;
+	bad.pattern = "(oops";
+	bad.regex = true;
+	trigger_test_t	t = Trig_Test(bad, "Tester", "x");
+	CHECK(!t.error.empty());
+
+	// save and load keep every field
+	char	path[] = "/tmp/eqlp_triggers_XXXXXX";
+	int		fd = mkstemp(path);
+	close(fd);
+	CHECK(Trig_Save(e->triggers, path));
+	std::vector<trigger_t>	back;
+	CHECK(Trig_Load(&back, path));
+	CHECK_EQ(back.size(), e->triggers.size());
+
+	// Windows line breaks in imported text survive a save and load
+	{
+		std::vector<trigger_t>	crlf(1);
+		crlf[0].name = "crlf";
+		crlf[0].comments = "line one\r\nline two";
+		CHECK(Trig_Save(crlf, path));
+		std::vector<trigger_t>	crlf_back;
+		CHECK(Trig_Load(&crlf_back, path));
+		CHECK(crlf_back.size() == 1 && crlf_back[0].comments == "line one\r\nline two");
+		CHECK(Trig_Save(e->triggers, path));
+	}
+	if (back.size() == e->triggers.size())
+	{
+		CHECK_EQ(back[3].timer_name, "Mez {mob}");
+		CHECK_EQ(back[3].end_early.size(), (size_t)1);
+		CHECK_EQ(back[0].display, "${S}: {S1}");
+	}
+	{
+		std::vector<trigger_t>	with_previous(1);
+		with_previous[0].previous_pattern = "^(?<who>\\w+) roars";
+		with_previous[0].previous_regex = true;
+		CHECK(Trig_Save(with_previous, path));
+		std::vector<trigger_t>	loaded;
+		CHECK(Trig_Load(&loaded, path));
+		CHECK(loaded.size() == 1 && loaded[0].previous_pattern == "^(?<who>\\w+) roars" && loaded[0].previous_regex);
+		CHECK(Trig_Save(e->triggers, path));
+	}
+	unlink(path);
+	Trig_Free(e);
+	delete e;
+}
+
+void TestImport ()
+{
+	printf("import\n");
+	json_t		j;
+	std::string	err;
+	CHECK(Json_Parse("{\"a\":[1,2,{\"b\":\"x\\u00e9\"}],\"t\":true}", 37, &j, &err));
+	CHECK_EQ(j.Get("a").items.size(), (size_t)3);
+	CHECK_EQ(j.Get("a").items[2].Get("b").Str(), "x\xc3\xa9");
+	CHECK(j.Get("t").Bool());
+	CHECK(!Json_Parse("{\"a\":", 5, &j, &err));
+
+	// an EQLogParser export: Triggers / Triggers / Raids / Boss -> trigger
+	const char	*pack =
+		"[{\"Name\":\"Triggers\",\"Nodes\":[{\"Name\":\"Triggers\",\"Nodes\":[{\"Name\":\"Raids\",\"Nodes\":[{\"Name\":\"Boss\",\"Nodes\":["
+		"{\"Name\":\"AE\",\"Nodes\":[],\"TriggerData\":{\"Pattern\":\"Boss begins casting AE.\",\"UseRegex\":false,"
+		"\"TextToSpeak\":\"AE\",\"TimerType\":1,\"DurationSeconds\":30,\"AltTimerName\":\"next AE\",\"TriggerAgainOption\":2,"
+		"\"EndEarlyPattern\":\"Boss has died\",\"EndUseRegex\":false,\"Priority\":1}}]}]}]}]}]";
+	char	path[] = "/tmp/eqlp_pack_XXXXXX";
+	int		fd = mkstemp(path);
+	close(fd);
+	gzFile	gz = gzopen(path, "wb");
+	gzwrite(gz, pack, (unsigned)strlen(pack));
+	gzclose(gz);
+
+	trigger_import_t	r;
+	CHECK(Trig_Import(path, &r));
+	CHECK_EQ(r.triggers.size(), (size_t)1);
+	if (r.triggers.size() == 1)
+	{
+		const trigger_t	&t = r.triggers[0];
+		CHECK_EQ(t.group, "Raids / Boss");
+		CHECK(!t.enabled);
+		CHECK_EQ(t.timer_seconds, 30.0f);
+		CHECK_EQ(t.timer_again, (int)TIMER_RESTART);
+		CHECK_EQ(t.end_early.size(), (size_t)1);
+		CHECK_EQ(t.priority, 1);
+	}
+	unlink(path);
+
+	// a GINA package (made up): nested folders, flags, timers, CDATA, entities
+	trigger_import_t	gina;
+	CHECK(Trig_Import((fixtures + "/test_pack.gtp").c_str(), &gina));
+	CHECK_EQ(gina.triggers.size(), (size_t)2);
+	CHECK_EQ(gina.missing_sounds, 1);
+	for (const trigger_t &trigger : gina.triggers)
+	{
+		if (trigger.name == "Big AE")
+		{
+			CHECK_EQ(trigger.group, "Raids / Test Temple");
+			CHECK_EQ(trigger.pattern, "{S} begins casting Test Storm & Fire.");
+			CHECK(!trigger.regex && !trigger.enabled);
+			CHECK_EQ(trigger.display, "AE from {S}");
+			CHECK_EQ(trigger.speak, "A E");
+			CHECK_EQ(trigger.priority, 1);
+			CHECK_EQ(trigger.timer_seconds, 45.0f);
+			CHECK_EQ(trigger.timer_name, "Next AE");
+			CHECK_EQ(trigger.timer_again, (int)TIMER_RESTART);
+			CHECK_EQ(trigger.warning_seconds, 5.0f);
+			CHECK_EQ(trigger.warning_speak, "AE soon");
+			CHECK_EQ(trigger.warning_display, "");		// UseText was False
+			CHECK_EQ(trigger.end_display, "AE now");
+			CHECK(trigger.end_early.size() == 2 && trigger.end_early[1].regex);
+		}
+		else
+		{
+			CHECK_EQ(trigger.group, "Raids");
+			CHECK_EQ(trigger.pattern, "^(?<who>\\w+) tells you, '(.+)'$");
+			CHECK(trigger.regex);
+			CHECK_EQ(trigger.speak, "");				// UseTextToVoice was False
+			CHECK(Trig_Test(trigger, "Tester", "Fennick tells you, 'hi'").display == "Tell: Fennick");
+		}
+	}
+
+	// a bare ShareData.xml saved as UTF-16 (GINA does that)
+	{
+		const char	*xml = "<SharedData><TriggerGroups><TriggerGroup><Name>Solo</Name><Triggers><Trigger>"
+			"<Name>Rez</Name><TriggerText>{S} is trying to resurrect you</TriggerText><UseText>True</UseText>"
+			"<DisplayText>rez from {S}</DisplayText><TimerType>NoTimer</TimerType></Trigger></Triggers>"
+			"</TriggerGroup></TriggerGroups></SharedData>";
+		std::string	utf16 = "\xFF\xFE";
+		for (const char *ch = xml; *ch; ch++)
+		{
+			utf16 += *ch;
+			utf16 += '\0';
+		}
+		char	xml_path[] = "/tmp/eqlp_gina_XXXXXX";
+		int		xml_fd = mkstemp(xml_path);
+		CHECK(write(xml_fd, utf16.data(), utf16.size()) == (ssize_t)utf16.size());
+		close(xml_fd);
+		trigger_import_t	bare;
+		CHECK(Trig_Import(xml_path, &bare));
+		CHECK(bare.triggers.size() == 1 && bare.triggers[0].display == "rez from {S}" && bare.triggers[0].group == "Solo");
+		unlink(xml_path);
+	}
+}
+
+void TestSpells ()
+{
+	printf("spells\n");
+	spell_db_t	db;
+	CHECK(Spells_Load(&db, fixtures + "/eq"));
+	CHECK_EQ(Spells_EqDirFromLog("/a/b/Logs/eqlog_x_y.txt"), "/a/b");
+	auto	wolf = db.by_name.find("test wolf");
+	CHECK(wolf != db.by_name.end());
+	if (wolf != db.by_name.end())
+	{
+		const spell_info_t	&s = db.spells[wolf->second[0]];
+		CHECK_EQ(s.seconds, 2160);
+		CHECK(s.beneficial);
+		CHECK_EQ(s.class_mask, (uint16_t)((1 << CLASS_RNG) | (1 << CLASS_DRU) | (1 << CLASS_SHM) | (1 << CLASS_BST)));
+		CHECK_EQ(s.land_other, " is surrounded by a test aura.");
+	}
+	CHECK(db.by_land.count("You are test mesmerized."));
+	CHECK(db.by_fade.count("The test wolf leaves you."));
+	CHECK(!db.by_land.count(""));		// instant spells don't land
+}
+
+// feeds lines through the app's own hooks (no triggers here)
+void Feed (const char *body, int second, int minute = 0)
+{
+	std::string	line = Line(body, second, minute) + "\n";
+	log_event_t	ev;
+	Log_ParseLine(line.c_str(), (int)line.size(), &ev);
+	AutoCast_Line(ev, true, false, 1000);
+	Buffs_Line(line.c_str(), (int)line.size(), ev, true);
+	Class_Line(line.c_str(), (int)line.size(), ev);
+}
+
+void TestAutoCast ()
+{
+	printf("mob spells\n");
+	cfg.auto_cast = true;
+	alerts.clear();
+	// steady: every 45 s -> a 45 s bar
+	for (int i = 0; i < 5; i++)
+		Feed("Lord Test begins casting Torturing Test.", (i * 45) % 60, (i * 45) / 60);
+	const mob_spell_t	&steady = MobSpells()["Lord Test\tTorturing Test"];
+	CHECK_EQ(MobSpell_Interval(steady), 45);
+	CHECK(!alerts.empty() && alerts.back() == "Lord Test: Torturing Test");
+
+	// trash ("a ...") is ignored
+	Feed("a test priest begins casting Heal.", 1);
+	CHECK(!MobSpells().count("a test priest\tHeal"));
+
+	// irregular: no bar
+	int	at[] = { 0, 5, 40, 44, 59 };
+	for (int s : at)
+		Feed("Lord Jumpy begins casting Spam.", s);
+	CHECK_EQ(MobSpell_Interval(MobSpells()["Lord Jumpy\tSpam"]), 0);
+}
+
+void TestBuffs ()
+{
+	printf("buffs\n");
+	cfg.buff_alerts = cfg.target_timers = true;
+	cfg.buff_warn_seconds = 30;
+	cfg.target_warn_seconds = 6;
+	Log_SetPlayer("Tester");
+	Buffs_Init(fixtures + "/eq/Logs/eqlog_Tester_testserver.txt");
+	CHECK(Buffs_Ready());
+
+	// lands on you, then fades
+	Feed("You feel the spirit of the test wolf.", 0);
+	CHECK(active_buffs.size() == 1 && active_buffs[0].name == "Test Wolf");
+	CHECK(Buffs_Prefs()["Test Wolf"].speak);		// a long buff warns by default
+	Feed("The test wolf leaves you.", 30);
+	CHECK(active_buffs.empty());
+
+	// your mez lands on a mob; someone else's a second later isn't yours
+	Feed("You begin casting Test Mez.", 0, 5);
+	Feed("A test guard has been test mesmerized.", 2, 5);
+	Feed("Bob has been test mesmerized.", 3, 5);
+	CHECK(target_timers.size() == 1 && target_timers[0].target == "a test guard");
+	CHECK(Buffs_TargetPrefs()["Test Mez"].warn);	// detrimental on a mob warns
+	Feed("Your Test Mez spell has worn off of a test guard.", 20, 5);
+	CHECK(target_timers.empty());
+
+	// a landing older than the cast (a new log's backlog) isn't yours
+	Feed("You begin casting Test Mez.", 0, 30);
+	Feed("a test cow has been test mesmerized.", 59, 29);
+	CHECK(target_timers.empty());
+
+	// resisted: nothing lands
+	Feed("You begin casting Test Mez.", 30, 5);
+	Feed("Your target resisted the Test Mez spell.", 31, 5);
+	Feed("a test guard has been test mesmerized.", 32, 5);
+	CHECK(target_timers.empty());
+
+	// worn off a player alerts; off a mob stays quiet the first time
+	alerts.clear();
+	Feed("Your Test Wolf spell has worn off of Fennick.", 40, 5);
+	Feed("Your Test Root spell has worn off of a test rat.", 41, 5);
+	CHECK(alerts.size() == 1 && alerts[0] == "Test Wolf worn off Fennick");
+}
+
+// the same buff from two casters lasts as long as each one's does
+void TestBuffCasters ()
+{
+	printf("buff casters\n");
+	Buffs_Init(fixtures + "/eq/Logs/eqlog_Tester_testserver.txt");		// fresh: no casts from other tests
+	auto	length = [] { return active_buffs.empty() ? -1 : (int)(active_buffs.back().end - active_buffs.back().start); };
+	Feed("Druey begins casting Test Wolf.", 0, 0);
+	Feed("You feel the spirit of the test wolf.", 1, 0);
+	CHECK(!active_buffs.empty() && active_buffs.back().caster == "Druey");
+	Feed("The test wolf leaves you.", 1, 20);					// Druey's lasted 20:00
+	Feed("Shammy begins casting Test Wolf.", 0, 21);
+	Feed("You feel the spirit of the test wolf.", 1, 21);
+	CHECK_EQ(length(), 1200);									// Shammy unknown yet: the shortest known
+	Feed("The test wolf leaves you.", 1, 46);					// Shammy's lasted 25:00
+	Feed("Druey begins casting Test Wolf.", 0, 47);
+	Feed("You feel the spirit of the test wolf.", 1, 47);
+	CHECK_EQ(length(), 1200);
+	Feed("Shammy begins casting Test Wolf.", 0, 48);
+	Feed("You feel the spirit of the test wolf.", 1, 48);
+	CHECK_EQ(length(), 1500);
+	Feed("You feel the spirit of the test wolf.", 0, 50);		// no cast seen: the shortest, to warn early
+	CHECK_EQ(length(), 1200);
+	CHECK(active_buffs.back().caster.empty());
+	CHECK(Buffs_LearnedOnYou() >= 2);
+	Buffs_ResetOnYou();
+	Feed("Druey begins casting Test Wolf.", 0, 51);
+	Feed("You feel the spirit of the test wolf.", 1, 51);
+	CHECK_EQ(length(), Buffs_DataLength("Test Wolf"));		// forgotten: the spell data again
+	active_buffs.clear();
+
+	// your spells on others: the longest believable run is learned (Test Mez is 24 s in the data)
+	auto	mez_length = [] { return target_timers.empty() ? -1 : (int)(target_timers.back().end - target_timers.back().start); };
+	Buffs_ResetMine();		// the buff test above already taught it an 18 s run
+	Feed("You begin casting Test Mez.", 0, 52);
+	Feed("A test guard has been test mesmerized.", 2, 52);
+	CHECK_EQ(mez_length(), 24);
+	Feed("Your Test Mez spell has worn off of a test guard.", 32, 52);		// ran 30 s: your focus
+	Feed("You begin casting Test Mez.", 0, 53);
+	Feed("A test guard has been test mesmerized.", 2, 53);
+	CHECK_EQ(mez_length(), 30);
+	Feed("Your Test Mez spell has worn off of a test guard.", 6, 53);		// broken after 4 s: not learned
+	Feed("You begin casting Test Mez.", 0, 54);
+	Feed("A test guard has been test mesmerized.", 2, 54);
+	CHECK_EQ(mez_length(), 30);
+	CHECK_EQ(Buffs_LearnedMine(), 1);
+	Buffs_ResetMine();
+	Feed("Your Test Mez spell has worn off of a test guard.", 30, 54);
+	CHECK_EQ(Buffs_LearnedMine(), 1);		// that run counts again, from scratch: 28 s
+	Buffs_ResetMine();
+	Feed("You begin casting Test Mez.", 0, 55);
+	Feed("A test guard has been test mesmerized.", 2, 55);
+	CHECK_EQ(mez_length(), 24);
+	target_timers.clear();
+}
+
+void TestClasses ()
+{
+	printf("classes\n");
+	Feed("Druey begins casting Test Wolf.", 0, 10);
+	Feed("Druey begins casting Test Wolf.", 1, 10);
+	CHECK_EQ(Class_Of("Druey"), -1);		// four classes share it: not sure yet
+	Feed("Enchy begins casting Test Mez.", 2, 10);
+	Feed("Enchy begins casting Test Mez.", 3, 10);
+	CHECK_EQ(Class_Of("Enchy"), (int)CLASS_ENC);
+	Feed("Singer begins singing Test Song.", 4, 10);
+	Feed("Singer begins singing Test Song.", 5, 10);
+	CHECK_EQ(Class_Of("Singer"), (int)CLASS_BRD);
+	Feed("Stabby backstabs a test rat for 300 points of damage.", 6, 10);
+	Feed("Stabby backstabs a test rat for 300 points of damage.", 7, 10);
+	CHECK_EQ(Class_Of("Stabby"), (int)CLASS_ROG);
+	Feed("[60 Grandmaster (Monk)] Fisty (Iksar) <Test Guild>", 8, 10);
+	CHECK_EQ(Class_Of("Fisty"), (int)CLASS_MNK);
+	Class_Set("Druey", CLASS_DRU);
+	CHECK_EQ(Class_Of("Druey"), (int)CLASS_DRU);
+}
+
+void TestShare ()
+{
+	printf("share\n");
+	fight_t	f;
+	f.name = "Big Boss";
+	f.start = 0;
+	f.end = 59;
+	for (int i = 0; i < 40; i++)
+	{
+		combatant_t	&c = f.people["Player" + std::to_string(i)];
+		c.dmg_melee = 10000 - i * 100;
+	}
+	f.people["Big Boss"].is_npc = true;
+	std::string	line = Share_ChatLine(f, MODE_DAMAGE, 200);
+	CHECK(line.size() <= 200);
+	CHECK(line.rfind("Big Boss 1:00 |", 0) == 0);
+	CHECK(line.find("1. Player0 ") != std::string::npos);
+	for (char c : line)
+		CHECK((unsigned char)c >= 32 && (unsigned char)c < 127);
+	std::string	table = Share_Table(f, MODE_DAMAGE);
+	CHECK(table.find("Rank\tName\tDamage") != std::string::npos);
+}
+
+void TestHistory ()
+{
+	printf("history\n");
+
+	// write a fight and read it back
+	fight_t	a;
+	a.name = "Big Boss";
+	a.start = 1000;
+	a.end = 1059;
+	a.killed = true;
+	combatant_t	&p = a.people["Bob"];
+	p.dmg_melee = 600;
+	p.max_hit = 90;
+	p.max_hit_with = "slash";
+	p.avoided[MISS_PARRY] = 3;
+	p.heal_out = 40;
+	p.damage_by["slash"] = { 600, 10, 2, 90 };
+	a.people["Big Boss"].is_npc = true;
+
+	char	path[] = "/tmp/eqlp_fight_XXXXXX";
+	int		fd = mkstemp(path);
+	FILE	*f = fdopen(fd, "w+");
+	Fight_Write(f, a);
+	Fight_Write(f, a);
+	rewind(f);
+	fight_t	b;
+	CHECK(Fight_Read(f, &b));
+	CHECK_EQ(b.name, "Big Boss");
+	CHECK(b.killed && b.start == 1000 && b.end == 1059);
+	CHECK_EQ(b.people["Bob"].dmg_melee, 600);
+	CHECK_EQ(b.people["Bob"].max_hit_with, "slash");
+	CHECK_EQ(b.people["Bob"].avoided[MISS_PARRY], 3);
+	CHECK_EQ(b.people["Bob"].damage_by["slash"].crits, 2);
+	CHECK(b.people["Big Boss"].is_npc);
+	CHECK(Fight_Read(f, &b));
+	CHECK(!Fight_Read(f, &b));
+	fclose(f);
+	unlink(path);
+
+	// combining: 60 s + 30 s fights 10 min apart average over 90 s, not the span
+	fight_t	c = a;
+	c.start = 1600;
+	c.end = 1629;
+	std::vector<const fight_t *>	two = { &a, &c };
+	fight_t	both = Fight_Merge(two);
+	CHECK_EQ(both.Seconds(), 90);
+	CHECK_EQ(both.people["Bob"].dmg_melee, 1200);
+	// overlapping fights (adds) count their shared time once
+	fight_t	add = a;
+	add.start = 1030;
+	add.end = 1079;
+	std::vector<const fight_t *>	overlap = { &a, &add };
+	CHECK_EQ(Fight_Merge(overlap).Seconds(), 80);
+
+	// a block cut short by a crash is skipped; the fights around it still read
+	{
+		char	cut_path[] = "/tmp/eqlp_cut_XXXXXX";
+		int		cut_fd = mkstemp(cut_path);
+		FILE	*cut = fdopen(cut_fd, "w+");
+		Fight_Write(cut, a);
+		fprintf(cut, "F\t5000\t5100\t0\tHalf Written\nP\tGhost\t0\t1\n");		// no "E"
+		Fight_Write(cut, c);
+		fprintf(cut, "F\t6000\t6100\t0\tBad Line\nP\tShort\t1\nE\n");			// damaged, then "E"
+		Fight_Write(cut, a);
+		rewind(cut);
+		int			read = 0;
+		fight_t		fight;
+		while (Fight_Read(cut, &fight))
+		{
+			read++;
+			CHECK(fight.name == "Big Boss");
+			CHECK(!fight.people.count("Ghost") && !fight.people.count("Short"));
+		}
+		CHECK_EQ(read, 3);
+		fclose(cut);
+		unlink(cut_path);
+	}
+
+	// history: reading the same log again (a second session) keeps one copy
+	// of each fight
+	std::string	log = fixtures + "/eq/Logs/eqlog_Tester_testserver.txt";
+	session_t	*first = new session_t();
+	Session_Open(first, log.c_str(), "");
+	Fight_Tick(&first->log, 0, true);
+	History_Sync(first);
+	session_t	*second = new session_t();
+	Session_Open(second, log.c_str(), "");
+	Fight_Tick(&second->log, 0, true);
+	History_Sync(second);
+	const std::vector<std::string>	&days = History_Days();
+	CHECK(!days.empty() && days[0] == "2026-11-28");
+	size_t	fights_saved = 0;
+	if (!days.empty())
+	{
+		fights_saved = History_Day(days[0]).size();
+		CHECK_EQ(fights_saved, first->log.done.size());
+		CHECK_EQ(History_DayLabel(days[0]), "Sat Nov 28");
+	}
+
+	// a live read split a fight in two; a re-read sees one: no damage twice
+	session_t	*split = new session_t();
+	split->opens = 1;
+	fight_t		boss = second->log.done.back();		// Big Boss, 20:00:10..14
+	fight_t		half = boss;
+	half.end = boss.start + 1;
+	split->log.done = { half };
+	History_Sync(split);
+	if (!days.empty())
+		CHECK_EQ(History_Day(days[0]).size(), fights_saved);
+
+	// a reopened log drops picks that would point at other fights
+	view_t	view = {};
+	view.pick = -1;
+	View_Update(&view, first);
+	view.picks = { 0, 1 };
+	View_Update(&view, first);
+	CHECK_EQ(view.combined, 2);
+	Session_Open(first, log.c_str(), "");
+	View_Update(&view, first);
+	CHECK(view.picks.empty());
+
+	Session_Close(first);
+	Session_Close(second);
+	delete first;
+	delete second;
+	delete split;
+}
+
+// optional: a real log, melee total vs a plain text count
+void TestSample ()
+{
+	const char	*sample = getenv("EQLP_SAMPLE");
+	const char	*player = getenv("EQLP_SAMPLE_PLAYER");
+	if (!sample || !player)
+		return;
+	printf("sample log %s\n", sample);
+	Log_SetPlayer(player);
+
+	// count "You <verb> X for N points of damage." by hand
+	FILE	*f = fopen(sample, "r");
+	CHECK(f != nullptr);
+	if (!f)
+		return;
+	long long	by_hand = 0;
+	char		buf[1024];
+	while (fgets(buf, sizeof(buf), f))
+	{
+		const char	*body = buf + 27;
+		const char	*end = strstr(body, " points of damage.");
+		const char	*point = strstr(body, " point of damage.");
+		if (strncmp(body, "You ", 4) || !strncmp(body, "You have taken", 14) || (!end && !point))
+			continue;
+		if (strstr(body, " damage by ") || strstr(body, "non-melee"))
+			continue;
+		const char	*num = end ? end : point;
+		while (num > body && num[-1] >= '0' && num[-1] <= '9')
+			num--;
+		by_hand += atoll(num);
+	}
+	fclose(f);
+
+	session_t	*s = new session_t();
+	Session_Open(s, sample, "");
+	Log_SetPlayer(player);
+	Fight_Tick(&s->log, 0, true);
+	long long	parsed = 0;
+	for (const fight_t &fight : s->log.done)
+	{
+		auto	it = fight.people.find(player);
+		if (it != fight.people.end())
+			parsed += it->second.dmg_melee;
+	}
+	printf("  melee by hand %lld, parsed %lld\n", by_hand, parsed);
+	CHECK_EQ(parsed, by_hand);
+	Session_Close(s);
+	delete s;
+}
+}
+
+// stand-in for the alerts window: remember what would show
+void Alerts_Test (const std::string &display, const std::string &, const std::string &, int)
+{
+	alerts.push_back(display);
+}
+
+int main (int argc, char **argv)
+{
+	if (argc > 1)
+		fixtures = argv[1];
+
+	// settings go to a throwaway folder
+	char	dir[] = "/tmp/eqlp_tests_XXXXXX";
+	if (!mkdtemp(dir))
+		return 2;
+	setenv("XDG_CONFIG_HOME", dir, 1);
+	setenv("XDG_DATA_HOME", dir, 1);
+
+	TestParser();
+	TestFights();
+	TestTriggers();
+	TestImport();
+	TestSpells();
+	TestAutoCast();
+	TestBuffs();
+	TestClasses();
+	TestBuffCasters();
+	TestShare();
+	TestHistory();
+	TestSample();
+
+	std::string	cleanup = std::string("rm -r -- '") + dir + "'";
+	if (system(cleanup.c_str()) != 0)
+		printf("note: could not remove %s\n", dir);
+
+	printf("%d checks, %d failed\n", checks, failures);
+	return failures ? 1 : 0;
+}

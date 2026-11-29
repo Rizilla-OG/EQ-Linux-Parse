@@ -1,0 +1,132 @@
+// fight.h -- groups log events into fights and keeps per-person totals.
+//
+// Every NPC gets its own fight: it opens on the first damage or swing
+// between that NPC and a player, and closes when the NPC dies or after
+// FIGHT_IDLE_SECONDS with nothing happening to it. Two mobs with the same
+// name fought at once share a fight. Heals (and player deaths, and DoTs
+// whose caster the log doesn't name) count once, in the fight that saw
+// action last. Views merge fights that overlap (a pull, a boss and adds)
+// with Fight_Merge.
+
+#pragma once
+
+#include "eq_log.h"
+#include "records.h"
+
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#define FIGHT_IDLE_SECONDS	15
+
+// one spell, song or melee verb used by one person
+struct ability_stats_t
+{
+	int64_t		total;
+	int32_t		count;
+	int32_t		crits;
+	int32_t		max;
+};
+
+// everything one person (player or NPC) did in one fight
+struct combatant_t
+{
+	bool		is_npc;
+	time_t		first_active;		// first damage or heal out, for personal DPS
+	time_t		last_active;
+
+	// damage out, by kind
+	int64_t		dmg_melee;
+	int64_t		dmg_nuke;
+	int64_t		dmg_dot;
+	int64_t		dmg_ds;
+	int32_t		hits;
+	int32_t		swings_missed;		// own swings that missed or were avoided
+	int32_t		crits;
+	int32_t		max_hit;
+	std::string	max_hit_with;
+
+	// tanking
+	int64_t		taken_melee;
+	int64_t		taken_spell;		// nukes, DoTs, damage shields
+	int32_t		hits_taken;
+	int32_t		resisted;			// spells they resisted
+	int32_t		avoided[MISS_ABSORB + 1];	// misses on us, by miss_kind_t
+
+	// healing
+	int64_t		heal_out;
+	int64_t		overheal_out;
+	int64_t		heal_in;
+
+	int32_t		deaths;
+
+	std::unordered_map<std::string, ability_stats_t>	damage_by;	// spell/verb -> totals
+	std::unordered_map<std::string, ability_stats_t>	heals_by;
+};
+
+struct fight_t
+{
+	std::string	name;				// the NPC this fight is with
+	uint32_t	serial = 0;			// which records are this fight's (open log only; 0 = none)
+	std::vector<uint32_t>	parts;	// a merged fight: the serials it's made of
+
+	// the record serials this fight covers
+	std::vector<uint32_t>	Serials () const	{ return parts.empty() ? std::vector<uint32_t>{ serial } : parts; }
+	time_t		start = 0;
+	time_t		end = 0;			// last damage or miss involving the NPC
+	bool		killed = false;		// the NPC's death was seen
+	std::unordered_map<std::string, combatant_t>	people;
+
+	int			active_seconds = 0;	// merged fights: time actually fighting (gaps left out)
+
+	int			Seconds () const	{ return active_seconds > 0 ? active_seconds : (int)(end - start) + 1; }
+	int64_t		DamageOut (const combatant_t &person) const	{ return person.dmg_melee + person.dmg_nuke + person.dmg_dot + person.dmg_ds; }
+};
+
+// is this a player name? One capitalised word, no pet "`s" tail, and not
+// a single-word NPC the log has shown to be one
+bool	Fight_IsPlayerName (const char *name);
+
+// what the log says about names: players talk on player channels, show in
+// /who, own pets; a known player fighting a player-looking name makes it an NPC
+void	Fight_MarkPlayer (const std::string &name);
+void	Fight_MarkNpc (const std::string &name);
+bool	Fight_IsKnownPlayer (const std::string &name);
+void	Fight_ResetNames ();		// another character's log: learn names afresh
+
+// "Quorra`s warder" -> "Quorra" (pet damage goes to the owner); else name
+std::string	Fight_OwnerOf (const char *name);
+
+// pet name -> owner, learned from /pet who leader answers. Kept apart from
+// the fights so a pet named late still folds into fights seen before.
+typedef std::unordered_map<std::string, std::string>	pet_map_t;
+
+struct fight_log_t
+{
+	std::vector<fight_t>	done;		// closed fights, in the order they closed
+	std::vector<fight_t>	open;		// one per NPC being fought right now
+	int						last_active = -1;	// index into open
+	pet_map_t				pets;
+	record_store_t			records;	// every event, for the detail views
+	uint32_t				next_serial = 1;
+};
+
+// one fight covering several: summed people, earliest start to latest end,
+// named after the NPC that took the most damage, "+2" for the others. Its
+// Seconds() is the time any of them was going: gaps between them don't
+// count and overlaps count once, so DPS is the real average over the set.
+fight_t	Fight_Merge (const std::vector<const fight_t *> &fights);
+
+// copy of `fight` with each known pet's numbers added into its owner
+fight_t	Fight_FoldPets (const fight_t &fight, const pet_map_t &pets);
+
+// pets.txt: one "pet owner" pair a line. Load merges into `pets`.
+bool	Fight_LoadPets (pet_map_t *pets, const char *path);
+bool	Fight_SavePets (const pet_map_t &pets, const char *path);
+
+void	Fight_Init (fight_log_t *log);
+void	Fight_Feed (fight_log_t *log, const log_event_t *event);
+
+// closes the open fight when it has gone idle by `now` (call on a timer
+// when tailing a live log, and once at end of file with force = true)
+void	Fight_Tick (fight_log_t *log, time_t now, bool force);

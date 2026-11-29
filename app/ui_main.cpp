@@ -1,0 +1,794 @@
+// ui_main.cpp -- the main window: fight list on the left, meters on the
+// right (damage, healing, tanking), and a per-ability breakdown for the
+// row picked in the meter.
+
+#include "app.h"
+#include "speech.h"
+#include "imgui.h"
+#include "imgui_stdlib.h"
+
+#include <algorithm>
+#include <cstdio>
+
+namespace
+{
+const ImVec4	color_self(1.00f, 0.80f, 0.30f, 1.0f);	// the logging character, gold
+const ImVec4	color_dim(0.60f, 0.62f, 0.66f, 1.0f);
+const ImU32		bar_color = IM_COL32(60, 110, 190, 120);
+const ImU32		bar_color_self = IM_COL32(200, 150, 40, 140);
+const int64_t	SMALL_FIGHT_DAMAGE = 1000;		// stray AE ticks and one-hit pulls
+
+bool IsSelf (const std::string &name)
+{
+	return name == Log_Player();
+}
+
+void FormatClock (time_t t, char *buf, int size)
+{
+	strftime(buf, size, "%H:%M:%S", gmtime(&t));
+}
+
+void FormatLength (int seconds, char *buf, int size)
+{
+	snprintf(buf, size, "%d:%02d", seconds / 60, seconds % 60);
+}
+
+int64_t PlayerTotal (const fight_t &fight)
+{
+	int64_t	total = 0;
+	for (auto &[name, person] : fight.people)
+	{
+		if (!person.is_npc)
+			total += fight.DamageOut(person);
+	}
+	return total;
+}
+
+// a player's bar color: their class when known and wanted, else the default
+ImU32 BarColor (const std::string &name, bool self, int alpha)
+{
+	int	cls = cfg.class_colors ? Class_Of(name) : -1;
+	if (cls >= 0)
+	{
+		class_color_t	c = Class_Color(cls);
+		return IM_COL32(c.r, c.g, c.b, alpha);
+	}
+	return self ? bar_color_self : bar_color;
+}
+
+// fills the current table cell with a player's bar; you get a gold edge
+void PlayerBar (double share, const std::string &name, bool self)
+{
+	ImVec2	min = ImGui::GetCursorScreenPos();
+	float	width = ImGui::GetContentRegionAvail().x;
+	float	height = ImGui::GetTextLineHeight();
+	ImVec2	max(min.x + width * (float)share, min.y + height);
+	ImGui::GetWindowDrawList()->AddRectFilled(min, max, BarColor(name, self, 150), 2.0f);
+	if (self && cfg.class_colors && Class_Of(name) >= 0)
+		ImGui::GetWindowDrawList()->AddRect(min, max, IM_COL32(230, 180, 50, 255), 2.0f, 0, 1.5f);
+}
+
+// fills the current table cell with a bar `share` wide behind its text
+void CellBar (double share, bool self)
+{
+	ImVec2	min = ImGui::GetCursorScreenPos();
+	float	width = ImGui::GetContentRegionAvail().x;
+	float	height = ImGui::GetTextLineHeight();
+	ImGui::GetWindowDrawList()->AddRectFilled(min, ImVec2(min.x + width * (float)share, min.y + height),
+		self ? bar_color_self : bar_color, 2.0f);
+}
+
+// one selectable fight row; returns true when clicked
+bool FightRow (const char *label, const fight_t &fight, bool selected, bool live, int64_t total)
+{
+	char	clock[16], length[16];
+	FormatClock(fight.start, clock, sizeof(clock));
+	FormatLength(fight.Seconds(), length, sizeof(length));
+
+	ImGui::TableNextRow();
+	ImGui::TableNextColumn();
+	// picked rows stand out with a bright fill (the default highlight is too faint to see)
+	if (selected)
+		ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(45, 95, 170, 255));
+	bool	clicked = ImGui::Selectable(label, selected, ImGuiSelectableFlags_SpanAllColumns);
+	if (live)
+	{
+		ImGui::SameLine();
+		ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.4f, 1.0f), "LIVE");
+	}
+	else if (fight.killed)
+	{
+		ImGui::SameLine();
+		ImGui::TextColored(color_dim, "(killed)");
+	}
+	ImGui::TableNextColumn();
+	ImGui::TextUnformatted(clock);
+	ImGui::TableNextColumn();
+	ImGui::TextUnformatted(length);
+	ImGui::TableNextColumn();
+	ImGui::TextUnformatted(Fmt_Num((double)total));
+	return clicked;
+}
+
+const session_t	*clicked_session;		// set by FightList for ClickFight
+
+// clicking a fight row: plain picks one, Ctrl adds or removes, Shift picks a range
+void ClickFight (view_t *view, int i)
+{
+	ImGuiIO	&io = ImGui::GetIO();
+	std::vector<int>	&picks = view->picks;
+	if (io.KeyCtrl)
+	{
+		if (picks.empty() && view->pick >= 0)
+			picks.push_back(view->pick);
+		auto	already = std::find(picks.begin(), picks.end(), i);
+		if (already != picks.end())
+		{
+			// dropped: the anchor moves to a fight still picked (none: back to live)
+			picks.erase(already);
+			view->pick = picks.empty() ? -1 : picks.back();
+			if (picks.size() == 1)
+				picks.clear();
+			return;
+		}
+		picks.push_back(i);
+	}
+	else if (io.KeyShift && view->pick >= 0)
+	{
+		picks.clear();
+		for (int k = std::min(view->pick, i); k <= std::max(view->pick, i); k++)
+		{
+			if (!cfg.hide_small_fights || PlayerTotal(View_Fights(view, clicked_session)[k]) >= SMALL_FIGHT_DAMAGE)
+				picks.push_back(k);
+		}
+		return;		// the range keeps its first end as the anchor
+	}
+	else
+		picks.clear();
+	view->pick = i;
+}
+
+void DayPicker (view_t *view)
+{
+	const std::vector<std::string>	&days = History_Days();
+	std::string	label = view->day.empty() ? "Open log (live)" : History_DayLabel(view->day);
+	ImGui::SetNextItemWidth(-1);
+	if (!ImGui::BeginCombo("##day", label.c_str()))
+		return;
+	if (ImGui::Selectable("Open log (live)", view->day.empty()))
+	{
+		view->day.clear();
+		view->pick = -1;
+		view->picks.clear();
+	}
+	for (const std::string &day : days)
+	{
+		if (ImGui::Selectable((History_DayLabel(day) + "##" + day).c_str(), view->day == day))
+		{
+			view->day = day;
+			view->pick = -1;
+			view->picks.clear();
+		}
+	}
+	ImGui::EndCombo();
+}
+
+void FightList (session_t *session, view_t *view)
+{
+	clicked_session = session;
+	DayPicker(view);
+	// a night's summary: every fight shown (or every kill) combined in one
+	enum { COMBINE_NONE, COMBINE_ALL, COMBINE_KILLS };
+	int	combine = COMBINE_NONE;
+	if (view->picks.size() > 1)
+	{
+		ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "%zu fights picked", view->picks.size());
+		ImGui::SameLine();
+		if (ImGui::SmallButton("clear"))
+		{
+			view->picks.clear();
+			view->pick = -1;
+		}
+		ImGui::SameLine();
+	}
+	ImGui::TextDisabled("Ctrl/Shift-click to combine");
+	ImGui::SameLine();
+	if (ImGui::SmallButton("all"))
+		combine = COMBINE_ALL;
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("Combine every fight in the list: a summary of the whole log or day");
+	ImGui::SameLine();
+	if (ImGui::SmallButton("kills"))
+		combine = COMBINE_KILLS;
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("Combine every fight in the list that ended in a kill");
+
+	ImGuiTableFlags		flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV
+		| ImGuiTableFlags_SizingStretchProp;
+	if (!ImGui::BeginTable("fights", 4, flags))
+		return;
+	ImGui::TableSetupScrollFreeze(0, 1);
+	ImGui::TableSetupColumn("Fight", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+	ImGui::TableSetupColumn("Start", ImGuiTableColumnFlags_WidthStretch, 1.1f);
+	ImGui::TableSetupColumn("Len", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+	ImGui::TableSetupColumn("Damage", ImGuiTableColumnFlags_WidthStretch, 1.1f);
+	ImGui::TableHeadersRow();
+
+	// the open log: what's being fought now (or the last pull) on top
+	if (view->day.empty())
+	{
+		bool			fighting;
+		const fight_t	&live = Meter_LiveFight(session, &fighting);
+		bool			on_live = view->pick < 0 && view->picks.empty();
+		if (fighting)
+		{
+			std::string	label = (live.name.empty() ? "(starting)" : live.name) + "##live";
+			if (FightRow(label.c_str(), live, on_live, true, PlayerTotal(live)))
+			{
+				view->pick = -1;
+				view->picks.clear();
+			}
+		}
+		else if (!live.people.empty())
+		{
+			std::string	label = "Last pull: " + live.name + "##lastpull";
+			if (FightRow(label.c_str(), live, on_live, false, PlayerTotal(live)))
+			{
+				view->pick = -1;
+				view->picks.clear();
+			}
+		}
+	}
+
+	// each fight's player damage, worked out once per list (finished fights
+	// don't change; the list only grows or is swapped)
+	const std::vector<fight_t>	&list = View_Fights(view, session);
+	static std::string			totals_for;		// which list: open log + reopen count, or day + version
+	static std::vector<int64_t>	totals;
+	std::string	list_key = view->day.empty() ? "log " + std::to_string(session->opens)
+		: view->day + " " + std::to_string(History_DayVersion(view->day));
+	if (totals_for != list_key || totals.size() > list.size())
+	{
+		totals_for = list_key;
+		totals.clear();
+	}
+	while (totals.size() < list.size())
+		totals.push_back(PlayerTotal(list[totals.size()]));
+
+	// rows to show, newest first; only the ones on screen are drawn
+	static std::vector<int>	shown;
+	shown.clear();
+	for (int i = (int)list.size() - 1; i >= 0; i--)
+	{
+		bool	picked = view->picks.empty() ? view->pick == i
+			: std::find(view->picks.begin(), view->picks.end(), i) != view->picks.end();
+		if (!cfg.hide_small_fights || totals[i] >= SMALL_FIGHT_DAMAGE || picked)
+			shown.push_back(i);
+	}
+	if (combine != COMBINE_NONE)
+	{
+		view->picks.clear();
+		for (int i : shown)
+		{
+			if (combine == COMBINE_ALL || list[i].killed)
+				view->picks.push_back(i);
+		}
+		view->pick = view->picks.empty() ? -1 : view->picks.back();
+		if (view->picks.size() == 1)
+			view->picks.clear();
+	}
+
+	ImGuiListClipper	clipper;
+	clipper.Begin((int)shown.size());
+	while (clipper.Step())
+	{
+		for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++)
+		{
+			int				i = shown[row];
+			const fight_t	&fight = list[i];
+			bool			picked = view->picks.empty() ? view->pick == i
+				: std::find(view->picks.begin(), view->picks.end(), i) != view->picks.end();
+			char	label[96];
+			snprintf(label, sizeof(label), "%s##%d", fight.name.empty() ? "?" : fight.name.c_str(), i);
+			if (FightRow(label, fight, picked, false, totals[i]))
+				ClickFight(view, i);
+		}
+	}
+	ImGui::EndTable();
+}
+
+// people ranked for one meter mode, with the extra columns that mode needs
+ImVec2	meter_rect_min, meter_rect_max;		// the meter table on screen, last frame
+
+void MeterTable (view_t *view, meter_mode_t mode)
+{
+	const fight_t				&fight = view->fight;
+	static std::vector<meter_row_t>	rows;
+	Meter_Rows(fight, mode, &rows);
+
+	static const char	*const headers[NUM_MODES][7] =
+	{
+		{ "Total", "DPS", "%", "Melee", "Spell/DoT", "DS", "Max hit" },
+		{ "Healed", "HPS", "%", "Overheal", "OH %", "Top heal", nullptr },
+		{ "Taken", "Melee", "Spell", "Hits", "Avoid %", "Healed in", "Deaths" },
+	};
+
+	int	columns = 2;
+	while (columns < 9 && headers[mode][columns - 2])
+		columns++;
+
+	ImGuiTableFlags	flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV
+		| ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp;
+	if (!ImGui::BeginTable("meter", columns, flags, ImVec2(0, ImGui::GetContentRegionAvail().y * 0.6f)))
+		return;
+	ImGui::TableSetupScrollFreeze(0, 1);
+	ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 24.0f);
+	ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+	for (int i = 0; i < columns - 2; i++)
+		ImGui::TableSetupColumn(headers[mode][i], ImGuiTableColumnFlags_WidthStretch, i == columns - 3 && mode == MODE_DAMAGE ? 2.0f : 1.0f);
+	ImGui::TableHeadersRow();
+
+	for (int i = 0; i < (int)rows.size(); i++)
+	{
+		const meter_row_t	&row = rows[i];
+		const combatant_t	&person = fight.people.at(row.name);
+		bool				self = IsSelf(row.name);
+
+		ImGui::TableNextRow();
+		ImGui::TableNextColumn();
+		ImGui::Text("%d", i + 1);
+		ImGui::TableNextColumn();
+		PlayerBar(row.share / (rows.empty() ? 1 : rows[0].share), row.name, self);
+		if (self)
+			ImGui::PushStyleColor(ImGuiCol_Text, color_self);
+		const char	*tag = cfg.class_tags ? Class_Short(Class_Of(row.name)) : "";
+		std::string	label = tag[0] ? std::string(tag) + "  " + row.name + "##" + row.name : row.name;
+		if (ImGui::Selectable(label.c_str(), view->person == row.name, ImGuiSelectableFlags_SpanAllColumns))
+			view->person = row.name;
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("%s  (right-click to set class)", Class_Long(Class_Of(row.name)));
+		if (ImGui::BeginPopupContextItem())
+		{
+			ImGui::TextDisabled("%s is a...", row.name.c_str());
+			for (int person = 0; person < NUM_CLASSES; person++)
+			{
+				if (ImGui::MenuItem(Class_Long(person), nullptr, Class_Of(row.name) == person))
+					Class_Set(row.name, person);
+			}
+			ImGui::Separator();
+			if (ImGui::MenuItem("Don't know (guess again)"))
+				Class_Set(row.name, -1);
+			ImGui::EndPopup();
+		}
+		if (self)
+			ImGui::PopStyleColor();
+
+		switch (mode)
+		{
+		case MODE_DAMAGE:
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)row.total));
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num(row.per_second));
+			ImGui::TableNextColumn(); ImGui::Text("%.1f", row.share * 100);
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)person.dmg_melee));
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)(person.dmg_nuke + person.dmg_dot)));
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)person.dmg_ds));
+			ImGui::TableNextColumn(); ImGui::Text("%d %s", person.max_hit, person.max_hit_with.c_str());
+			break;
+
+		case MODE_HEALING:
+		{
+			std::string	top;
+			int64_t		best = 0;
+			for (auto &[spell, ability] : person.heals_by)
+			{
+				if (ability.total > best)
+				{
+					best = ability.total;
+					top = spell;
+				}
+			}
+			double	full = (double)(person.heal_out + person.overheal_out);
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)row.total));
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num(row.per_second));
+			ImGui::TableNextColumn(); ImGui::Text("%.1f", row.share * 100);
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)person.overheal_out));
+			ImGui::TableNextColumn(); ImGui::Text("%.0f", full > 0 ? 100.0 * person.overheal_out / full : 0.0);
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(top.c_str());
+			break;
+		}
+
+		case MODE_TANKING:
+		{
+			int	avoided = 0;
+			for (int k = 0; k <= MISS_ABSORB; k++)
+				avoided += person.avoided[k];
+			int	swings = avoided + person.hits_taken;
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)row.total));
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)person.taken_melee));
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)person.taken_spell));
+			ImGui::TableNextColumn(); ImGui::Text("%d", person.hits_taken);
+			ImGui::TableNextColumn(); ImGui::Text("%.0f", swings ? 100.0 * avoided / swings : 0.0);
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)person.heal_in));
+			ImGui::TableNextColumn(); ImGui::Text("%d", person.deaths);
+			break;
+		}
+
+		default:
+			break;
+		}
+	}
+	ImGui::EndTable();
+	// where the table sits, for Copy image
+	meter_rect_min = ImGui::GetItemRectMin();
+	meter_rect_max = ImGui::GetItemRectMax();
+}
+
+// abilities of the picked person: damage (or heals on the healing tab),
+// or for tanking, how the hits on them went
+void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
+{
+	auto	it = view->fight.people.find(view->person);
+	if (it == view->fight.people.end())
+	{
+		ImGui::TextColored(color_dim, "Click a name above to see its abilities.");
+		return;
+	}
+	const combatant_t	&person = it->second;
+
+	// healing and tanking: abilities (or avoids) on the left, who on the right
+	bool	split = mode == MODE_HEALING || mode == MODE_TANKING;
+	if (split)
+		ImGui::BeginChild("breakdown_left", ImVec2(ImGui::GetContentRegionAvail().x * 0.52f, 0));
+
+	if (mode == MODE_TANKING)
+	{
+		static const char	*const kinds[] = { "Miss", "Parry", "Dodge", "Riposte", "Block", "Invulnerable", "Absorb" };
+		ImGui::Text("%s -- hits taken %d", view->person.c_str(), person.hits_taken);
+		for (int k = 0; k <= MISS_ABSORB; k++)
+		{
+			if (person.avoided[k])
+				ImGui::BulletText("%s: %d", kinds[k], person.avoided[k]);
+		}
+		if (person.resisted)
+		{
+			ImGui::BulletText("Spells resisted: %d", person.resisted);
+		}
+		ImGui::EndChild();
+		ImGui::SameLine();
+		ImGui::BeginChild("breakdown_right", ImVec2(0, 0));
+		UI_WhoTable(session, view, mode);
+		ImGui::EndChild();
+		return;
+	}
+
+	const auto	&abilities = mode == MODE_HEALING ? person.heals_by : person.damage_by;
+	std::vector<std::pair<std::string, ability_stats_t>>	sorted(abilities.begin(), abilities.end());
+	std::sort(sorted.begin(), sorted.end(), [](auto &a, auto &b) { return a.second.total > b.second.total; });
+	int64_t	sum = 0;
+	for (auto &a : sorted)
+		sum += a.second.total;
+
+	ImGui::Text("%s -- %s", view->person.c_str(), mode == MODE_HEALING ? "heals" : "damage");
+	ImGuiTableFlags	flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV
+		| ImGuiTableFlags_SizingStretchProp;
+	if (!ImGui::BeginTable("abilities", 7, flags))
+	{
+		if (split)
+			ImGui::EndChild();
+		return;
+	}
+	ImGui::TableSetupScrollFreeze(0, 1);
+	ImGui::TableSetupColumn("Ability", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+	ImGui::TableSetupColumn("Total");
+	ImGui::TableSetupColumn("%");
+	ImGui::TableSetupColumn("Count");
+	ImGui::TableSetupColumn("Avg");
+	ImGui::TableSetupColumn("Max");
+	ImGui::TableSetupColumn("Crits");
+	ImGui::TableHeadersRow();
+	for (auto &[what, ability] : sorted)
+	{
+		ImGui::TableNextRow();
+		ImGui::TableNextColumn();
+		CellBar(sum ? (double)ability.total / sorted[0].second.total : 0, false);
+		ImGui::TextUnformatted(what.c_str());
+		ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)ability.total));
+		ImGui::TableNextColumn(); ImGui::Text("%.1f", sum ? 100.0 * ability.total / sum : 0.0);
+		ImGui::TableNextColumn(); ImGui::Text("%d", ability.count);
+		ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num(ability.count ? (double)ability.total / ability.count : 0));
+		ImGui::TableNextColumn(); ImGui::Text("%d", ability.max);
+		ImGui::TableNextColumn(); ImGui::Text("%d", ability.crits);
+	}
+	ImGui::EndTable();
+	if (split)
+	{
+		ImGui::EndChild();
+		ImGui::SameLine();
+		ImGui::BeginChild("breakdown_right", ImVec2(0, 0));
+		UI_WhoTable(session, view, mode);
+		ImGui::EndChild();
+	}
+}
+
+// copy buttons at the right of the fight title; they copy the open tab
+void ShareButtons (view_t *view)
+{
+	static uint64_t	copied_until;
+	static const char	*copied_what;
+	meter_mode_t	mode = view->tab < NUM_MODES ? (meter_mode_t)view->tab : MODE_DAMAGE;		// charts tab: copy damage
+
+	const char	*chat_label = "Copy for chat";
+	const char	*format_label = "format...";
+	const char	*table_label = "Copy table";
+	const char	*image_label = "Copy image";
+	float		width = ImGui::CalcTextSize(chat_label).x + ImGui::CalcTextSize(format_label).x + ImGui::CalcTextSize(table_label).x
+		+ ImGui::CalcTextSize(image_label).x + ImGui::GetStyle().FramePadding.x * 8 + ImGui::GetStyle().ItemSpacing.x * 3;
+	ImGui::SameLine(ImGui::GetContentRegionMax().x - width);
+
+	if (ImGui::SmallButton(chat_label))
+	{
+		SDL_SetClipboardText(Share_ChatLine(view->fight, mode, cfg.share_max_chars).c_str());
+		copied_until = SDL_GetTicks() + 2500;
+		copied_what = "Copied. Paste in EQ chat: /rs then Ctrl+V";
+	}
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("%s", Share_ChatLine(view->fight, mode, cfg.share_max_chars).c_str());
+	ImGui::SameLine();
+	if (ImGui::SmallButton(format_label))
+		ImGui::OpenPopup("share_format");
+	if (ImGui::BeginPopup("share_format"))
+	{
+		ImGui::TextUnformatted("Chat line format");
+		ImGui::SetNextItemWidth(420);
+		ImGui::InputText("fight part", &cfg.share_head);
+		ImGui::TextDisabled("  {fight} {name} {killed} {time} {total} {what} {rate} {per} {players}");
+		ImGui::SetNextItemWidth(420);
+		ImGui::InputText("each player", &cfg.share_player);
+		ImGui::TextDisabled("  {n} {name} {class} {total} {dps} {pct}");
+		ImGui::SetNextItemWidth(120);
+		ImGui::InputText("between", &cfg.share_between);
+		ImGui::SetNextItemWidth(120);
+		ImGui::SliderInt("players at most", &cfg.share_top, 1, 40);
+		ImGui::SetNextItemWidth(120);
+		ImGui::SliderInt("characters at most", &cfg.share_max_chars, 80, 2000);
+		if (ImGui::SmallButton("back to the default"))
+		{
+			cfg.share_head = "{fight} {time} | {total} {what} @{rate} {per}";
+			cfg.share_player = "{n}. {name} {total}@{dps} {pct}%";
+			cfg.share_between = " | ";
+			cfg.share_top = 40;
+			cfg.share_max_chars = 450;
+		}
+		ImGui::SeparatorText("Preview");
+		ImGui::PushTextWrapPos(560);
+		ImGui::TextUnformatted(Share_ChatLine(view->fight, mode, cfg.share_max_chars).c_str());
+		ImGui::PopTextWrapPos();
+		ImGui::EndPopup();
+	}
+	ImGui::SameLine();
+	if (ImGui::SmallButton(table_label))
+	{
+		SDL_SetClipboardText(Share_Table(view->fight, mode).c_str());
+		copied_until = SDL_GetTicks() + 2500;
+		copied_what = "Copied every player, tab separated, for a spreadsheet";
+	}
+	ImGui::SameLine();
+	ImGui::BeginDisabled(view->tab >= NUM_MODES);		// the picture is of the meter table
+	if (ImGui::SmallButton(image_label))
+	{
+		// grabbed from the screen after this frame is drawn (see main.cpp)
+		App_RequestImageCopy((int)meter_rect_min.x, (int)meter_rect_min.y,
+			(int)(meter_rect_max.x - meter_rect_min.x), (int)(meter_rect_max.y - meter_rect_min.y));
+		copied_until = SDL_GetTicks() + 2500;
+		copied_what = "Copied the table as a picture: paste it in Discord";
+	}
+	ImGui::EndDisabled();
+	if (SDL_GetTicks() < copied_until)
+		ImGui::SetTooltip("%s", copied_what);
+}
+
+void MenuBar (bool *quit)
+{
+	if (!ImGui::BeginMenuBar())
+		return;
+	if (ImGui::BeginMenu("File"))
+	{
+		if (ImGui::MenuItem("Open log..."))
+			App_ShowOpenDialog(SDL_GetKeyboardFocus(), PICK_LOG);
+		if (ImGui::MenuItem("Follow newest live log"))
+		{
+			std::string	live = Session_FindLiveLog();
+			if (App_OpenLog(live, false))
+				cfg.log_path.clear();		// keep following the newest one
+		}
+		ImGui::MenuItem("Settings...", nullptr, &settings_window_open);
+		ImGui::Separator();
+		ImGui::MenuItem("Raid night report...", nullptr, &report_window_open);
+		ImGui::MenuItem("Archive old log...", nullptr, &archive_window_open);
+		ImGui::Separator();
+		if (ImGui::MenuItem("Quit"))
+			*quit = true;
+		ImGui::EndMenu();
+	}
+	if (ImGui::BeginMenu("Overlay"))
+	{
+		ImGui::MenuItem("Show overlay", nullptr, &cfg.overlay_on);
+		ImGui::MenuItem("Floating combat text", nullptr, &cfg.fct_on);
+		ImGui::MenuItem("Class colors", nullptr, &cfg.class_colors);
+		ImGui::MenuItem("Class tags (SHM, WIZ...)", nullptr, &cfg.class_tags);
+		ImGui::MenuItem("Lock in place", nullptr, &cfg.overlay_locked);
+		ImGui::MenuItem("Hide the meter when there's no fight", nullptr, &cfg.overlay_autohide);
+		ImGui::TextDisabled("  locked: clicks go through to the game");
+		static const char	*const modes[] = { "Damage", "Healing", "Tanking" };
+		ImGui::Combo("Meter", &cfg.overlay_mode, modes, NUM_MODES);
+		ImGui::SliderInt("Rows", &cfg.overlay_rows, 3, 40);
+		ImGui::SliderFloat("Background", &cfg.overlay_opacity, 0.0f, 1.0f, "%.2f");
+		ImGui::EndMenu();
+	}
+	if (ImGui::BeginMenu("Log"))
+	{
+		ImGui::MenuItem("Chat and search...", nullptr, &log_window_open);
+		ImGui::MenuItem("Spawn timers...", nullptr, &spawns_window_open);
+		ImGui::MenuItem("Experience...", nullptr, &exp_window_open);
+		ImGui::MenuItem("Personal bests...", nullptr, &bests_window_open);
+		ImGui::EndMenu();
+	}
+	if (ImGui::BeginMenu("Triggers"))
+	{
+		ImGui::MenuItem("Edit triggers...", nullptr, &trigger_editor_open);
+		ImGui::MenuItem("Characters...", nullptr, &characters_window_open);
+		ImGui::MenuItem("Alert windows...", nullptr, &alert_windows_open);
+		ImGui::Separator();
+		// voice and sound volume, also in the trigger editor
+		ImGui::SetNextItemWidth(160);
+		ImGui::SliderFloat("Voice volume", &cfg.tts_volume, 0.0f, 1.0f, "%.2f");
+		if (ImGui::IsItemDeactivatedAfterEdit())
+			Speech_Say("Volume check", true);
+		ImGui::MenuItem("Show alerts window", nullptr, &cfg.alerts_on);
+		ImGui::MenuItem("Death recap when I die", nullptr, &cfg.death_recap);
+		ImGui::MenuItem("Recast timers for my spells", nullptr, &cfg.recast_timers);
+		ImGui::MenuItem("Say when they're ready", nullptr, &cfg.recast_speak, cfg.recast_timers);
+		if (ImGui::MenuItem("Show my last death"))
+		{
+			cfg.alerts_on = true;
+			DeathRecap_ShowLast(&app_session);
+		}
+		ImGui::SliderFloat("Alert text size", &cfg.alert_font_size, 12.0f, 72.0f, "%.0f");
+		ImGui::SliderFloat("Alert text stays", &cfg.alert_seconds, 1.0f, 30.0f, "%.0f s");
+		ImGui::EndMenu();
+	}
+	ImGui::EndMenuBar();
+}
+}
+
+void UI_Main (session_t *session, view_t *view, bool *quit)
+{
+	View_Update(view, session);
+
+	const ImGuiViewport	*vp = ImGui::GetMainViewport();
+	ImGui::SetNextWindowPos(vp->WorkPos);
+	ImGui::SetNextWindowSize(vp->WorkSize);
+	ImGuiWindowFlags	flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_MenuBar
+		| ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoSavedSettings;
+	ImGui::Begin("##main", nullptr, flags);
+	MenuBar(quit);
+
+	float	status_height = ImGui::GetFrameHeightWithSpacing();
+	float	body_height = ImGui::GetContentRegionAvail().y - status_height;
+
+	ImGui::BeginChild("left", ImVec2(ImGui::GetContentRegionAvail().x * 0.32f, body_height), ImGuiChildFlags_ResizeX);
+	ImGui::Checkbox("Hide fights under 1k damage", &cfg.hide_small_fights);
+	FightList(session, view);
+	ImGui::EndChild();
+	ImGui::SameLine();
+
+	ImGui::BeginChild("right", ImVec2(0, body_height));
+	if (!view->has_fight)
+		ImGui::TextColored(color_dim, session->file ? "No fights yet. Go hit something." : "No log open. File > Open log...");
+	else
+	{
+		const fight_t	&fight = view->fight;
+		char			length[16];
+		FormatLength(fight.Seconds(), length, sizeof(length));
+		if (view->combined > 1)
+			ImGui::Text("%d fights: %s", view->combined, fight.name.c_str());
+		else
+			ImGui::Text("%s", fight.name.empty() ? "(starting)" : fight.name.c_str());
+		if (view->combined > 1 && ImGui::IsItemHovered())
+			ImGui::SetTooltip("Combined: DPS is over the time spent fighting; gaps between fights don't count.");
+		ImGui::SameLine();
+		ImGui::TextColored(color_dim, "  %s   %s damage   %s raid DPS", length, Fmt_Num((double)PlayerTotal(fight)),
+			Fmt_Num((double)PlayerTotal(fight) / fight.Seconds()));
+		ShareButtons(view);
+
+		if (ImGui::BeginTabBar("modes"))
+		{
+			static const char	*const names[] = { "Damage", "Healing", "Tanking" };
+			for (int m = 0; m < NUM_MODES; m++)
+			{
+				ImGuiTabItemFlags	tab_flags = view->force_tab && view->tab == m ? ImGuiTabItemFlags_SetSelected : 0;
+				if (ImGui::BeginTabItem(names[m], nullptr, tab_flags))
+				{
+					if (!view->force_tab)
+						view->tab = m;
+					MeterTable(view, (meter_mode_t)m);
+					ImGui::Separator();
+					Breakdown(session, view, (meter_mode_t)m);
+					ImGui::EndTabItem();
+				}
+			}
+			// charts sit after the three meters (tab number NUM_MODES)
+			ImGuiTabItemFlags	chart_flags = view->force_tab && view->tab == NUM_MODES ? ImGuiTabItemFlags_SetSelected : 0;
+			if (ImGui::BeginTabItem("Charts", nullptr, chart_flags))
+			{
+				if (!view->force_tab)
+					view->tab = NUM_MODES;
+				UI_Charts(session, view);
+				ImGui::EndTabItem();
+			}
+			ImGuiTabItemFlags	timeline_flags = view->force_tab && view->tab == NUM_MODES + 1 ? ImGuiTabItemFlags_SetSelected : 0;
+			if (ImGui::BeginTabItem("Timeline", nullptr, timeline_flags))
+			{
+				if (!view->force_tab)
+					view->tab = NUM_MODES + 1;
+				UI_Timeline(session, view);
+				ImGui::EndTabItem();
+			}
+			ImGuiTabItemFlags	logs_flags = view->force_tab && view->tab == NUM_MODES + 2 ? ImGuiTabItemFlags_SetSelected : 0;
+			if (ImGui::BeginTabItem("Hits & deaths", nullptr, logs_flags))
+			{
+				if (!view->force_tab)
+					view->tab = NUM_MODES + 2;
+				UI_Logs(session, view);
+				ImGui::EndTabItem();
+			}
+			ImGuiTabItemFlags	casts_flags = view->force_tab && view->tab == NUM_MODES + 3 ? ImGuiTabItemFlags_SetSelected : 0;
+			if (ImGui::BeginTabItem("Casts", nullptr, casts_flags))
+			{
+				if (!view->force_tab)
+					view->tab = NUM_MODES + 3;
+				UI_Casts(session, view);
+				ImGui::EndTabItem();
+			}
+			ImGuiTabItemFlags	npcs_flags = view->force_tab && view->tab == NUM_MODES + 4 ? ImGuiTabItemFlags_SetSelected : 0;
+			if (ImGui::BeginTabItem("NPCs", nullptr, npcs_flags))
+			{
+				if (!view->force_tab)
+					view->tab = NUM_MODES + 4;
+				UI_Npcs(session, view);
+				ImGui::EndTabItem();
+			}
+			view->force_tab = false;
+			ImGui::EndTabBar();
+		}
+	}
+	ImGui::EndChild();
+
+	// status line
+	ImGui::Separator();
+	ImGui::TextColored(color_dim, "%s   %lld lines   %zu fights   %zu pets   you: %s",
+		session->file ? session->path.c_str() : "(no log)", (long long)session->lines, session->log.done.size(), session->log.pets.size(), Log_Player());
+
+	ImGui::End();
+
+	if (trigger_editor_open)
+		UI_TriggerEditor(&trigger_editor_open);
+	if (log_window_open)
+		UI_LogWindow(&log_window_open);
+	if (archive_window_open)
+		UI_ArchiveWindow(&archive_window_open);
+	if (characters_window_open)
+		UI_CharactersWindow(&characters_window_open);
+	if (alert_windows_open)
+		UI_AlertWindowsManager(&alert_windows_open);
+	if (spawns_window_open)
+		UI_SpawnsWindow(&spawns_window_open);
+	if (exp_window_open)
+		UI_ExpWindow(&exp_window_open);
+	if (report_window_open)
+		UI_ReportWindow(session, &report_window_open);
+	if (bests_window_open)
+		UI_BestsWindow(&bests_window_open);
+	if (settings_window_open)
+		UI_SettingsWindow(&settings_window_open);
+}
