@@ -290,6 +290,10 @@ void TestFights ()
 		CHECK_EQ(saved_owner(), "Fennick");
 		append("Halvane says, 'My leader is Grindle.'");		// the owner was renamed
 		CHECK_EQ(saved_owner(), "Grindle");
+		// reading an old log again: its older answer doesn't switch the pet back
+		Session_Open(pets, log_path, pets_path);
+		CHECK_EQ(saved_owner(), "Grindle");
+		CHECK_EQ(pets->log.pets["Halvane"], "Grindle");
 		Session_Close(pets);
 		delete pets;
 		remove(log_path);
@@ -664,18 +668,18 @@ void TestTriggers ()
 		CHECK(back.triggers.size() == 2);
 		if (back.triggers.size() == 2)
 		{
-			const trigger_t	&t = back.triggers[0].name == "Shadow Tempest" ? back.triggers[0] : back.triggers[1];
-			const trigger_t	&r = back.triggers[0].name == "Tells" ? back.triggers[0] : back.triggers[1];
-			CHECK_EQ(t.group, "Raids / Demo Keep / Overlord Vexxa");
-			CHECK(t.pattern == tempest.pattern && t.display == tempest.display && t.speak == tempest.speak);
-			CHECK(t.priority == 1 && t.lockout == 5 && t.timer_seconds == 30 && t.timer_name == "Next Shadow Tempest");
-			CHECK(t.timer_again == TIMER_RESTART && t.warning_seconds == 5 && t.warning_speak == "Tempest in five");
-			CHECK(t.end_early.size() == 1 && t.end_early[0].pattern == "Overlord Vexxa has been slain");
-			CHECK_EQ(t.previous_pattern, "Overlord Vexxa roars");
-			CHECK_EQ(t.sound, "alarm.wav");							// no folder path
-			CHECK(t.webhook_url.empty() && t.webhook_text == "Tempest!");	// never the webhook address
-			CHECK(t.characters.empty());
-			CHECK(r.regex && r.pattern == tell.pattern && r.group == "Raids / Demo Keep");
+			const trigger_t	&imported_tempest = back.triggers[0].name == "Shadow Tempest" ? back.triggers[0] : back.triggers[1];
+			const trigger_t	&imported_tell = back.triggers[0].name == "Tells" ? back.triggers[0] : back.triggers[1];
+			CHECK_EQ(imported_tempest.group, "Raids / Demo Keep / Overlord Vexxa");
+			CHECK(imported_tempest.pattern == tempest.pattern && imported_tempest.display == tempest.display && imported_tempest.speak == tempest.speak);
+			CHECK(imported_tempest.priority == 1 && imported_tempest.lockout == 5 && imported_tempest.timer_seconds == 30 && imported_tempest.timer_name == "Next Shadow Tempest");
+			CHECK(imported_tempest.timer_again == TIMER_RESTART && imported_tempest.warning_seconds == 5 && imported_tempest.warning_speak == "Tempest in five");
+			CHECK(imported_tempest.end_early.size() == 1 && imported_tempest.end_early[0].pattern == "Overlord Vexxa has been slain");
+			CHECK_EQ(imported_tempest.previous_pattern, "Overlord Vexxa roars");
+			CHECK_EQ(imported_tempest.sound, "alarm.wav");							// no folder path
+			CHECK(imported_tempest.webhook_url.empty() && imported_tempest.webhook_text == "Tempest!");	// never the webhook address
+			CHECK(imported_tempest.characters.empty());
+			CHECK(imported_tell.regex && imported_tell.pattern == tell.pattern && imported_tell.group == "Raids / Demo Keep");
 		}
 		remove(path);
 		remove(pack.c_str());
@@ -754,6 +758,18 @@ void TestTriggers ()
 		CHECK(!fs::exists(config + "/new_since.txt") && !fs::exists(data + "/history/2026-11-29.txt"));
 		CHECK_EQ(get(data + "/loot.txt"), "1000\tFennick\t1\tShadowed Blade\tOverlord Vexxa\n");
 		CHECK_EQ(get(data + "/voices/keep.onnx"), "a voice\n");
+
+		// a backup from before loot was carried (no data/ in it) leaves loot.txt alone
+		std::string	old_backup = root + "/old.zip";
+		{
+			int		code = 0;
+			zip_t	*old = zip_open(old_backup.c_str(), ZIP_CREATE | ZIP_TRUNCATE, &code);
+			zip_file_add(old, "config/triggers.txt", zip_source_buffer(old, "name=Old\n", 9, 0), ZIP_FL_OVERWRITE);
+			zip_close(old);
+		}
+		CHECK(Backup_Restore(old_backup, config, data, "old", &saved_to, &error));
+		CHECK_EQ(get(config + "/triggers.txt"), "name=Old\n");
+		CHECK_EQ(get(data + "/loot.txt"), "1000\tFennick\t1\tShadowed Blade\tOverlord Vexxa\n");
 
 		// a booby-trapped zip: names that climb out, folders, hidden files
 		std::string	evil_path = root + "/evil.zip";

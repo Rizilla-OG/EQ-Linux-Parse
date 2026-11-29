@@ -120,6 +120,7 @@ bool Session_Open (session_t *session, const char *path, const char *pets_path)
 
 	session->opens++;
 	session->reading_backlog = true;
+	session->log.reading_old = true;
 	// opened part way: the zone the backlog starts in goes first
 	std::string	zone_line;
 	if (session->offset > 0 && session->on_new_line && Session_FindZoneBefore(session->file, session->offset, &zone_line))
@@ -131,6 +132,7 @@ bool Session_Open (session_t *session, const char *path, const char *pets_path)
 	fseeko(session->file, session->offset, SEEK_SET);
 	ReadNew(session);
 	session->reading_backlog = false;
+	session->log.reading_old = false;
 	SavePetsIfChanged(session);
 	session->version++;
 	return true;

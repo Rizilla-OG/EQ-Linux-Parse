@@ -108,6 +108,7 @@ struct fight_log_t
 	int						last_active = -1;	// index into open
 	pet_map_t				pets;
 	bool					pets_changed = false;	// a pet was added or got a new owner since pets.txt was saved
+	bool					reading_old = false;	// the backlog: old lines add pets, never change a known owner
 	record_store_t			records;	// every event, for the detail views
 	uint32_t				next_serial = 1;
 };

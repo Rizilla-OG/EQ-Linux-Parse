@@ -371,8 +371,11 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 
 	if (event->type == EV_PET_OWNER)
 	{
+		// old lines (the backlog) may name an owner from before a rename;
+		// pets.txt, written while playing, knows better
+		bool		known = log->pets.count(event->source) > 0;
 		std::string	&owner = log->pets[event->source];
-		if (owner != event->target)
+		if (owner != event->target && !(known && log->reading_old))
 		{
 			owner = event->target;			// a new pet, or a new owner for one (a renamed character)
 			log->pets_changed = true;

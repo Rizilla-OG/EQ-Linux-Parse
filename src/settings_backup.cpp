@@ -16,6 +16,7 @@ namespace
 // files straight in the data folder that a backup carries (the rest there,
 // Piper, voices, archives, earlier backups, is never touched)
 const char	*const DATA_FILES[] = { "loot.txt" };
+const zip_uint64_t	MOST_BYTES = 256u << 20;	// no settings file is near this: bigger is a damaged or false backup
 
 std::string FolderPath (const std::string &folder, const std::string &config_dir, const std::string &data_dir)
 {
@@ -169,12 +170,12 @@ bool Backup_Restore (const std::string &path, const std::string &config_dir, con
 			continue;
 		zip_stat_t	info;
 		zip_file_t	*file = zip_fopen_index(archive, i, 0);
-		if (!file || zip_stat_index(archive, i, 0, &info) != 0)
+		if (!file || zip_stat_index(archive, i, 0, &info) != 0 || info.size > MOST_BYTES)
 		{
 			if (file)
 				zip_fclose(file);
 			zip_close(archive);
-			*error = std::string("can't read ") + entry + "; nothing was changed";
+			*error = std::string("can't read ") + entry + (info.size > MOST_BYTES ? " (too big)" : "") + "; nothing was changed";
 			return false;
 		}
 		std::string	data((size_t)info.size, '\0');
@@ -190,30 +191,51 @@ bool Backup_Restore (const std::string &path, const std::string &config_dir, con
 	}
 	zip_close(archive);
 
-	// then replace: what the backup doesn't have goes (it's in the before-restore copy)
+	// write every file beside its place first: a disk that fills part way
+	// leaves only these spare copies, never a half-replaced folder
 	fs::create_directories(config_dir, ec);
 	fs::create_directories(data_dir + "/history", ec);
-	std::unordered_set<std::string>	in_backup;
 	for (const restored_t &file : files)
+	{
+		if (!File_WriteAtomic(file.target + ".restoring", [&](FILE *out) { fwrite(file.data.data(), 1, file.data.size(), out); }))
+		{
+			for (const restored_t &written : files)
+				fs::remove(written.target + ".restoring", ec);
+			*error = "can't write " + file.target + "; nothing was changed";
+			return false;
+		}
+	}
+
+	// then replace: what the backup doesn't have goes (it's in the before-restore copy)
+	std::unordered_set<std::string>	in_backup;
+	bool	has_data = false;
+	for (const restored_t &file : files)
+	{
 		in_backup.insert(file.key);
+		has_data |= file.key.rfind("data/", 0) == 0;
+	}
 	for (const char *folder : { "config", "history" })
 	{
 		for (const fs::directory_entry &file : fs::directory_iterator(FolderPath(folder, config_dir, data_dir), ec))
 		{
-			if (file.is_regular_file(ec) && !in_backup.count(std::string(folder) + "/" + file.path().filename().string()))
+			std::string	name = file.path().filename().string();
+			bool		spare = name.size() > 10 && name.compare(name.size() - 10, 10, ".restoring") == 0;
+			if (file.is_regular_file(ec) && !spare && !in_backup.count(std::string(folder) + "/" + name))
 				fs::remove(file.path(), ec);
 		}
 	}
+	// a backup made before data files were carried has none: then they stay as they are
 	for (const char *name : DATA_FILES)
 	{
-		if (!in_backup.count(std::string("data/") + name))
+		if (has_data && !in_backup.count(std::string("data/") + name))
 			fs::remove(data_dir + "/" + name, ec);
 	}
 	for (const restored_t &file : files)
 	{
-		if (!File_WriteAtomic(file.target, [&](FILE *out) { fwrite(file.data.data(), 1, file.data.size(), out); }))
+		fs::rename(file.target + ".restoring", file.target, ec);
+		if (ec)
 		{
-			*error = "can't write " + file.target + " (what was there before is in " + *saved_to + ")";
+			*error = "can't replace " + file.target + " (what was there before is in " + *saved_to + ")";
 			return false;
 		}
 	}

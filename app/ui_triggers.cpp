@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 #include <atomic>
 #include <map>
 #include <thread>
@@ -904,6 +905,7 @@ void UI_TriggerEditor (bool *open)
 	std::string	export_to = App_TakePicked(PICK_TRIGGER_EXPORT);
 	if (!export_to.empty() && !export_list.empty())
 	{
+		std::string	picked_export = export_to;		// what the save dialog already asked about
 		// "test", "test.gz", "test.tgf" and "test.tgf.gz" all become test.tgf.gz
 		for (const char *ending : { ".gz", ".tgf" })
 		{
@@ -912,12 +914,19 @@ void UI_TriggerEditor (bool *open)
 				export_to.resize(export_to.size() - length);
 		}
 		export_to += ".tgf.gz";
-		std::string	error;
-		int			ends_dropped = 0;
-		status = Trig_ExportEqlp(export_list, export_to, &error, &ends_dropped)
-			? "Exported " + std::to_string(export_list.size()) + " triggers to " + export_to
-				+ (ends_dropped ? " (" + std::to_string(ends_dropped) + " had more than 3 \"ends early\" lines; EQLogParser keeps the first 3)" : "")
-			: "Export failed: " + error;
+		// the dialog asked about the name as typed; a different final name gets its own check
+		std::error_code	exists_error;
+		if (export_to != picked_export && std::filesystem::exists(export_to, exists_error))
+			status = "Export failed: " + export_to + " already exists; export again and pick that name to replace it";
+		else
+		{
+			std::string	error;
+			int			ends_dropped = 0;
+			status = Trig_ExportEqlp(export_list, export_to, &error, &ends_dropped)
+				? "Exported " + std::to_string(export_list.size()) + " triggers to " + export_to
+					+ (ends_dropped ? " (" + std::to_string(ends_dropped) + " had more than 3 \"ends early\" lines; EQLogParser keeps the first 3)" : "")
+				: "Export failed: " + error;
+		}
 		export_list.clear();
 		trigger_editor_open = true;
 	}

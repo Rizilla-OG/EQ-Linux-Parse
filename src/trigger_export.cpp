@@ -3,6 +3,7 @@
 #include "trigger_export.h"
 #include "json.h"
 
+#include <cmath>
 #include <zlib.h>
 
 namespace
@@ -21,6 +22,12 @@ json_t Number (double number)
 	value.type = JSON_NUMBER;
 	value.number = number;
 	return value;
+}
+
+// a float setting as EQLogParser keeps it: to the millisecond, no float noise (0.1f, not 0.10000000149)
+json_t Seconds (float seconds)
+{
+	return Number(std::round(seconds * 1000.0) / 1000.0);
 }
 
 json_t Bool (bool on)
@@ -69,14 +76,14 @@ json_t Data (const trigger_t &trigger)
 	set("TextToSpeak", Text(trigger.speak));
 	set("SoundToPlay", Text(FileName(trigger.sound)));
 	set("Priority", Number(trigger.priority));
-	set("LockoutTime", Number(trigger.lockout));
+	set("LockoutTime", Seconds(trigger.lockout));
 	set("TimerType", Number(timer_type));
 	set("EnableTimer", Bool(timer_type != 0));
-	set("DurationSeconds", Number(trigger.timer_seconds));
+	set("DurationSeconds", Seconds(trigger.timer_seconds));
 	set("TimesToLoop", Number(trigger.timer_loops));
 	set("AltTimerName", Text(trigger.timer_name));
 	set("TriggerAgainOption", Number(trigger.timer_again));
-	set("WarningSeconds", Number(trigger.warning_seconds));
+	set("WarningSeconds", Number(std::round(trigger.warning_seconds)));		// a whole number in EQLogParser
 	set("WarningTextToDisplay", Text(trigger.warning_display));
 	set("WarningTextToSpeak", Text(trigger.warning_speak));
 	set("EndTextToDisplay", Text(trigger.end_display));
