@@ -26,8 +26,9 @@
   <div class="wrap">
     <a class="back" href="./">&larr; EQ-Linux-Parse</a>
     <h1>Roadmap</h1>
-    <p class="lead">The parser, the overlay, triggers, EQLogParser's feature set and seven features beyond it are done. Next is the
-      public release, then whatever a raid night shows is missing.</p>
+    <p class="lead">The parser, the overlay, triggers, EQLogParser's feature set, seven features beyond it and a round of polish
+      from real play are done. It's public now; next are packages and a first tagged release, then whatever a raid night
+      shows is missing.</p>
     <p class="updated">Updated 2026-11-29</p>
     <div class="legend">
       <span><i class="mark done"></i>Done</span>
@@ -65,6 +66,11 @@
         <p>What other parsers don't do: spawn timers that learn, exp and AA rates, a raid night report, death recaps,
           personal bests, recast timers and boxed group parses.</p>
       </li>
+      <li class="milestone done">
+        <span class="id">P</span><h3>Polish from playing</h3><span class="status">DONE · 8 / 8</span>
+        <p>Fixes and settings that came out of real play: a settings window, buff lengths learned per caster, timers that
+          pause in the Nexus and PoK, overlays that vanish when idle, a smoother meter.</p>
+      </li>
       <li class="milestone next">
         <span class="id">M4</span><h3>Public release</h3><span class="status">NEXT · 4 / 7</span>
         <p>Put it on GitHub with this site, packages that need no build, and a first tagged release.</p>
@@ -83,7 +89,7 @@
           <li class="done">Classes from <code>/who</code> and the spells people cast</li>
           <li class="done">Single-word NPC names learned apart from players</li>
           <li class="done">Fight history, a plain-text file per day</li>
-          <li class="done">Test suite with 419 checks; renders the windows offscreen for tests</li>
+          <li class="done">Test suite with 475 checks; renders the windows offscreen for tests</li>
         </ul>
       </div>
 
@@ -163,11 +169,28 @@
       </div>
 
       <div class="task-group">
-        <h3>Later · ideas <span>0 / 5</span></h3>
+        <h3>Polish from playing <span>8 / 8</span></h3>
         <ul class="tasks">
-          <li>Settings window for everything now in menus</li>
+          <li class="done">Settings window: every setting in one place, saved at once</li>
+          <li class="done">Buff lengths learned per caster (their gear and AAs change them)</li>
+          <li class="done">Your spells on others learn their real length</li>
+          <li class="done">Reset buttons for learned lengths after a gear upgrade</li>
+          <li class="done">Buff timers pause in the Nexus, PoK, the Bazaar and guild zones</li>
+          <li class="done">Locked overlays invisible when idle; the meter hides between fights</li>
+          <li class="done">Meter redraws 30 times a second in fights (10 to 60)</li>
+          <li class="done">Combat text numbers no longer stack; voice volume in the Triggers menu</li>
+        </ul>
+      </div>
+
+      <div class="task-group">
+        <h3>Later · ideas <span>0 / 8</span></h3>
+        <ul class="tasks">
+          <li>Raid call-outs: speak what the raid leader types in raid chat</li>
+          <li>Buff check before a pull: who's missing key buffs</li>
+          <li>Loot helper: who won what tonight and over the last month</li>
+          <li>Camp helper: next spawn across your whole camp</li>
           <li>Trigger pack sharing as a file, both ways</li>
-          <li>Spell timers on targets for every class's own spells</li>
+          <li>Fight replay, second by second</li>
           <li>Windows build, if there is enough interest</li>
           <li>Whatever raid nights show is missing</li>
         </ul>
