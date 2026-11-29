@@ -104,7 +104,7 @@ input[type=range]{width:100%;accent-color:#e8aa40;margin:10px 0 2px}
 <button id="fwd" aria-label="One second forward">1s &#9654;</button>
 <span id="speeds"></span>
 <label class="dim" for="mode">Show</label>
-<select id="mode"><option value="0">Damage</option><option value="1">Healing</option><option value="2">Damage taken</option><option value="3">Damage by spell</option><option value="4">Healing by spell</option><option value="5">What each did</option></select>
+<select id="mode"><option value="0">Damage</option><option value="1">Healing</option><option value="2">Damage taken</option><option value="3">Damage by spell</option><option value="4">Healing by spell</option><option value="5">What each did</option><option value="6">Casts</option></select>
 <span class="clock" id="clock"></span>
 </div>
 <label class="dim" for="scrub" style="position:absolute;left:-9999px">Fight time</label>
@@ -127,8 +127,8 @@ const char	*const PAGE_BOTTOM = R"PAGE(</script>
 (function () {
 	var data = JSON.parse(document.getElementById('data').textContent);
 	var last = data.seconds - 1;
-	var modeNames = ['Damage', 'Healing', 'Damage taken', 'Damage by spell', 'Healing by spell', 'What each did'];
-	var DOING = 5;
+	var modeNames = ['Damage', 'Healing', 'Damage taken', 'Damage by spell', 'Healing by spell', 'What each did', 'Casts'];
+	var DOING = 5, CASTS = 6;
 	// what each did: bits per player per second (1 melee, 2 spell, 4 heal, 8 pet, 16 DoT)
 	var actBits = [1, 1, 2, 2, 4, 8, 16];
 	var doing = data.players.map(function () { return new Array(data.seconds).fill(0); });
@@ -152,6 +152,41 @@ const char	*const PAGE_BOTTOM = R"PAGE(</script>
 		var parts = swings.map(function (w) { return w.verb + (w.count > 1 ? ' x' + w.count : '') + ' ' + w.sum; });
 		if (misses) parts.push(misses + (misses > 1 ? ' misses' : ' miss'));
 		return parts.concat(rest).join(', ');
+	}
+	// Casts: who cast what and when, up to this second. Players whose casting
+	// the log doesn't show get the spells of theirs that landed instead.
+	function drawCasts(s) {
+		var list = el('rows'); list.textContent = '';
+		var casts = data.players.map(function () { return []; }), landed = data.players.map(function () { return []; });
+		data.acts.forEach(function (a) {
+			if (a[0] > s) return;
+			var spell = data.spells[a[3]];
+			if (a[2] === 2) casts[a[1]].push([a[0], spell]);
+			else if (a[2] === 3 || a[2] === 4) {
+				var l = landed[a[1]], prev = l[l.length - 1];
+				if (!prev || prev[0] !== a[0] || prev[1] !== spell) l.push([a[0], spell]);
+			}
+		});
+		var order = [];
+		data.players.forEach(function (p, i) { if (!casts[i].length) casts[i] = landed[i]; if (casts[i].length) order.push(i); });
+		order.sort(function (a, b) {
+			var d = casts[b][casts[b].length - 1][0] - casts[a][casts[a].length - 1][0];
+			return d || (data.players[a].name < data.players[b].name ? -1 : 1);
+		});
+		add(list, 'div', order.length + ' casting so far; hover a tick for the spell, newest spells on the right', 'font-size:12px;color:#8b909a;padding:2px 4px 6px');
+		order.forEach(function (i) {
+			var p = data.players[i], mine = casts[i];
+			var row = add(list, 'div', undefined, 'display:grid;grid-template-columns:100px 184px minmax(0,1fr);align-items:center;gap:6px;padding:1px 4px;font-size:13px');
+			add(row, 'span', p.name, 'color:' + p.color + ';filter:brightness(1.4)' + (p.name === data.you ? ';font-weight:600' : ''));
+			var lane = add(row, 'span', undefined, 'position:relative;height:15px;background:#282c34');
+			mine.forEach(function (c) {
+				var tick = add(lane, 'span', undefined, 'position:absolute;top:2px;bottom:2px;width:2px;left:' + (100 * c[0] / Math.max(1, last)) + '%;background:' + (s - c[0] < 2 ? '#ffd889' : '#5a9be8'));
+				tick.title = clock(c[0]) + '  ' + c[1];
+			});
+			add(lane, 'span', undefined, 'position:absolute;top:0;bottom:0;width:1px;left:' + (100 * s / Math.max(1, last)) + '%;background:#e8aa40');
+			var latest = mine.slice(-6).reverse().map(function (c) { var ago = s - c[0]; return c[1] + (ago === 0 ? ' (now)' : ' (' + ago + 's)'); }).join(',  ');
+			add(row, 'span', latest, 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis' + (s - mine[mine.length - 1][0] < 2 ? ';color:#ffd889' : ''));
+		});
 	}
 	function drawDoing(s) {
 		var list = el('rows'); list.textContent = '';
@@ -244,9 +279,10 @@ const char	*const PAGE_BOTTOM = R"PAGE(</script>
 		el('what').textContent = modeNames[mode] + ' so far';
 		Array.prototype.forEach.call(el('speeds').children, function (b) { b.className = Number(b.dataset.speed) === speed ? 'on' : ''; });
 		// the meter, and places 10 s ago for the arrows
-		el('head').style.display = mode === DOING ? 'none' : '';
+		el('head').style.display = mode >= DOING ? 'none' : '';
 		if (mode === DOING) drawDoing(s);
-		if (mode !== DOING) {
+		if (mode === CASTS) drawCasts(s);
+		if (mode < DOING) {
 		// rows: players, or in a by-spell mode [player, spell] pairs
 		var bySpell = data.spellRows[mode].length > 0;
 		var rows = (bySpell ? data.spellRows[mode] : data.players).map(function (p, i) { return { i: i, now: total(mode, i, s), then: s >= 10 ? total(mode, i, s - 10) : 0 }; })
