@@ -77,6 +77,7 @@ struct config_t
 	bool		overlay_autohide;	// locked meter vanishes when there's no fight
 	std::string	frozen_zones;		// zones where buffs don't count down: "nexus;plane of knowledge;..."
 	int			meter_fps;			// redraws a second during a fight (10 when quiet)
+	bool		setup_done;			// the first-run setup was finished (or settings existed before it)
 };
 
 extern config_t	cfg;
@@ -248,6 +249,13 @@ void	Recast_Line (const char *line, int len, const log_event_t &event);
 void	Recast_Frame ();						// "ready" alerts
 void	Recast_Clear ();
 std::vector<Multi_timer_t>	Recast_Timers ();
+
+// --- first-run setup (app/setup.cpp)
+extern bool	setup_window_open;
+void	Setup_FirstRun ();						// opens the setup on a first start
+void	Setup_Shutdown ();
+bool	Setup_FetchVoiceNow ();					// --fetch-voice: download Piper and a voice, no window
+void	UI_SetupWindow (bool *open);
 
 // --- settings (app/ui_settings.cpp)
 extern bool	settings_window_open;

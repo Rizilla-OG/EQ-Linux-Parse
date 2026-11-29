@@ -2,6 +2,8 @@
 
 #include "json.h"
 
+#include <cstdio>
+
 #include <cstdlib>
 #include <cstring>
 
@@ -235,4 +237,82 @@ bool Json_Parse (const char *text, size_t len, json_t *out, std::string *error)
 	if (!ok && error)
 		*error = r.error + " at byte " + std::to_string(r.p - text);
 	return ok;
+}
+
+namespace
+{
+void WriteString (const std::string &text, std::string *out)
+{
+	*out += '"';
+	for (unsigned char ch : text)
+	{
+		switch (ch)
+		{
+		case '"':	*out += "\\\""; break;
+		case '\\':	*out += "\\\\"; break;
+		case '\n':	*out += "\\n"; break;
+		case '\r':	*out += "\\r"; break;
+		case '\t':	*out += "\\t"; break;
+		default:
+			if (ch < 0x20)
+			{
+				char	escaped[8];
+				snprintf(escaped, sizeof(escaped), "\\u%04x", ch);
+				*out += escaped;
+			}
+			else
+				*out += (char)ch;		// UTF-8 passes through as it is
+		}
+	}
+	*out += '"';
+}
+
+void WriteValue (const json_t &value, int depth, std::string *out)
+{
+	std::string	indent((depth + 1) * 2, ' '), closing(depth * 2, ' ');
+	switch (value.type)
+	{
+	case JSON_NULL:		*out += "null"; break;
+	case JSON_BOOL:		*out += value.boolean ? "true" : "false"; break;
+	case JSON_STRING:	WriteString(value.text, out); break;
+	case JSON_NUMBER:
+	{
+		char	number[40];
+		if (value.number == (double)(long long)value.number && value.number > -1e15 && value.number < 1e15)
+			snprintf(number, sizeof(number), "%lld", (long long)value.number);
+		else
+			snprintf(number, sizeof(number), "%.17g", value.number);
+		*out += number;
+		break;
+	}
+	case JSON_ARRAY:
+		*out += '[';
+		for (size_t i = 0; i < value.items.size(); i++)
+		{
+			*out += i ? ", " : "";
+			WriteValue(value.items[i], depth + 1, out);
+		}
+		*out += ']';
+		break;
+	case JSON_OBJECT:
+		*out += value.members.empty() ? "{" : "{\n";
+		for (size_t i = 0; i < value.members.size(); i++)
+		{
+			*out += indent;
+			WriteString(value.members[i].first, out);
+			*out += ": ";
+			WriteValue(value.members[i].second, depth + 1, out);
+			*out += i + 1 < value.members.size() ? ",\n" : "\n";
+		}
+		*out += value.members.empty() ? "}" : closing + "}";
+		break;
+	}
+}
+}
+
+std::string Json_Write (const json_t &value)
+{
+	std::string	out;
+	WriteValue(value, 0, &out);
+	return out + "\n";
 }

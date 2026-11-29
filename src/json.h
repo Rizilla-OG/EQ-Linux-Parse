@@ -1,4 +1,5 @@
-// json.h -- a small JSON reader, enough for EQLogParser trigger exports.
+// json.h -- a small JSON reader (and writer), enough for EQLogParser
+// trigger exports and Piper voice files.
 //
 // Json_Parse builds a json_t tree. Lookups on the wrong type or a missing
 // key give an empty json_t (type JSON_NULL), so chains like
@@ -37,3 +38,6 @@ struct json_t
 
 // false (and *error set) on malformed input
 bool	Json_Parse (const char *text, size_t len, json_t *out, std::string *error);
+
+// the tree as JSON text again (objects keep their order, two-space indents)
+std::string	Json_Write (const json_t &value);

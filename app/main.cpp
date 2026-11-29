@@ -403,6 +403,16 @@ int main (int argc, char **argv)
 			report_window_open = true;
 			continue;
 		}
+		if (!strcmp(option, "--fetch-voice"))
+		{
+			Cfg_Load();
+			return Setup_FetchVoiceNow() ? 0 : 1;
+		}
+		if (!strcmp(option, "--setup"))
+		{
+			setup_window_open = true;
+			continue;
+		}
 		if (!strcmp(option, "--settings"))
 		{
 			settings_window_open = true;
@@ -462,6 +472,8 @@ int main (int argc, char **argv)
 	std::string			pets_path = Cfg_Dir() + "/pets.txt";
 	AutoCast_Load();
 	Spawns_Init(shot_dir.empty());		// before the backlog, which teaches it respawns
+	if (shot_dir.empty())
+		Setup_FirstRun();
 	Bests_Init(shot_dir.empty());
 	Class_Load();
 	session.on_new_line = Alerts_OnLine;
@@ -663,6 +675,7 @@ int main (int argc, char **argv)
 	Alerts_Shutdown();
 	Spawns_Save();
 	Bests_Save();
+	Setup_Shutdown();
 	for (ui_window_t &win : extra_alerts)
 		CloseWindow(&win);
 	CloseWindow(&fct);

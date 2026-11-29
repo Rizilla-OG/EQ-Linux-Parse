@@ -129,6 +129,10 @@ XWayland for its windows, because Wayland doesn't let a window stay on top or pl
 
 ### A voice for your alerts
 
+The first time you start it, a short setup window offers to download **Piper** (a natural
+voice) for you in one click, about 90 MB. You can open it again any time from **File > Setup**,
+or run `eq-linux-parse --fetch-voice`. To do it by hand instead:
+
 - **Piper** sounds natural. Download `piper_linux_x86_64.tar.gz` from
   [rhasspy/piper](https://github.com/rhasspy/piper/releases) and unpack it to
   `~/.local/share/eq-linux-parse/piper`. Then grab a voice (for example

@@ -13,6 +13,7 @@
 #include "exp_track.h"
 #include "fight_io.h"
 #include "json.h"
+#include "piper_voice.h"
 #include "spawns.h"
 #include "spells.h"
 #include "trigger.h"
@@ -562,6 +563,32 @@ void TestTriggers ()
 		Buffs_ZoneTime(1600);		// counting again
 		CHECK(active_buffs[0].start == 1400 && active_buffs[0].end == 2400);
 		active_buffs = saved;
+	}
+
+	// Piper voices: multi-character phonemes go, the rest stays as it was
+	{
+		char	path[] = "/tmp/eqlp_voice_XXXXXX";
+		int		handle = mkstemp(path);
+		const char	*voice = "{\"audio\": {\"sample_rate\": 22050}, \"noise_scale\": 0.667, \"name\": \"a \\\"quoted\\\" voice\","
+			" \"phoneme_id_map\": {\"a\": [14], \"\u0251\": [51], \"aa\": [99], \"t\u0283\": [100], \"_\": [0]}}";
+		ssize_t	wrote = write(handle, voice, strlen(voice));
+		(void)wrote;
+		close(handle);
+		int			removed = -1;
+		std::string	error;
+		CHECK(PiperVoice_Fix(path, &removed, &error) && removed == 2);
+		CHECK(PiperVoice_Fix(path, &removed, &error) && removed == 0);		// already fixed: left alone
+		FILE	*file = fopen(path, "rb");
+		char	text[2048] = "";
+		size_t	got = fread(text, 1, sizeof(text) - 1, file);
+		fclose(file);
+		json_t	fixed;
+		CHECK(Json_Parse(text, got, &fixed, &error));
+		const json_t	&phonemes = fixed.Get("phoneme_id_map");
+		CHECK(phonemes.members.size() == 3 && phonemes.Get("\u0251").items.size() == 1 && phonemes.Get("\u0251").items[0].Num() == 51);
+		CHECK(fixed.Get("noise_scale").Num() == 0.667 && fixed.Get("audio").Get("sample_rate").Num() == 22050);
+		CHECK_EQ(fixed.Get("name").Str(), "a \"quoted\" voice");
+		remove(path);
 	}
 
 	// personal bests

@@ -30,7 +30,7 @@ config_t	cfg =
 	true, true,
 	false, true,
 	"nexus;plane of knowledge;bazaar;guild lobby;guild hall;barter",
-	30,
+	30, false,
 };
 
 namespace
@@ -88,6 +88,7 @@ const cfg_key_t	cfg_keys[] =
 	{ "overlay_autohide", 'b', &cfg.overlay_autohide },
 	{ "frozen_zones", 's', &cfg.frozen_zones },
 	{ "meter_fps", 'i', &cfg.meter_fps },
+	{ "setup_done", 'b', &cfg.setup_done },
 	{ "fct_on", 'b', &cfg.fct_on },
 	{ "fct_x", 'i', &cfg.fct_x },				{ "fct_y", 'i', &cfg.fct_y },
 	{ "fct_w", 'i', &cfg.fct_w },				{ "fct_h", 'i', &cfg.fct_h },
@@ -127,6 +128,7 @@ void Cfg_Load ()
 		return;
 
 	std::string	text;
+	bool		saw_setup = false;		// settings from before the setup existed: don't show it
 	while (Log_ReadLine(file, &text))		// whole lines, however long (watched_logs, alert_windows)
 	{
 		text.erase(text.find_last_not_of("\r\n") + 1);
@@ -134,6 +136,7 @@ void Cfg_Load ()
 		if (eq == std::string::npos)
 			continue;
 		std::string	key = text.substr(0, eq);
+		saw_setup |= key == "setup_done";
 		const char	*value = text.c_str() + eq + 1;
 		for (const cfg_key_t &k : cfg_keys)
 		{
@@ -149,6 +152,8 @@ void Cfg_Load ()
 		}
 	}
 	fclose(file);
+	if (!saw_setup)
+		cfg.setup_done = true;
 
 	// keep loaded values sane
 	if (cfg.overlay_mode < 0 || cfg.overlay_mode >= NUM_MODES)
