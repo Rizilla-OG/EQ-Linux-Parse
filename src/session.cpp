@@ -119,6 +119,15 @@ bool Session_Open (session_t *session, const char *path, const char *pets_path)
 
 	session->opens++;
 	session->reading_backlog = true;
+	// opened part way: the zone the backlog starts in goes first
+	std::string	zone_line;
+	if (session->offset > 0 && session->on_new_line && Session_FindZoneBefore(session->file, session->offset, &zone_line))
+	{
+		log_event_t	event;
+		if (Log_ParseLine(zone_line.c_str(), (int)zone_line.size(), &event))
+			session->on_new_line(zone_line.c_str(), (int)zone_line.size(), false, &event, session->on_new_line_user);
+	}
+	fseeko(session->file, session->offset, SEEK_SET);
 	ReadNew(session);
 	session->reading_backlog = false;
 	SavePetsIfGrown(session);
@@ -136,6 +145,45 @@ void Session_Close (session_t *session)
 	session->lines = 0;
 	session->last_log_time = 0;
 	session->last_line_ms = 0;
+}
+
+// the last "You have entered <zone>." before offset (up to ZONE_LOOKBACK
+// bytes back), so a log opened part way knows where its first lines were
+const long long	ZONE_LOOKBACK = 64LL * 1024 * 1024;
+
+bool Session_FindZoneBefore (FILE *file, long long offset, std::string *line)
+{
+	static const char	entered[] = "] You have entered ";
+	const long long		chunk = 1 << 20;
+	long long			floor = std::max(0LL, offset - ZONE_LOOKBACK);
+	std::string			buffer;
+	for (long long end = offset; end > floor;)
+	{
+		long long	start = std::max(floor, end - chunk);
+		buffer.resize((size_t)(end - start));
+		fseeko(file, start, SEEK_SET);
+		if (fread(&buffer[0], 1, buffer.size(), file) != buffer.size())
+			return false;
+		// newest first: the last match in this piece wins
+		for (size_t at = buffer.rfind(entered); at != std::string::npos; at = at ? buffer.rfind(entered, at - 1) : std::string::npos)
+		{
+			size_t	newline_before = buffer.rfind('\n', at);
+			size_t	line_end = buffer.find('\n', at);
+			bool	file_start = newline_before == std::string::npos && start == 0;		// the file's first line
+			if ((newline_before == std::string::npos && !file_start) || line_end == std::string::npos)
+				continue;		// cut by the piece's edge: the next piece reads it whole
+			size_t		line_start = file_start ? 0 : newline_before + 1;
+			std::string	found = buffer.substr(line_start, line_end - line_start);
+			if (found.find("] You have entered an area") != std::string::npos)
+				continue;		// "...an area where levitation effects do not function."
+			*line = found;
+			return true;
+		}
+		if (start == floor)
+			break;
+		end = start + 512;		// step back, overlapping so a line across the edge is read whole
+	}
+	return false;
 }
 
 bool Session_MineToCount (const session_t *session, const log_event_t &event)

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- A log bigger than the 128 MB read at start now looks back (up to 64 MB more) for the zone you were in, so kills early in the backlog get their zone instead of "(unknown zone)".
 - GitHub Actions builds every push and pull request in Ubuntu 22.04, runs the tests and makes the AppImage (kept with the run); a version tag also puts the AppImage and its SHA-256 checksum on that release (a draft pre-release when there isn't one yet). The AppImage script writes the checksum file too.
 - Install instructions recommend building from source first; the AppImage's SHA-256 checksum is in the release notes to check a download.
 - First-run setup (File > Setup...): your log, a voice and the overlays, step by step. "Download Piper and a voice" fetches Piper and the Amy voice (about 90 MB, only when clicked), unpacks them and fixes the voice for the 2023 Piper program on its own, then says hello. Shows on a first start only; existing settings skip it. `--fetch-voice` does the download without a window.

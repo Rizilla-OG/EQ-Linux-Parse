@@ -262,6 +262,33 @@ void TestFights ()
 		CHECK_EQ(Parse("Fennick says out of character, 'hi'").spell, "ooc");
 	}
 
+	// a log opened part way finds the zone its first lines were in
+	{
+		char	path[] = "/tmp/eqlp_zone_XXXXXX";
+		int		handle = mkstemp(path);
+		close(handle);
+		FILE	*file = fopen(path, "wb");
+		fputs("[Sat Nov 28 19:00:00 2026] You have entered Grieg's End.\n", file);
+		std::string	filler = "[Sat Nov 28 19:00:01 2026] " + std::string(200, 'x') + "\n";
+		for (int i = 0; i < 12000; i++)		// about 2.6 MB: the search crosses 1 MB pieces
+			fputs(filler.c_str(), file);
+		fputs("[Sat Nov 28 19:10:00 2026] You have entered Sanctus Seru.\n", file);
+		fputs("[Sat Nov 28 19:10:01 2026] You have entered an area where levitation effects do not function.\n", file);
+		for (int i = 0; i < 6000; i++)
+			fputs(filler.c_str(), file);
+		long long	middle = ftello(file);
+		fputs("[Sat Nov 28 19:20:00 2026] You have entered The Nexus.\n", file);
+		fclose(file);
+		file = fopen(path, "rb");
+		std::string	line;
+		CHECK(Session_FindZoneBefore(file, middle, &line));
+		CHECK(line.find("You have entered Sanctus Seru.") != std::string::npos);		// not the "area" line, not the later Nexus
+		CHECK(Session_FindZoneBefore(file, 1000, &line) && line.find("Grieg's End") != std::string::npos);
+		CHECK(!Session_FindZoneBefore(file, 10, &line));
+		fclose(file);
+		remove(path);
+	}
+
 	// boxing: a boxed character's numbers come from their own log, never twice
 	{
 		char	main_path[] = "/tmp/eqlp_box_XXXXXX";

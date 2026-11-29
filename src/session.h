@@ -54,6 +54,8 @@ void	Session_Close (session_t *session);
 // reads new lines; returns true when anything changed. now_ms is SDL_GetTicks().
 bool	Session_Poll (session_t *session, uint64_t now_ms);
 bool	Session_Shrank (const session_t *session);
+// the last "You have entered <zone>." line before offset (up to 64 MB back)
+bool	Session_FindZoneBefore (FILE *file, long long offset, std::string *line);
 
 // a line from a boxed character's log: what they did, and what was done to
 // them (unless one of yours did it, which that log has), goes into the fights
