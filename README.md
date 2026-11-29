@@ -117,6 +117,11 @@ chmod +x EQ-Linux-Parse-x86_64.AppImage
 It's a single file with everything inside, and it runs on nearly any distro from the last few years
 (it's built on Ubuntu 22.04). It's **beta** software for now.
 
+**Arch, CachyOS, Manjaro and friends:** an AUR package is ready to go, and will be published once the
+AUR reopens after its malware incidents. Until then, `tools/update_install.sh` builds the same
+package from this source and installs it with pacman (menu entry included; `sudo pacman -R
+eq-linux-parse` removes it).
+
 Dear ImGui is included in `thirdparty/imgui`, unmodified. To make the AppImage yourself, install podman
 and run `tools/make_appimage.sh`.
 
