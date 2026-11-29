@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- An icon: a gold shield holding a rising damage meter. Installed as a scalable icon and at 16 to 512 px, used for the program's windows and the taskbar (the app id matches the menu entry), the AppImage and the website.
 - Buff check (Log > Buff check...): everyone who fought or healed in the last 30 minutes, and for each of your key buff groups (Haste, Clarity, SoW by default; edit with Key buffs...) the time left on it, "ran out" or "not seen", from buffs seen landing on them (on you too). Spells sharing a landing text use the one just cast at them, else the shortest. "Say it" reads the summary ("3 missing Haste, 2 low on Clarity").
 - Back up and restore settings (File menu): a backup is one zip of the settings folder (settings, triggers, pets, classes, learned timers, spawns, bests) and the fight history. Restoring saves what's there first to ~/.local/share/eq-linux-parse/backups/, then puts the backup in place after the app has closed (so nothing can be saved over it) and starts the app again. Only plain file names under config/ and history/ in a zip are ever written.
 - "Test on my log" in the trigger editor reads the log on its own thread, so a big log no longer freezes the window ("Searching your log..." meanwhile); quitting stops it.

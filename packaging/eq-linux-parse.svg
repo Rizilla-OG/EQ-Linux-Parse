@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2140"/><stop offset="1" stop-color="#120e1a"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd889"/><stop offset="1" stop-color="#d98a1e"/></linearGradient>
+    <radialGradient id="glow" cx="0.75" cy="0.15" r="0.7"><stop offset="0" stop-color="#e8aa40" stop-opacity="0.35"/><stop offset="1" stop-color="#e8aa40" stop-opacity="0"/></radialGradient>
+  </defs>
+  <!-- EQ-Linux-Parse: a gold shield holding a rising damage meter -->
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="url(#bg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="url(#glow)"/>
+  <rect x="8.5" y="8.5" width="239" height="239" rx="47.5" fill="none" stroke="#e8aa40" stroke-opacity="0.35" stroke-width="3"/>
+  <path d="M128 36 L202 61 C202 128 179 178 128 218 C77 178 54 128 54 61 Z" fill="#1b1526" stroke="url(#gold)" stroke-width="12" stroke-linejoin="round"/>
+  <rect x="91" y="132" width="20" height="40" rx="4" fill="url(#gold)"/>
+  <rect x="118" y="108" width="20" height="64" rx="4" fill="url(#gold)"/>
+  <rect x="145" y="84" width="20" height="88" rx="4" fill="url(#gold)"/>
+</svg>

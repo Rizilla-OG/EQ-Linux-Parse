@@ -47,6 +47,8 @@ enable_testing()
 add_executable(eqlp_tests tests/tests.cpp app/config.cpp app/meter.cpp app/share.cpp
 	app/autocast.cpp app/buffs.cpp app/classes.cpp app/history.cpp)
 target_include_directories(eqlp_tests PRIVATE app)
+# lets a build that isn't installed find its icon in the source tree
+target_compile_definitions(eq-linux-parse PRIVATE EQLP_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(eqlp_tests eqlp_core SDL3::SDL3)
 add_test(NAME eqlp_tests COMMAND eqlp_tests ${CMAKE_SOURCE_DIR}/tests/fixtures)
 
@@ -56,4 +58,10 @@ install(TARGETS eq-linux-parse eqlp_dump RUNTIME DESTINATION ${CMAKE_INSTALL_BIN
 install(FILES packaging/NotoSans-Regular.ttf packaging/NotoSans-OFL.txt LICENSE
 	DESTINATION ${CMAKE_INSTALL_DATADIR}/eq-linux-parse)
 install(FILES packaging/eq-linux-parse.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-install(FILES packaging/eq-linux-parse.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
+# the icon: a scalable one, every usual size, and one the app loads for its windows
+install(FILES packaging/eq-linux-parse.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+foreach(icon_size 16 24 32 48 64 128 256 512)
+	install(FILES packaging/icons/eq-linux-parse-${icon_size}.png
+		DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${icon_size}x${icon_size}/apps RENAME eq-linux-parse.png)
+endforeach()
+install(FILES packaging/icons/eq-linux-parse-256.png DESTINATION ${CMAKE_INSTALL_DATADIR}/eq-linux-parse RENAME icon.png)

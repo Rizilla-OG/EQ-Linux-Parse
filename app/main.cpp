@@ -47,6 +47,32 @@ const char	*const font_paths[] =
 	"/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
 };
 
+// the window icon: installed beside the program (share/eq-linux-parse/icon.png),
+// or in the source tree for a build that isn't installed
+void SetIcon (SDL_Window *window)
+{
+	static SDL_Surface	*icon;
+	static bool			looked;
+	if (!looked)
+	{
+		looked = true;
+		const char	*base = SDL_GetBasePath();
+		std::vector<std::string>	paths;
+		if (base)
+			paths.push_back(std::string(base) + "../share/eq-linux-parse/icon.png");
+#ifdef EQLP_SOURCE_DIR
+		paths.push_back(std::string(EQLP_SOURCE_DIR) + "/packaging/icons/eq-linux-parse-256.png");
+#endif
+		for (const std::string &path : paths)
+		{
+			if ((icon = SDL_LoadPNG(path.c_str())))
+				break;
+		}
+	}
+	if (icon && window)
+		SDL_SetWindowIcon(window, icon);
+}
+
 // the font shipped beside the program (AppImage: usr/bin/../share/eq-linux-parse/)
 std::string BundledFont ()
 {
@@ -104,6 +130,7 @@ void Style ()
 bool OpenWindow (ui_window_t *win, const char *title, int x, int y, int width, int height, SDL_WindowFlags flags, bool transparent)
 {
 	win->window = SDL_CreateWindow(title, width, height, flags);
+	SetIcon(win->window);
 	if (!win->window)
 	{
 		fprintf(stderr, "window: %s\n", SDL_GetError());
@@ -482,7 +509,10 @@ int main (int argc, char **argv)
 	// screenshot runs render off screen: no windows pop up on the desktop
 	if (!getenv("SDL_VIDEO_DRIVER"))
 		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, shot_dir.empty() ? "x11,wayland" : "offscreen");
-	SDL_SetAppMetadata("EQ-linux-parse", "0.1", "eq-linux-parse");
+	// the app id matches the menu entry (eq-linux-parse.desktop), so the
+	// taskbar shows its icon and groups its windows
+	SDL_SetAppMetadata("EQ-Linux-Parse", "0.1.0", "eq-linux-parse");
+	SDL_SetHint(SDL_HINT_APP_ID, "eq-linux-parse");
 	if (!SDL_Init(SDL_INIT_VIDEO))
 	{
 		fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());

@@ -7,3 +7,4 @@ Exec=eq-linux-parse
 Icon=eq-linux-parse
 Categories=Game;Utility;
 Terminal=false
+StartupWMClass=eq-linux-parse
