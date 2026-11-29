@@ -17,7 +17,7 @@ pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11 xext)
 
 # parser + fight core, shared by the app and the tools
 add_library(eqlp_core STATIC src/eq_log.cpp src/fight.cpp src/session.cpp src/trigger.cpp
-	src/trigger_import.cpp src/json.cpp src/spells.cpp src/fight_io.cpp src/files.cpp src/xml.cpp src/records.cpp src/spawns.cpp src/exp_track.cpp src/bests.cpp src/piper_voice.cpp src/settings_backup.cpp src/trigger_export.cpp)
+	src/trigger_import.cpp src/json.cpp src/spells.cpp src/fight_io.cpp src/files.cpp src/xml.cpp src/records.cpp src/spawns.cpp src/exp_track.cpp src/bests.cpp src/piper_voice.cpp src/settings_backup.cpp src/trigger_export.cpp src/replay.cpp)
 target_include_directories(eqlp_core PUBLIC src)
 target_link_libraries(eqlp_core PUBLIC PkgConfig::PCRE2 ZLIB::ZLIB PkgConfig::LIBZIP)
 target_compile_options(eqlp_core PRIVATE -Wall -Wextra)

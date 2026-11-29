@@ -14,6 +14,7 @@
 #include "fight_io.h"
 #include "json.h"
 #include "piper_voice.h"
+#include "replay.h"
 #include "settings_backup.h"
 #include "spawns.h"
 #include "spells.h"
@@ -401,6 +402,37 @@ void TestFights ()
 		CHECK(rat && rat->serial != 0 && boss && boss->serial != rat->serial);
 		CHECK(rat_events >= 6);		// punch, slash, bite, dodge, heal, warder bite, slain
 		CHECK_EQ(store.Name(store.events[0].source), "Tester");
+	}
+
+	// replay: totals at the fight's last second match the meter, and pets fold in
+	{
+		const fight_t	*fight = boss ? boss : rat;
+		CHECK(fight != nullptr);
+		if (fight)
+		{
+			replay_t	replay;
+			auto		owner_of = [](const std::string &name) { return Fight_OwnerOf(name.c_str()); };
+			auto		is_player = [](const std::string &name) { return Fight_IsPlayerName(name.c_str()); };
+			Replay_Build(s->log.records, { fight->name, fight->start, fight->end, fight->Serials() }, owner_of, is_player, &replay);
+			CHECK(replay.seconds == (int)(fight->end - fight->start) + 1 && !replay.players.empty());
+			fight_t	folded = Fight_FoldPets(*fight, s->log.pets);
+			for (int player = 0; player < (int)replay.players.size(); player++)
+			{
+				auto	person = folded.people.find(replay.players[player]);
+				CHECK(person != folded.people.end());
+				if (person != folded.people.end())
+					CHECK_EQ(Replay_Total(replay, REPLAY_DAMAGE, player, replay.seconds - 1), folded.DamageOut(person->second));
+			}
+			// running totals never go down, and before the fight there's nothing
+			for (int player = 0; player < (int)replay.players.size(); player++)
+			{
+				for (int second = 1; second < replay.seconds; second++)
+					CHECK(Replay_Total(replay, REPLAY_DAMAGE, player, second) >= Replay_Total(replay, REPLAY_DAMAGE, player, second - 1));
+			}
+			CHECK(Replay_Total(replay, REPLAY_DAMAGE, 0, -5) == Replay_Total(replay, REPLAY_DAMAGE, 0, 0));		// clamped, not out of range
+			CHECK(Replay_Total(replay, 99, 0, 0) == 0 && Replay_Total(replay, REPLAY_DAMAGE, 999, 0) == 0);
+			CHECK(!replay.events.empty());
+		}
 	}
 
 	// merge: two fights, the bigger names it

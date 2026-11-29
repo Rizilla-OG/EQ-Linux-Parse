@@ -1,0 +1,77 @@
+// replay.h -- one fight, second by second, for the Replay tab and its export.
+//
+// Built once from the open log's event records: each player's running total
+// of damage, healing and damage taken at the end of every second, the fight's
+// events in order (by their record, so the text is made only when shown),
+// and marks for deaths and the mob's spell casts. Scrubbing is then a lookup.
+//
+// The log stamps whole seconds, so events inside one second keep log order
+// but no finer timing; there is no mob health in the log.
+
+#pragma once
+
+#include "records.h"
+
+#include <cstdint>
+#include <ctime>
+#include <functional>
+#include <string>
+#include <vector>
+
+enum replay_mode_t
+{
+	REPLAY_DAMAGE,
+	REPLAY_HEALING,
+	REPLAY_TAKEN,
+	NUM_REPLAY_MODES
+};
+
+enum replay_mark_t
+{
+	MARK_DEATH,			// a player died
+	MARK_MOB_CAST,		// the mob began casting
+};
+
+struct replay_event_t
+{
+	int			second;		// into the fight
+	uint32_t	record;		// index into the record store
+};
+
+struct replay_mark_entry_t
+{
+	int			second;
+	int			kind;		// replay_mark_t
+	std::string	label;		// "Quill died", "Shadow Tempest"
+};
+
+struct replay_t
+{
+	std::string					fight;			// the mob
+	time_t						start = 0;
+	int							seconds = 0;	// the fight's length: seconds 0 .. seconds-1
+	std::vector<std::string>	players;		// pets folded into owners
+	// totals[mode][player][second]: running total at the end of that second
+	std::vector<std::vector<int64_t>>	totals[NUM_REPLAY_MODES];
+	std::vector<replay_event_t>			events;		// in order
+	std::vector<replay_mark_entry_t>	marks;
+};
+
+struct replay_fight_t
+{
+	std::string					name;
+	time_t						start, end;
+	std::vector<uint32_t>		serials;
+};
+
+// owner_of: a pet's owner (or the name itself); is_player: a player, not an NPC
+void	Replay_Build (const record_store_t &store, const replay_fight_t &fight,
+	const std::function<std::string (const std::string &)> &owner_of,
+	const std::function<bool (const std::string &)> &is_player, replay_t *replay);
+
+// running total of a player at a second (clamped into the fight)
+int64_t	Replay_Total (const replay_t &replay, int mode, int player, int second);
+
+// players with a hit or heal from second-window+1 .. second (who was engaged)
+std::vector<int>	Replay_Active (const replay_t &replay, const record_store_t &store, int second, int window,
+	const std::function<std::string (const std::string &)> &owner_of);
