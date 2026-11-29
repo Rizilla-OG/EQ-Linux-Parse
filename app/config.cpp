@@ -31,6 +31,9 @@ config_t	cfg =
 	false, true,
 	"nexus;plane of knowledge;bazaar;guild lobby;guild hall;barter",
 	30, false,
+	"Haste=Quickness,Alacrity,Celerity,Swift Like the Wind,Augmentation,Aanya's Quickening;"
+	"Clarity=Clarity,Clarity II,Boon of the Clear Mind,Gift of Pure Thought;"
+	"SoW=Spirit of Wolf",
 };
 
 namespace
@@ -89,6 +92,7 @@ const cfg_key_t	cfg_keys[] =
 	{ "frozen_zones", 's', &cfg.frozen_zones },
 	{ "meter_fps", 'i', &cfg.meter_fps },
 	{ "setup_done", 'b', &cfg.setup_done },
+	{ "buff_check", 's', &cfg.buff_check },
 	{ "fct_on", 'b', &cfg.fct_on },
 	{ "fct_x", 'i', &cfg.fct_x },				{ "fct_y", 'i', &cfg.fct_y },
 	{ "fct_w", 'i', &cfg.fct_w },				{ "fct_h", 'i', &cfg.fct_h },

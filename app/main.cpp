@@ -356,6 +356,7 @@ bool App_OpenLog (const std::string &path, bool remember)
 	Exp_Clear();
 	Zone_Clear();
 	Recast_Clear();
+	BuffCheck_Clear();
 	Loot_Clear();
 	Buffs_Init(path);					// spell data first: the backlog read feeds buffs
 	if (other_log)
@@ -425,6 +426,11 @@ int main (int argc, char **argv)
 		{
 			Cfg_Load();
 			return Setup_FetchVoiceNow() ? 0 : 1;
+		}
+		if (!strcmp(option, "--buff-check"))
+		{
+			buff_check_open = true;
+			continue;
 		}
 		if (!strcmp(option, "--setup"))
 		{

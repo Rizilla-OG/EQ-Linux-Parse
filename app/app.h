@@ -78,6 +78,7 @@ struct config_t
 	std::string	frozen_zones;		// zones where buffs don't count down: "nexus;plane of knowledge;..."
 	int			meter_fps;			// redraws a second during a fight (10 when quiet)
 	bool		setup_done;			// the first-run setup was finished (or settings existed before it)
+	std::string	buff_check;			// key buffs: "Haste=Celerity,Swift Like the Wind;SoW=Spirit of Wolf"
 };
 
 extern config_t	cfg;
@@ -249,6 +250,12 @@ void	Recast_Line (const char *line, int len, const log_event_t &event);
 void	Recast_Frame ();						// "ready" alerts
 void	Recast_Clear ();
 std::vector<Multi_timer_t>	Recast_Timers ();
+
+// --- buff check (app/buffcheck.cpp)
+extern bool	buff_check_open;
+void	BuffCheck_Line (const char *line, int len, const log_event_t &event);
+void	BuffCheck_Clear ();
+void	UI_BuffCheckWindow (bool *open);
 
 // --- back up and restore settings (app/backup.cpp)
 extern std::string	app_restore_path;		// restored once the app has closed, then it starts again

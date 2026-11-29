@@ -633,6 +633,7 @@ void MenuBar (bool *quit)
 		ImGui::MenuItem("Spawn timers...", nullptr, &spawns_window_open);
 		ImGui::MenuItem("Experience...", nullptr, &exp_window_open);
 		ImGui::MenuItem("Personal bests...", nullptr, &bests_window_open);
+		ImGui::MenuItem("Buff check...", nullptr, &buff_check_open);
 		ImGui::EndMenu();
 	}
 	if (ImGui::BeginMenu("Triggers"))
@@ -796,4 +797,6 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 	if (setup_window_open)
 		UI_SetupWindow(&setup_window_open);
 	UI_Backup();
+	if (buff_check_open)
+		UI_BuffCheckWindow(&buff_check_open);
 }

@@ -146,6 +146,7 @@ void Alerts_OnLine (const char *line, int len, bool live, const log_event_t *eve
 	Exp_OnLine(line, len, event->when);
 	DeathRecap_Line(*event, live);
 	Recast_Line(line, len, *event);
+	BuffCheck_Line(line, len, *event);
 	Class_Line(line, len, *event);
 	if (event->type == EV_CHAT || event->type == EV_NONE)		// custom channels parse as nothing
 		Chat_Line(line, len);
