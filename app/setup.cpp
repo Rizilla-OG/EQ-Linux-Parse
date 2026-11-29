@@ -15,6 +15,7 @@
 #include "speech.h"
 
 #include <atomic>
+#include <csignal>
 #include <fcntl.h>
 #include <filesystem>
 #include <mutex>
@@ -47,6 +48,8 @@ const download_t	downloads[] =
 };
 
 std::thread			voice_thread;
+std::atomic<pid_t>	running_child { -1 };		// the curl or tar going now, so quitting can stop it
+std::atomic<bool>	voice_cancel;
 std::atomic<bool>	voice_running;
 std::atomic<bool>	voice_done;
 std::mutex			status_lock;
@@ -80,9 +83,11 @@ bool Run (const std::vector<std::string> &args)
 	posix_spawn_file_actions_destroy(&actions);
 	if (failed)
 		return false;
+	running_child = pid;
 	int	status = 0;
 	waitpid(pid, &status, 0);
-	return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+	running_child = -1;
+	return !voice_cancel && WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 // download, unpack, fix: on its own thread
@@ -98,7 +103,9 @@ void FetchVoice ()
 			continue;		// already here (a download that stopped half way gets fetched again)
 		SetStatus(std::string("Downloading ") + fs::path(download.file).filename().string() + "...");
 		std::string	partial = target + ".part";
-		if (!Run({ "curl", "-q", "-L", "-f", "-s", "--retry", "2", "-o", partial, "--", download.url }))
+		// gives up when connecting takes 20 s or the download stalls (under 1 KB/s for 30 s)
+		if (!Run({ "curl", "-q", "-L", "-f", "-s", "--retry", "2", "--connect-timeout", "20",
+			"--speed-limit", "1024", "--speed-time", "30", "-o", partial, "--", download.url }))
 		{
 			fs::remove(partial, ec);
 			SetStatus("The download failed. Check your connection and try again (it needs curl).");
@@ -199,8 +206,13 @@ void Setup_FirstRun ()
 		setup_window_open = true;
 }
 
+// quitting mid-download stops curl rather than waiting for 90 MB
 void Setup_Shutdown ()
 {
+	voice_cancel = true;
+	pid_t	child = running_child;
+	if (child > 0)
+		kill(child, SIGTERM);
 	if (voice_thread.joinable())
 		voice_thread.join();
 }
@@ -294,6 +306,9 @@ void UI_SetupWindow (bool *open)
 	// a finished download switches to Piper and says hello
 	if (voice_done.exchange(false))
 	{
+		// use what was just downloaded, whatever the settings pointed at before
+		cfg.piper_dir = Cfg_DataDir() + "/piper";
+		cfg.piper_voice = Cfg_DataDir() + "/voices/en_US-amy-medium.onnx";
 		cfg.tts_engine = TTS_PIPER;
 		Speech_Start();
 		Speech_Say("Hello " + std::string(Log_Player()) + ", your voice is ready.", true);

@@ -642,11 +642,14 @@ void TestTriggers ()
 
 		put(config + "/triggers.txt", "name=changed\n");
 		remove((data + "/history/2026-11-28.txt").c_str());
+		put(config + "/new_since.txt", "made after the backup\n");		// a restore replaces: this goes
+		put(data + "/history/2026-11-29.txt", "a later day\n");
 		std::string	saved_to;
 		CHECK(Backup_Restore(zip_path, config, data, "test", &saved_to, &error));
 		CHECK_EQ(get(config + "/triggers.txt"), "name=Tempest\n");
 		CHECK_EQ(get(data + "/history/2026-11-28.txt"), "a fight\n");
 		CHECK(saved_to == data + "/backups/before-restore-test.zip" && fs::exists(saved_to));
+		CHECK(!fs::exists(config + "/new_since.txt") && !fs::exists(data + "/history/2026-11-29.txt"));
 
 		// a booby-trapped zip: names that climb out, folders, hidden files
 		std::string	evil_path = root + "/evil.zip";

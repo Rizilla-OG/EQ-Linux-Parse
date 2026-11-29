@@ -7,8 +7,10 @@
 set -eu
 cd "$(dirname "$0")/../packaging/arch"
 rm -f eq-linux-parse-*.pkg.tar.zst
+# makepkg writes the version it works out into the PKGBUILD: keep it exactly as it was
+cp PKGBUILD PKGBUILD.keep
+trap 'mv -f PKGBUILD.keep PKGBUILD' EXIT
 makepkg -f --noconfirm
-git checkout -- PKGBUILD 2>/dev/null || true		# makepkg writes the version it worked out back into it
 package=$(ls -t eq-linux-parse-*.pkg.tar.zst | head -1)
 if [ "${1:-}" = "--build" ]; then
 	echo "built $PWD/$package"

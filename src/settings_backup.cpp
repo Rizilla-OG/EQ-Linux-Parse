@@ -4,6 +4,7 @@
 #include "files.h"
 
 #include <filesystem>
+#include <unordered_set>
 #include <zip.h>
 
 namespace fs = std::filesystem;
@@ -23,7 +24,7 @@ bool AddFolder (zip_t *archive, const std::string &dir, const std::string &prefi
 		std::string	name = entry.path().filename().string();
 		if (name.size() > 5 && name.compare(name.size() - 5, 5, ".part") == 0)
 			continue;
-		zip_source_t	*source = zip_source_file(archive, entry.path().c_str(), 0, ZIP_LENGTH_TO_END);
+		zip_source_t	*source = zip_source_file(archive, entry.path().c_str(), 0, -1);		// -1: to the end (libzip 1.7 has no ZIP_LENGTH_TO_END)
 		if (!source || zip_file_add(archive, (prefix + "/" + name).c_str(), source, ZIP_FL_OVERWRITE) < 0)
 		{
 			if (source)
@@ -128,6 +129,25 @@ bool Backup_Restore (const std::string &path, const std::string &config_dir, con
 	fs::create_directories(data_dir + "/history", ec);
 	zip_int64_t	count = zip_get_num_entries(archive, 0);
 	bool		ok = true;
+
+	// a restore replaces: plain files the backup doesn't have go (they're in the before-restore copy)
+	std::unordered_set<std::string>	in_backup;
+	for (zip_int64_t i = 0; i < count; i++)
+	{
+		std::string	folder, name;
+		const char	*entry = zip_get_name(archive, i, 0);
+		if (entry && SafeEntry(entry, &folder, &name))
+			in_backup.insert(folder + "/" + name);
+	}
+	for (const auto &[folder, dir] : { std::pair<std::string, std::string>{ "config", config_dir },
+		std::pair<std::string, std::string>{ "history", data_dir + "/history" } })
+	{
+		for (const fs::directory_entry &file : fs::directory_iterator(dir, ec))
+		{
+			if (file.is_regular_file(ec) && !in_backup.count(folder + "/" + file.path().filename().string()))
+				fs::remove(file.path(), ec);
+		}
+	}
 	for (zip_int64_t i = 0; i < count && ok; i++)
 	{
 		std::string	folder, name;

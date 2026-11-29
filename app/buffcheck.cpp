@@ -57,7 +57,8 @@ std::vector<group_t>	groups;
 std::vector<landing_t>	landings;
 std::string				built_from;			// cfg.buff_check the lookups were built from
 size_t					built_spells;		// spell count then (the data loads later)
-std::map<std::string, std::map<int, seen_t>>	seen;	// player -> group -> last landing
+std::map<std::string, std::map<std::string, seen_t>>	seen;	// player -> group label -> last landing
+// (by label, not position: editing the groups never moves a time into the wrong column)
 
 struct cast_t
 {
@@ -188,7 +189,16 @@ std::vector<std::string> Roster ()
 		}
 	}
 	for (const auto &[name, buffs] : seen)
-		names.insert(name);		// a buff landed on them: they're here
+	{
+		for (const auto &[label, entry] : buffs)
+		{
+			if (entry.landed >= since)
+			{
+				names.insert(name);		// a buff landed on them lately: they're here
+				break;
+			}
+		}
+	}
 	return std::vector<std::string>(names.begin(), names.end());
 }
 }
@@ -216,7 +226,7 @@ void BuffCheck_Line (const char *line, int len, const log_event_t &event)
 		{
 			if (body == landing.tail)
 			{
-				seen_t	&entry = seen[Log_Player()][landing.group];
+				seen_t	&entry = seen[Log_Player()][groups[landing.group].label];
 				entry.landed = event.when;
 				entry.ends = event.when + Length(landing, event.when);
 				return;
@@ -228,7 +238,7 @@ void BuffCheck_Line (const char *line, int len, const log_event_t &event)
 		std::string	who = body.substr(0, body.size() - landing.tail.size());
 		if (who.empty() || who.find(' ') != std::string::npos || !Fight_IsPlayerName(who.c_str()))
 			continue;		// players only: one capitalised word
-		seen_t	&entry = seen[who][landing.group];
+		seen_t	&entry = seen[who][groups[landing.group].label];
 		entry.landed = event.when;
 		entry.ends = event.when + Length(landing, event.when);
 		return;
@@ -317,7 +327,7 @@ void UI_BuffCheckWindow (bool *open)
 				const seen_t	*entry = nullptr;
 				if (theirs != seen.end())
 				{
-					auto	found = theirs->second.find(g);
+					auto	found = theirs->second.find(groups[g].label);
 					if (found != theirs->second.end())
 						entry = &found->second;
 				}

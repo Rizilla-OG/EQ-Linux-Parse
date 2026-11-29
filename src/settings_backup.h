@@ -3,7 +3,8 @@
 // config/ holds every plain file of the settings folder (settings, triggers,
 // pets, classes, learned timers, spawns, bests), history/ the fight history
 // (data_dir/history). Restoring saves what's there first to
-// data_dir/backups/before-restore-<stamp>.zip. Only plain file names under
+// data_dir/backups/before-restore-<stamp>.zip, then replaces: files the
+// backup doesn't have are removed. Only plain file names under
 // config/ and history/ are ever written: nothing in a zip can reach outside.
 
 #pragma once

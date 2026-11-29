@@ -57,7 +57,8 @@ std::atomic<bool>		log_test_stop;
 std::vector<trigger_hit_t>	log_test_hits;
 int						log_test_matches;
 std::string				log_test_error;
-int						log_test_for = -1;		// which trigger it's for
+std::string				log_test_for;			// which trigger it's for: id, name and pattern (its place in the list
+												// can change, and a new trigger has no id until saved)
 
 // which sound box the file dialog fills; the trigger is found again by
 // name and pattern, since the list can change while the dialog is open
@@ -536,7 +537,7 @@ void TriggerForm (trigger_t &trigger)
 	if (!log_test_running && log_test_thread.joinable())
 	{
 		log_test_thread.join();
-		if (log_test_for == picked)
+		if (log_test_for == std::to_string(trigger.id) + "|" + trigger.name + "|" + trigger.pattern)
 		{
 			log_hits.swap(log_test_hits);
 			log_matches = log_test_matches;
@@ -546,7 +547,7 @@ void TriggerForm (trigger_t &trigger)
 	ImGui::BeginDisabled(current_log.empty() || log_test_running);
 	if (ImGui::Button(log_test_running ? "Searching your log..." : "Test on my log"))
 	{
-		log_test_for = picked;
+		log_test_for = std::to_string(trigger.id) + "|" + trigger.name + "|" + trigger.pattern;
 		log_test_running = true;
 		log_test_stop = false;
 		log_test_thread = std::thread([copy = trigger, player = std::string(Log_Player()), path = current_log]

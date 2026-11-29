@@ -168,6 +168,10 @@ void Cfg_Load ()
 	cfg.overlay_opacity = SDL_clamp(cfg.overlay_opacity, 0.0f, 1.0f);
 	cfg.font_size = SDL_clamp(cfg.font_size, 10.0f, 32.0f);
 	cfg.meter_fps = SDL_clamp(cfg.meter_fps, 10, 60);
+	if (cfg.piper_dir.empty())			// empty means the default (Settings says so)
+		cfg.piper_dir = Cfg_DataDir() + "/piper";
+	if (cfg.piper_voice.empty())
+		cfg.piper_voice = Cfg_DataDir() + "/voices/en_US-amy-medium.onnx";
 	cfg.share_max_chars = SDL_clamp(cfg.share_max_chars, 80, 2000);
 	cfg.alert_font_size = SDL_clamp(cfg.alert_font_size, 12.0f, 72.0f);
 	cfg.alert_seconds = SDL_clamp(cfg.alert_seconds, 1.0f, 60.0f);

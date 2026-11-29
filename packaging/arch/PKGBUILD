@@ -27,9 +27,9 @@ _source="$startdir/../.."		# this repository
 # build is newer than the last to pacman
 pkgver ()
 {
-	git -C "$_source" describe --long --tags --match 'v*' 2>/dev/null \
-		| sed -e 's/^v//' -e 's/-0-g[0-9a-f]*$//' -e 's/\([^-]*-g\)/r\1/' -e 's/-/./g' \
-		|| echo 0.1.0
+	local described
+	described=$(git -C "$_source" describe --long --tags --match 'v*' 2>/dev/null) || described=v0.1.0-0-g0
+	echo "$described" | sed -e 's/^v//' -e 's/-0-g[0-9a-f]*$//' -e 's/\([^-]*-g\)/r\1/' -e 's/-/./g'
 }
 
 build ()
