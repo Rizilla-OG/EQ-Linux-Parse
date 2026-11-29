@@ -5,6 +5,11 @@ Each heading is a release, and matches its tag on GitHub
 
 ## v0.2.0 (beta), not released yet
 
+- Fight replay (a Replay tab in the main window): play or scrub any fight in the open log, 1x to 10x, a second at a time. At each second: the meter so far (damage, healing or damage taken), each player's rate over the last 10 s and how their place changed, the last 5 seconds of hits, heals, casts and deaths, and who was engaged (a hit or heal in the last 6 s). Marks under the scrub bar show deaths and the mob's casts; click one to jump there. Totals match the meter at the fight's end.
+- Replay "Damage by spell" and "Healing by spell": the meter so far by each player's spell or ability (a pet's marked "(pet)"), in the app and in exported pages.
+- Replay "What each did": each player's last 20 seconds as a strip (melee, spell, heal, DoT ticking) and, for the second shown, what they did in words ("slash x2 1680, casts Glacial Lance") or how long since they last acted. In exported pages too.
+- Replay "Casts": who cast what and when; each caster's casts on a lane across the fight (hover for the spell) and their latest spells with how long ago, newest caster on top. In exported pages too.
+- Export replay...: the fight as one web page anyone can open in a browser, offline, nothing to install or upload (about 100 KB for a 3 minute boss fight).
 - A search box over the fight list: type part of an NPC's name to show only those fights; "all" and "kills" then combine just the matches (every kill of one boss in one click).
 - History no longer drops a kill when the same mob is pulled again the second the last one died.
 - Picking "all" or "kills" no longer re-merges every fight on each new log line (the window stayed choppy).
@@ -15,6 +20,7 @@ Each heading is a release, and matches its tag on GitHub
 - The death list for several picked fights shows only deaths inside those fights.
 - Trigger packs: oversized numbers are clamped, runaway regexes give up instead of freezing, and packs that unpack past 256 MB are refused.
 - Smaller fixes: log archive names, floating combat text ghosts, alert countdown wrap, backup restore reading a bad entry.
+
 
 ## v0.1.0 (beta), 2026-11-29
 

@@ -14,6 +14,8 @@
 #include "fight_io.h"
 #include "json.h"
 #include "piper_voice.h"
+#include "replay.h"
+#include "replay_export.h"
 #include "settings_backup.h"
 #include "spawns.h"
 #include "spells.h"
@@ -401,6 +403,84 @@ void TestFights ()
 		CHECK(rat && rat->serial != 0 && boss && boss->serial != rat->serial);
 		CHECK(rat_events >= 6);		// punch, slash, bite, dodge, heal, warder bite, slain
 		CHECK_EQ(store.Name(store.events[0].source), "Tester");
+	}
+
+	// replay: totals at the fight's last second match the meter, and pets fold in
+	{
+		const fight_t	*fight = boss ? boss : rat;
+		CHECK(fight != nullptr);
+		if (fight)
+		{
+			replay_t	replay;
+			auto		owner_of = [](const std::string &name) { return Fight_OwnerOf(name.c_str()); };
+			auto		is_player = [](const std::string &name) { return Fight_IsPlayerName(name.c_str()); };
+			Replay_Build(s->log.records, { fight->name, fight->start, fight->end, fight->Serials() }, owner_of, is_player, &replay);
+			CHECK(replay.seconds == (int)(fight->end - fight->start) + 1 && !replay.players.empty());
+			fight_t	folded = Fight_FoldPets(*fight, s->log.pets);
+			for (int player = 0; player < (int)replay.players.size(); player++)
+			{
+				auto	person = folded.people.find(replay.players[player]);
+				CHECK(person != folded.people.end());
+				if (person != folded.people.end())
+					CHECK_EQ(Replay_Total(replay, REPLAY_DAMAGE, player, replay.seconds - 1), folded.DamageOut(person->second));
+			}
+			// running totals never go down, and before the fight there's nothing
+			for (int player = 0; player < (int)replay.players.size(); player++)
+			{
+				for (int second = 1; second < replay.seconds; second++)
+					CHECK(Replay_Total(replay, REPLAY_DAMAGE, player, second) >= Replay_Total(replay, REPLAY_DAMAGE, player, second - 1));
+			}
+			CHECK(Replay_Total(replay, REPLAY_DAMAGE, 0, -5) == Replay_Total(replay, REPLAY_DAMAGE, 0, 0));		// clamped, not out of range
+			CHECK(Replay_Total(replay, 99, 0, 0) == 0 && Replay_Total(replay, REPLAY_DAMAGE, 999, 0) == 0);
+			CHECK(!replay.events.empty());
+
+			// by spell: each player's spells add up to their total
+			for (int spell_mode : { REPLAY_DAMAGE_SPELLS, REPLAY_HEALING_SPELLS })
+			{
+				int					player_mode = spell_mode == REPLAY_DAMAGE_SPELLS ? REPLAY_DAMAGE : REPLAY_HEALING;
+				std::vector<int64_t>	sums(replay.players.size(), 0);
+				for (size_t row = 0; row < replay.spell_rows[spell_mode].size(); row++)
+					sums[replay.spell_rows[spell_mode][row].player] += Replay_Total(replay, spell_mode, (int)row, replay.seconds - 1);
+				for (size_t player = 0; player < replay.players.size(); player++)
+					CHECK_EQ(sums[player], Replay_Total(replay, player_mode, (int)player, replay.seconds - 1));
+			}
+			CHECK(!replay.spell_rows[REPLAY_DAMAGE_SPELLS].empty());
+			// what each did: every hit a player landed shows as an action that second
+			CHECK(!replay.acts.empty() && replay.doing.size() == replay.players.size());
+			for (const replay_act_t &act : replay.acts)
+			{
+				CHECK(act.player >= 0 && act.player < (int)replay.players.size() && act.second >= 0 && act.second < replay.seconds);
+				if (act.kind == ACT_MELEE)
+					CHECK(replay.doing[act.player][act.second] & DID_MELEE);
+			}
+
+			// the export: its data reads back, and a name can't end the page's script early
+			replay_look_t	look;
+			look.you = "Tester";
+			look.when = "2026-11-28 20:00:00";
+			std::string	data = Replay_ExportData(replay, s->log.records, look);
+			json_t		parsed;
+			std::string	error;
+			CHECK(Json_Parse(data.data(), data.size(), &parsed, &error));
+			CHECK(parsed.Get("seconds").Num() == replay.seconds && parsed.Get("players").items.size() == replay.players.size());
+			CHECK(parsed.Get("amounts").items.size() == NUM_REPLAY_MODES && !parsed.Get("events").items.empty());
+			replay_t	sneaky = replay;
+			sneaky.fight = "</script><script>alert(1)</script>";
+			char		page_path[] = "/tmp/eqlp_replay_XXXXXX";
+			close(mkstemp(page_path));
+			CHECK(Replay_ExportHtml(sneaky, s->log.records, look, page_path, &error));
+			FILE		*page = fopen(page_path, "rb");
+			std::string	html;
+			char		chunk[4096];
+			size_t		got;
+			while ((got = fread(chunk, 1, sizeof(chunk), page)) > 0)
+				html.append(chunk, got);
+			fclose(page);
+			size_t	data_start = html.find("<script type=\"application/json\" id=\"data\">");
+			size_t	data_end = html.find("</script>", data_start);
+			CHECK(data_start != std::string::npos && html.find("alert(1)") > data_start && html.find("alert(1)") < data_end);
+			remove(page_path);
+		}
 	}
 
 	// merge: two fights, the bigger names it

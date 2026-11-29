@@ -785,6 +785,14 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 				UI_Npcs(session, view);
 				ImGui::EndTabItem();
 			}
+			ImGuiTabItemFlags	replay_flags = view->force_tab && view->tab == NUM_MODES + 5 ? ImGuiTabItemFlags_SetSelected : 0;
+			if (ImGui::BeginTabItem("Replay", nullptr, replay_flags))
+			{
+				if (!view->force_tab)
+					view->tab = NUM_MODES + 5;
+				UI_Replay(session, view);
+				ImGui::EndTabItem();
+			}
 			view->force_tab = false;
 			ImGui::EndTabBar();
 		}
