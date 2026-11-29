@@ -85,18 +85,11 @@ trigger packs your guild already shares, so you don't have to start over.
 
 ## Install
 
-**The easy way:** download `EQ-Linux-Parse-x86_64.AppImage` from the
-[releases page](https://github.com/Rizilla-OG/EQ-Linux-Parse/releases), then:
+**We recommend building it yourself.** It only takes a minute or two, and it's good Linux
+practice not to run programs you didn't build or can't check, from us or anyone else.
+The whole source is here to read.
 
-```sh
-chmod +x EQ-Linux-Parse-x86_64.AppImage
-./EQ-Linux-Parse-x86_64.AppImage
-```
-
-It's a single file with everything inside, and it runs on nearly any distro from the last few years
-(it's built on Ubuntu 22.04). It's **beta** software for now.
-
-**From source:** you'll need a C++17 compiler, CMake 3.20 or newer, and the development packages for
+You'll need a C++17 compiler, CMake 3.20 or newer, and the development packages for
 SDL3, PCRE2, zlib, libzip and X11 (libX11, libXext). On Arch or CachyOS:
 
 ```sh
@@ -108,6 +101,19 @@ cmake --build build -j
 ./build/eqlp_tests tests/fixtures      # optional: run the tests
 ./build/eq-linux-parse
 ```
+
+**Or the quick way:** download `EQ-Linux-Parse-x86_64.AppImage` from the
+[releases page](https://github.com/Rizilla-OG/EQ-Linux-Parse/releases). Check it against the
+SHA-256 checksum in the release notes, then run it:
+
+```sh
+sha256sum EQ-Linux-Parse-x86_64.AppImage     # compare with the release notes
+chmod +x EQ-Linux-Parse-x86_64.AppImage
+./EQ-Linux-Parse-x86_64.AppImage
+```
+
+It's a single file with everything inside, and it runs on nearly any distro from the last few years
+(it's built on Ubuntu 22.04). It's **beta** software for now.
 
 Dear ImGui is included in `thirdparty/imgui`, unmodified. To make the AppImage yourself, install podman
 and run `tools/make_appimage.sh`.
