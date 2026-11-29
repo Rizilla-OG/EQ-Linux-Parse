@@ -321,10 +321,28 @@ void App_ShowOpenDialog (SDL_Window *parent, pick_t purpose)
 	static const SDL_DialogFileFilter	log_filters[] = { { "EverQuest logs", "txt" }, { "All files", "*" } };
 	static const SDL_DialogFileFilter	pack_filters[] = { { "Trigger packs", "tgf;gz;gtp" }, { "All files", "*" } };
 	static const SDL_DialogFileFilter	sound_filters[] = { { "Sounds", "wav;ogg;mp3;flac" }, { "All files", "*" } };
-	const SDL_DialogFileFilter	*filters = purpose == PICK_LOG ? log_filters : purpose == PICK_SOUND ? sound_filters : pack_filters;
+	static const SDL_DialogFileFilter	backup_filters[] = { { "Backups", "zip" }, { "All files", "*" } };
+	const SDL_DialogFileFilter	*filters = purpose == PICK_LOG ? log_filters : purpose == PICK_SOUND ? sound_filters
+		: purpose == PICK_BACKUP_OPEN ? backup_filters : pack_filters;
 	std::string	start = purpose == PICK_LOG ? cfg.log_path : "";
 	SDL_ShowOpenFileDialog(OpenDialogDone, (void *)(intptr_t)purpose, parent, filters, 2,
 		start.empty() ? nullptr : start.c_str(), false);
+}
+
+// where to save something, e.g. a backup; the answer comes back like a pick
+void App_ShowSaveDialog (SDL_Window *parent, pick_t purpose, const std::string &suggested_name)
+{
+	static const SDL_DialogFileFilter	backup_filters[] = { { "Backups", "zip" }, { "All files", "*" } };
+	const char		*home = getenv("HOME");
+	std::string		start = (home ? std::string(home) : std::string(".")) + "/" + suggested_name;
+	SDL_ShowSaveFileDialog(OpenDialogDone, (void *)(intptr_t)purpose, parent, backup_filters, 2, start.c_str());
+}
+
+bool	quit_requested;		// App_RequestQuit: the loop ends after this frame
+
+void App_RequestQuit ()
+{
+	quit_requested = true;
 }
 
 session_t	app_session;		// the log being followed
@@ -641,7 +659,7 @@ int main (int argc, char **argv)
 			DrawWindow(&fct, &session, nullptr, &quit, shoot ? shot_dir + "/fct.png" : "");
 		for (ui_window_t &win : extra_alerts)
 			DrawWindow(&win, &session, nullptr, &quit, shoot ? shot_dir + "/alerts-" + win.name + ".png" : "");
-		if (shoot)
+		if (shoot || quit_requested)
 			quit = true;
 		frame++;
 	}
@@ -685,5 +703,20 @@ int main (int argc, char **argv)
 	CloseWindow(&main_window);
 	Session_Close(&session);
 	SDL_Quit();
+
+	// File > Restore settings: everything above has saved, so put the backup
+	// in place now, then start again
+	if (!app_restore_path.empty())
+	{
+		std::string	saved_to, error;
+		if (!App_FinishRestore(&saved_to, &error))
+		{
+			fprintf(stderr, "restore failed: %s (your settings before it are in %s)\n", error.c_str(), saved_to.c_str());
+			return 1;
+		}
+		fprintf(stderr, "restored %s; what was there before is in %s\n", app_restore_path.c_str(), saved_to.c_str());
+		execv("/proc/self/exe", argv);
+		fprintf(stderr, "restored; start EQ-Linux-Parse again\n");
+	}
 	return 0;
 }

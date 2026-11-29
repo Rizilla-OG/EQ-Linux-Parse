@@ -14,16 +14,19 @@
 #include "fight_io.h"
 #include "json.h"
 #include "piper_voice.h"
+#include "settings_backup.h"
 #include "spawns.h"
 #include "spells.h"
 #include "trigger.h"
 #include "trigger_import.h"
 
 #include <cstdio>
+#include <filesystem>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <unistd.h>
+#include <zip.h>
 #include <zlib.h>
 
 namespace
@@ -616,6 +619,49 @@ void TestTriggers ()
 		CHECK(fixed.Get("noise_scale").Num() == 0.667 && fixed.Get("audio").Get("sample_rate").Num() == 22050);
 		CHECK_EQ(fixed.Get("name").Str(), "a \"quoted\" voice");
 		remove(path);
+	}
+
+	// settings backups: everything comes back, the old is kept, and a zip can't write outside
+	{
+		namespace fs = std::filesystem;
+		char	root_template[] = "/tmp/eqlp_backup_XXXXXX";
+		std::string	root = mkdtemp(root_template);
+		std::string	config = root + "/config", data = root + "/data", zip_path = root + "/backup.zip";
+		fs::create_directories(config);
+		fs::create_directories(data + "/history");
+		auto	put = [](const std::string &path, const char *text) { FILE *f = fopen(path.c_str(), "wb"); fputs(text, f); fclose(f); };
+		auto	get = [](const std::string &path) { std::string out; FILE *f = fopen(path.c_str(), "rb"); if (!f) return out;
+			char b[256]; size_t n; while ((n = fread(b, 1, sizeof(b), f)) > 0) out.append(b, n); fclose(f); return out; };
+		put(config + "/triggers.txt", "name=Tempest\n");
+		put(config + "/eq-linux-parse.ini", "tts_volume=0.5\n");
+		put(data + "/history/2026-11-28.txt", "a fight\n");
+		std::string	error;
+		CHECK(Backup_Write(zip_path, config, data, &error));
+		int	files = 0;
+		CHECK(Backup_Check(zip_path, &files, &error) && files == 3);
+
+		put(config + "/triggers.txt", "name=changed\n");
+		remove((data + "/history/2026-11-28.txt").c_str());
+		std::string	saved_to;
+		CHECK(Backup_Restore(zip_path, config, data, "test", &saved_to, &error));
+		CHECK_EQ(get(config + "/triggers.txt"), "name=Tempest\n");
+		CHECK_EQ(get(data + "/history/2026-11-28.txt"), "a fight\n");
+		CHECK(saved_to == data + "/backups/before-restore-test.zip" && fs::exists(saved_to));
+
+		// a booby-trapped zip: names that climb out, folders, hidden files
+		std::string	evil_path = root + "/evil.zip";
+		int			code = 0;
+		zip_t		*evil = zip_open(evil_path.c_str(), ZIP_CREATE | ZIP_TRUNCATE, &code);
+		const char	*names[] = { "config/../escaped.txt", "../escaped.txt", "/tmp/escaped.txt", "config/sub/deep.txt", "config/.hidden", "config/ok.txt" };
+		for (const char *name : names)
+			zip_file_add(evil, name, zip_source_buffer(evil, "x", 1, 0), ZIP_FL_OVERWRITE);
+		zip_close(evil);
+		CHECK(Backup_Check(evil_path, &files, &error) && files == 1);
+		CHECK(Backup_Restore(evil_path, config, data, "test2", &saved_to, &error));
+		CHECK(fs::exists(config + "/ok.txt") && !fs::exists(root + "/escaped.txt") && !fs::exists(config + "/sub")
+			&& !fs::exists(config + "/.hidden") && !fs::exists("/tmp/escaped.txt"));
+		CHECK(!Backup_Check(root + "/missing.zip", &files, &error));
+		fs::remove_all(root);
 	}
 
 	// personal bests

@@ -250,6 +250,13 @@ void	Recast_Frame ();						// "ready" alerts
 void	Recast_Clear ();
 std::vector<Multi_timer_t>	Recast_Timers ();
 
+// --- back up and restore settings (app/backup.cpp)
+extern std::string	app_restore_path;		// restored once the app has closed, then it starts again
+bool	App_FinishRestore (std::string *saved_to, std::string *error);		// at exit, when app_restore_path is set
+void	Backup_MenuItems ();
+void	UI_Backup ();
+void	App_RequestQuit ();
+
 // --- first-run setup (app/setup.cpp)
 extern bool	setup_window_open;
 void	Setup_FirstRun ();						// opens the setup on a first start
@@ -477,6 +484,8 @@ enum pick_t
 	PICK_LOG,
 	PICK_TRIGGER_PACK,
 	PICK_SOUND,
+	PICK_BACKUP_SAVE,			// where to write a settings backup
+	PICK_BACKUP_OPEN,			// a backup to restore
 	NUM_PICKS
 };
 
@@ -486,6 +495,7 @@ enum pick_t
 bool		App_OpenLog (const std::string &path, bool remember);
 
 void		App_ShowOpenDialog (SDL_Window *parent, pick_t purpose);
+void		App_ShowSaveDialog (SDL_Window *parent, pick_t purpose, const std::string &suggested_name);
 
 // copies part of the main window (x, y, w, h in window pixels) to the
 // clipboard as a PNG once this frame is on screen

@@ -602,6 +602,7 @@ void MenuBar (bool *quit)
 				cfg.log_path.clear();		// keep following the newest one
 		}
 		ImGui::MenuItem("Setup...", nullptr, &setup_window_open);
+		Backup_MenuItems();
 		ImGui::MenuItem("Settings...", nullptr, &settings_window_open);
 		ImGui::Separator();
 		ImGui::MenuItem("Raid night report...", nullptr, &report_window_open);
@@ -794,4 +795,5 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 		UI_SettingsWindow(&settings_window_open);
 	if (setup_window_open)
 		UI_SetupWindow(&setup_window_open);
+	UI_Backup();
 }
