@@ -1,5 +1,7 @@
 # EQ-Linux-Parse
 
+[![Build](https://github.com/Rizilla-OG/EQ-Linux-Parse/actions/workflows/build.yml/badge.svg)](https://github.com/Rizilla-OG/EQ-Linux-Parse/actions/workflows/build.yml)
+
 A log parser and overlay for **EverQuest** that runs natively on Linux. It reads the
 log EverQuest writes while you play and gives you damage, healing and tanking meters,
 an overlay that sits on top of the game, trigger alerts that talk to you, timers for

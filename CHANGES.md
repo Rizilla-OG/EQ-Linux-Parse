@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- GitHub Actions builds every push and pull request in Ubuntu 22.04, runs the tests and makes the AppImage (kept with the run); a version tag also puts the AppImage and its SHA-256 checksum on that release (a draft pre-release when there isn't one yet). The AppImage script writes the checksum file too.
 - Install instructions recommend building from source first; the AppImage's SHA-256 checksum is in the release notes to check a download.
 - First-run setup (File > Setup...): your log, a voice and the overlays, step by step. "Download Piper and a voice" fetches Piper and the Amy voice (about 90 MB, only when clicked), unpacks them and fixes the voice for the 2023 Piper program on its own, then says hello. Shows on a first start only; existing settings skip it. `--fetch-voice` does the download without a window.
 - AppImage: `tools/make_appimage.sh` builds EQ-Linux-Parse-x86_64.AppImage in an Ubuntu 22.04 container (podman), so it runs on nearly any distro from the last few years (glibc 2.34 or newer). It brings SDL3 and Noto Sans along; the app looks for its font next to itself first, then in Arch, Debian/Ubuntu and Fedora font folders. `UBUNTU_MIRROR` picks another mirror when archive.ubuntu.com can't be reached. `cmake --install` lays out the program, font, icon and desktop entry.

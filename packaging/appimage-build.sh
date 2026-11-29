@@ -5,8 +5,12 @@
 # Built on Ubuntu 22.04 (glibc 2.35) so the AppImage runs on nearly every
 # distro from the last few years. SDL3 isn't packaged there, so it's built
 # from source first, with its X11, Wayland, PipeWire, PulseAudio and ALSA
-# backends. The source comes in read-only at /src.
+# backends. The source comes in read-only at /src and the AppImage goes to
+# /dist (SRC_DIR and DIST_DIR change them; GitHub Actions uses its own).
 set -eu
+
+SRC_DIR="${SRC_DIR:-/src}"
+DIST_DIR="${DIST_DIR:-/dist}"
 
 SDL_VERSION="${SDL_VERSION:-3.4.20}"
 export DEBIAN_FRONTEND=noninteractive
@@ -35,7 +39,7 @@ ldconfig		# so the bundler finds the new libSDL3
 
 # EQ-Linux-Parse, from a copy without the host's build folder
 mkdir -p /tmp/eqlp
-tar -C /src --exclude=./build --exclude=./dist --exclude=./.git -cf - . | tar -C /tmp/eqlp -xf -
+tar -C "$SRC_DIR" --exclude=./build --exclude=./dist --exclude=./.git -cf - . | tar -C /tmp/eqlp -xf -
 cmake -S /tmp/eqlp -B /tmp/eqlp/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build /tmp/eqlp/build -j"$(nproc)"
 (cd /tmp/eqlp && ./build/eqlp_tests tests/fixtures)
@@ -51,5 +55,7 @@ export LDAI_OUTPUT=EQ-Linux-Parse-x86_64.AppImage
 	--desktop-file /tmp/AppDir/usr/share/applications/eq-linux-parse.desktop \
 	--icon-file /tmp/AppDir/usr/share/icons/hicolor/256x256/apps/eq-linux-parse.png \
 	--output appimage
-cp EQ-Linux-Parse-x86_64.AppImage /dist/
-echo "built /dist/EQ-Linux-Parse-x86_64.AppImage"
+mkdir -p "$DIST_DIR"
+cp EQ-Linux-Parse-x86_64.AppImage "$DIST_DIR/"
+(cd "$DIST_DIR" && sha256sum EQ-Linux-Parse-x86_64.AppImage > EQ-Linux-Parse-x86_64.AppImage.sha256)
+echo "built $DIST_DIR/EQ-Linux-Parse-x86_64.AppImage"
