@@ -369,9 +369,11 @@ void App_ShowOpenDialog (SDL_Window *parent, pick_t purpose)
 void App_ShowSaveDialog (SDL_Window *parent, pick_t purpose, const std::string &suggested_name)
 {
 	static const SDL_DialogFileFilter	backup_filters[] = { { "Backups", "zip" }, { "All files", "*" } };
+	static const SDL_DialogFileFilter	pack_filters[] = { { "Trigger packs", "gz" }, { "All files", "*" } };
 	const char		*home = getenv("HOME");
 	std::string		start = (home ? std::string(home) : std::string(".")) + "/" + suggested_name;
-	SDL_ShowSaveFileDialog(OpenDialogDone, (void *)(intptr_t)purpose, parent, backup_filters, 2, start.c_str());
+	SDL_ShowSaveFileDialog(OpenDialogDone, (void *)(intptr_t)purpose, parent,
+		purpose == PICK_TRIGGER_EXPORT ? pack_filters : backup_filters, 2, start.c_str());
 }
 
 bool	quit_requested;		// App_RequestQuit: the loop ends after this frame

@@ -510,6 +510,7 @@ enum pick_t
 	PICK_SOUND,
 	PICK_BACKUP_SAVE,			// where to write a settings backup
 	PICK_BACKUP_OPEN,			// a backup to restore
+	PICK_TRIGGER_EXPORT,		// where to write a trigger pack
 	NUM_PICKS
 };
 

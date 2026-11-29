@@ -18,6 +18,7 @@
 #include "spawns.h"
 #include "spells.h"
 #include "trigger.h"
+#include "trigger_export.h"
 #include "trigger_import.h"
 
 #include <cstdio>
@@ -593,6 +594,61 @@ void TestTriggers ()
 		Buffs_ZoneTime(1600);		// counting again
 		CHECK(active_buffs[0].start == 1400 && active_buffs[0].end == 2400);
 		active_buffs = saved;
+	}
+
+	// trigger packs: exported, imported back the same, minus what's private
+	{
+		trigger_t	tempest;
+		tempest.name = "Shadow Tempest";
+		tempest.group = "Raids / Demo Keep / Overlord Vexxa";
+		tempest.pattern = "{S} begins casting Shadow Tempest";
+		tempest.display = "TEMPEST - spread out!";
+		tempest.speak = "Tempest, spread";
+		tempest.sound = "/home/someone/sounds/alarm.wav";
+		tempest.priority = 1;
+		tempest.lockout = 5;
+		tempest.timer_seconds = 30;
+		tempest.timer_name = "Next Shadow Tempest";
+		tempest.timer_again = TIMER_RESTART;
+		tempest.warning_seconds = 5;
+		tempest.warning_speak = "Tempest in five";
+		tempest.end_early.push_back({ "Overlord Vexxa has been slain", false });
+		tempest.previous_pattern = "Overlord Vexxa roars";
+		tempest.webhook_url = "https://discord.com/api/webhooks/secret";
+		tempest.webhook_text = "Tempest!";
+		tempest.characters = "Rizilla";
+		trigger_t	tell;
+		tell.name = "Tells";
+		tell.group = "Raids / Demo Keep";
+		tell.pattern = "^(?<who>\\w+) tells you, '(?<what>.*)'$";
+		tell.regex = true;
+		tell.speak = "Tell from {who}";
+		char	path[] = "/tmp/eqlp_pack_export_XXXXXX";
+		int		handle = mkstemp(path);
+		close(handle);
+		std::string	pack = std::string(path) + ".tgf.gz";
+		std::string	error;
+		CHECK(Trig_ExportEqlp({ tempest, tell }, pack, &error));
+		trigger_import_t	back;
+		CHECK(Trig_Import(pack.c_str(), &back));
+		CHECK(back.triggers.size() == 2);
+		if (back.triggers.size() == 2)
+		{
+			const trigger_t	&t = back.triggers[0].name == "Shadow Tempest" ? back.triggers[0] : back.triggers[1];
+			const trigger_t	&r = back.triggers[0].name == "Tells" ? back.triggers[0] : back.triggers[1];
+			CHECK_EQ(t.group, "Raids / Demo Keep / Overlord Vexxa");
+			CHECK(t.pattern == tempest.pattern && t.display == tempest.display && t.speak == tempest.speak);
+			CHECK(t.priority == 1 && t.lockout == 5 && t.timer_seconds == 30 && t.timer_name == "Next Shadow Tempest");
+			CHECK(t.timer_again == TIMER_RESTART && t.warning_seconds == 5 && t.warning_speak == "Tempest in five");
+			CHECK(t.end_early.size() == 1 && t.end_early[0].pattern == "Overlord Vexxa has been slain");
+			CHECK_EQ(t.previous_pattern, "Overlord Vexxa roars");
+			CHECK_EQ(t.sound, "alarm.wav");							// no folder path
+			CHECK(t.webhook_url.empty() && t.webhook_text == "Tempest!");	// never the webhook address
+			CHECK(t.characters.empty());
+			CHECK(r.regex && r.pattern == tell.pattern && r.group == "Raids / Demo Keep");
+		}
+		remove(path);
+		remove(pack.c_str());
 	}
 
 	// Piper voices: multi-character phonemes go, the rest stays as it was

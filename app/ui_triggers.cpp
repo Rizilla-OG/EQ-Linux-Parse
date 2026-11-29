@@ -12,6 +12,7 @@
 #include "imgui_stdlib.h"
 #include "speech.h"
 #include "trigger.h"
+#include "trigger_export.h"
 #include "trigger_import.h"
 
 #include <algorithm>
@@ -772,6 +773,50 @@ void BuffsTab ()
 	ImGui::EndTable();
 }
 
+// Export...: which triggers go into a pack to share, then where it's saved
+std::vector<trigger_t>	export_list;		// chosen, waiting for the save dialog
+
+void ExportPopup ()
+{
+	if (!ImGui::BeginPopup("Export triggers###exportpack"))
+		return;
+	static int	scope = 0;			// 0 everything, 1 switched on, 2 the picked trigger's folder
+	std::string	folder = picked >= 0 && picked < (int)editing.size() ? editing[picked].group : "";
+	ImGui::TextUnformatted("Share triggers as a pack (EQLogParser's .tgf.gz: it imports in both).");
+	ImGui::RadioButton("Everything", &scope, 0);
+	ImGui::RadioButton("Only the switched-on ones", &scope, 1);
+	ImGui::BeginDisabled(folder.empty());
+	ImGui::RadioButton(folder.empty() ? "The picked trigger's folder (pick a trigger in a folder)"
+		: ("The folder \"" + folder + "\" and the folders in it").c_str(), &scope, 2);
+	ImGui::EndDisabled();
+	if (scope == 2 && folder.empty())
+		scope = 0;
+	std::vector<trigger_t>	chosen;
+	for (const trigger_t &trigger : editing)
+	{
+		bool	in_folder = !folder.empty() && (trigger.group == folder || trigger.group.rfind(folder + " / ", 0) == 0);
+		if (scope == 0 || (scope == 1 && trigger.enabled) || (scope == 2 && in_folder))
+			chosen.push_back(trigger);
+	}
+	ImGui::TextDisabled("%zu triggers. Left out: webhook addresses, sound folders (names are kept), character limits.",
+		chosen.size());
+	ImGui::BeginDisabled(chosen.empty());
+	if (ImGui::Button("Save pack..."))
+	{
+		export_list = chosen;
+		std::string	name = scope == 2 ? folder.substr(folder.rfind(" / ") == std::string::npos ? 0 : folder.rfind(" / ") + 3) : "my-triggers";
+		for (char &ch : name)
+		{
+			if (!isalnum((unsigned char)ch) && ch != '-' && ch != '_')
+				ch = '-';
+		}
+		App_ShowSaveDialog(SDL_GetKeyboardFocus(), PICK_TRIGGER_EXPORT, name + ".tgf.gz");
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::EndDisabled();
+	ImGui::EndPopup();
+}
+
 void SpeechBar ()
 {
 	static const char	*const engines[] = { "Off", "Piper (natural)", "espeak-ng (robotic)" };
@@ -850,6 +895,19 @@ void UI_TriggerEditor (bool *open)
 	if (!loaded)
 		Load();
 
+	// a pack to write: where the save dialog said
+	std::string	export_to = App_TakePicked(PICK_TRIGGER_EXPORT);
+	if (!export_to.empty() && !export_list.empty())
+	{
+		if (export_to.size() < 7 || export_to.compare(export_to.size() - 7, 7, ".tgf.gz") != 0)
+			export_to += ".tgf.gz";
+		std::string	error;
+		status = Trig_ExportEqlp(export_list, export_to, &error)
+			? "Exported " + std::to_string(export_list.size()) + " triggers to " + export_to
+			: "Export failed: " + error;
+		export_list.clear();
+		trigger_editor_open = true;
+	}
 	std::string	pack = App_TakePicked(PICK_TRIGGER_PACK);
 	if (!pack.empty())
 		Triggers_Import(pack.c_str());
@@ -914,6 +972,10 @@ void UI_TriggerEditor (bool *open)
 	if (ImGui::Button("Import..."))
 		App_ShowOpenDialog(SDL_GetKeyboardFocus(), PICK_TRIGGER_PACK);
 	ImGui::SameLine();
+	if (ImGui::Button("Export..."))
+		ImGui::OpenPopup("Export triggers###exportpack");
+	ExportPopup();
+	ImGui::SameLine();
 	ImGui::BeginDisabled(!dirty);
 	if (ImGui::Button("Save"))
 		Save();
@@ -924,7 +986,8 @@ void UI_TriggerEditor (bool *open)
 	ImGui::SameLine(0, 30);
 	SpeechBar();
 	if (!status.empty())
-		ImGui::TextColored(status.rfind("Import failed", 0) == 0 ? color_bad : color_good, "%s", status.c_str());
+		ImGui::TextColored(status.rfind("Import failed", 0) == 0 || status.rfind("Export failed", 0) == 0 ? color_bad : color_good,
+			"%s", status.c_str());
 	ImGui::Separator();
 
 	if (ImGui::BeginTabBar("editor_tabs"))
