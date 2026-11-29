@@ -95,6 +95,7 @@ void Loot_Line (const char *line, int len, time_t when)
 		loot.push_back(entry);
 		if (loot.size() > 20000)
 			loot.pop_front();
+		LootLog_Add(entry.when, entry.who, entry.count, entry.item, entry.from);
 		return;
 	}
 

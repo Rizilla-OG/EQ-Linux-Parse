@@ -262,6 +262,12 @@ bool	Single_ShowAsked ();					// another copy asked us to show the window
 void	Single_Release ();
 SDL_Surface	*App_Icon ();						// the program's icon (main.cpp), null when not found
 
+// --- loot helper (app/loot_helper.cpp)
+extern bool	loot_helper_open;
+void	LootLog_Init (bool save);				// false: screenshots, nothing written
+void	LootLog_Add (time_t when, const std::string &who, int count, const std::string &item, const std::string &from);
+void	UI_LootHelper (bool *open);
+
 // --- buff check (app/buffcheck.cpp)
 extern bool	buff_check_open;
 void	BuffCheck_Line (const char *line, int len, const log_event_t &event);

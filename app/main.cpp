@@ -463,6 +463,11 @@ int main (int argc, char **argv)
 			Cfg_Load();
 			return Setup_FetchVoiceNow() ? 0 : 1;
 		}
+		if (!strcmp(option, "--loot-helper"))
+		{
+			loot_helper_open = true;
+			continue;
+		}
 		if (!strcmp(option, "--buff-check"))
 		{
 			buff_check_open = true;
@@ -545,6 +550,7 @@ int main (int argc, char **argv)
 	if (shot_dir.empty())
 		Setup_FirstRun();
 	Bests_Init(shot_dir.empty());
+	LootLog_Init(shot_dir.empty());
 	Class_Load();
 	session.on_new_line = Alerts_OnLine;
 	if (!path.empty() && !App_OpenLog(path, false))
