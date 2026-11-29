@@ -3,6 +3,11 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
+## v0.2.0 (beta), not released yet
+
+- Fight replay (a Replay tab in the main window): play or scrub any fight in the open log, 1x to 10x, a second at a time. At each second: the meter so far (damage, healing or damage taken), each player's rate over the last 10 s and how their place changed, the last 5 seconds of hits, heals, casts and deaths, and who was engaged (a hit or heal in the last 6 s). Marks under the scrub bar show deaths and the mob's casts; click one to jump there. Totals match the meter at the fight's end.
+- Export replay...: the fight as one web page anyone can open in a browser, offline, nothing to install or upload (about 100 KB for a 3 minute boss fight).
+
 ## v0.1.0 (beta), 2026-11-29
 
 The first public release.
