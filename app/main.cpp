@@ -35,12 +35,24 @@
 
 namespace
 {
+// the system's fonts (Arch, Debian/Ubuntu, Fedora); the AppImage brings its
+// own Noto Sans in share/eq-linux-parse next to bin/, tried first
 const char	*const font_paths[] =
 {
 	"/usr/share/fonts/noto/NotoSans-Regular.ttf",
+	"/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+	"/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
 	"/usr/share/fonts/TTF/DejaVuSans.ttf",
 	"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+	"/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
 };
+
+// the font shipped beside the program (AppImage: usr/bin/../share/eq-linux-parse/)
+std::string BundledFont ()
+{
+	const char	*base = SDL_GetBasePath();
+	return base ? std::string(base) + "../share/eq-linux-parse/NotoSans-Regular.ttf" : std::string();
+}
 
 std::mutex	picked_lock;
 std::string	picked_files[NUM_PICKS];		// one slot per dialog purpose
@@ -109,11 +121,13 @@ bool OpenWindow (ui_window_t *win, const char *title, int x, int y, int width, i
 	ImGui::SetCurrentContext(win->imgui);
 	ImGuiIO	&io = ImGui::GetIO();
 	io.IniFilename = transparent ? nullptr : imgui_ini_path.c_str();
-	for (const char *path : font_paths)
+	std::vector<std::string>	fonts = { BundledFont() };
+	fonts.insert(fonts.end(), std::begin(font_paths), std::end(font_paths));
+	for (const std::string &path : fonts)
 	{
-		if (SDL_GetPathInfo(path, nullptr))
+		if (!path.empty() && SDL_GetPathInfo(path.c_str(), nullptr))
 		{
-			io.Fonts->AddFontFromFileTTF(path, transparent ? cfg.font_size - 1 : cfg.font_size);
+			io.Fonts->AddFontFromFileTTF(path.c_str(), transparent ? cfg.font_size - 1 : cfg.font_size);
 			break;
 		}
 	}

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=EQ-Linux-Parse
+GenericName=EverQuest log parser
+Comment=EverQuest log parser and overlay: meters, spoken triggers, timers
+Exec=eq-linux-parse
+Icon=eq-linux-parse
+Categories=Game;Utility;
+Terminal=false

@@ -49,3 +49,11 @@ add_executable(eqlp_tests tests/tests.cpp app/config.cpp app/meter.cpp app/share
 target_include_directories(eqlp_tests PRIVATE app)
 target_link_libraries(eqlp_tests eqlp_core SDL3::SDL3)
 add_test(NAME eqlp_tests COMMAND eqlp_tests ${CMAKE_SOURCE_DIR}/tests/fixtures)
+
+# install (used to lay out the AppImage; `cmake --install build` works too)
+include(GNUInstallDirs)
+install(TARGETS eq-linux-parse eqlp_dump RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES packaging/NotoSans-Regular.ttf packaging/NotoSans-OFL.txt LICENSE
+	DESTINATION ${CMAKE_INSTALL_DATADIR}/eq-linux-parse)
+install(FILES packaging/eq-linux-parse.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES packaging/eq-linux-parse.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)

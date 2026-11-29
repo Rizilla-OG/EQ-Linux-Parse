@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- AppImage: `tools/make_appimage.sh` builds EQ-Linux-Parse-x86_64.AppImage in an Ubuntu 22.04 container (podman), so it runs on nearly any distro from the last few years (glibc 2.34 or newer). It brings SDL3 and Noto Sans along; the app looks for its font next to itself first, then in Arch, Debian/Ubuntu and Fedora font folders. `UBUNTU_MIRROR` picks another mirror when archive.ubuntu.com can't be reached. `cmake --install` lays out the program, font, icon and desktop entry.
 - README and website rewritten in plainer, friendlier words, with a "Why this exists" section: getting EQLogParser's overlay and spoken triggers working under Wine is hard, and this needs none of it.
 - Published on GitHub (Rizilla-OG/EQ-Linux-Parse), with the website, a wiki and discussions. Example names in code and tests are all made up.
 - Your spells on others learn their real length from "Your X spell has worn off of Y" (the longest believable run, per character: a mez broken early doesn't count), so focus items and AAs are covered. Kept in my_spell_lengths.txt.
