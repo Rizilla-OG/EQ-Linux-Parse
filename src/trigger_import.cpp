@@ -12,6 +12,9 @@
 // with <Triggers>; mapped as EQLogParser's GinaUtil.cs does.
 
 #include "trigger_import.h"
+
+#include <algorithm>
+#include <cmath>
 #include "json.h"
 #include "xml.h"
 
@@ -29,10 +32,20 @@ bool ReadFile (const char *path, std::string *data, std::string *error)
 		*error = std::string("can't open ") + path;
 		return false;
 	}
+	// no trigger pack is near this: more is a damaged file or a "zip bomb"
+	const size_t	MOST_BYTES = 256u << 20;
 	char	buf[1 << 16];
 	int		got;
 	while ((got = gzread(f, buf, sizeof(buf))) > 0)
+	{
 		data->append(buf, got);
+		if (data->size() > MOST_BYTES)
+		{
+			gzclose(f);
+			*error = "the pack unpacks to over 256 MB: not a trigger pack";
+			return false;
+		}
+	}
 	bool	ok = got == 0;
 	gzclose(f);
 	if (!ok)
@@ -99,6 +112,14 @@ trigger_t FromEqlp (const json_t &node, const std::vector<std::string> &path)
 	// a pack's webhook URL is never taken (it could send your log text anywhere); its text is
 	trigger.webhook_text = d.Get("TextToSendToChat").Str();
 	trigger.previous_regex = d.Get("PreviousUseRegex").Bool();
+	// numbers from a pack: never trusted (a huge, infinite or not-a-number
+	// value would overflow the timer clock): seconds between 0 and a day
+	auto	seconds = [](float value) { return std::isfinite(value) ? std::min(std::max(value, 0.0f), 86400.0f) : 0.0f; };
+	trigger.timer_seconds = seconds(trigger.timer_seconds);
+	trigger.lockout = seconds(trigger.lockout);
+	trigger.warning_seconds = seconds(trigger.warning_seconds);
+	trigger.timer_loops = std::min(std::max(trigger.timer_loops, 0), 1000);
+	trigger.priority = std::min(std::max(trigger.priority, 1), 5);
 	AddEnd(&trigger, d, "EndEarlyPattern", "EndUseRegex");
 	AddEnd(&trigger, d, "EndEarlyPattern2", "EndUseRegex2");
 	AddEnd(&trigger, d, "EndEarlyPattern3", "EndUseRegex3");

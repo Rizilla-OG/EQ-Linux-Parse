@@ -109,8 +109,9 @@ void ArchiveThread (std::string path, long long keep_bytes)
 	std::string	base = fs::path(path).stem().string();
 	std::string	archive = dir + "/" + base + "_" + (first_day.empty() ? "start" : first_day) + "_to_"
 		+ (last_day.empty() ? "cut" : last_day) + ".txt.gz";
-	for (int n = 2; fs::exists(archive); n++)
-		archive = dir + "/" + base + "_" + first_day + "_to_" + last_day + "_" + std::to_string(n) + ".txt.gz";
+	for (int n = 2; fs::exists(archive, ec); n++)
+		archive = dir + "/" + base + "_" + (first_day.empty() ? "start" : first_day) + "_to_"
+			+ (last_day.empty() ? "cut" : last_day) + "_" + std::to_string(n) + ".txt.gz";
 
 	// 1. the old part, compressed
 	gzFile	out = gzopen((archive + ".tmp").c_str(), "wb6");

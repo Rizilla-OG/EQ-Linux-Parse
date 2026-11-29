@@ -169,6 +169,7 @@ bool Backup_Restore (const std::string &path, const std::string &config_dir, con
 		if (!entry || !SafeEntry(entry, &folder, &name))
 			continue;
 		zip_stat_t	info;
+		zip_stat_init(&info);
 		zip_file_t	*file = zip_fopen_index(archive, i, 0);
 		if (!file || zip_stat_index(archive, i, 0, &info) != 0 || info.size > MOST_BYTES)
 		{

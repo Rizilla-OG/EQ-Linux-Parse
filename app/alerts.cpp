@@ -519,7 +519,7 @@ void UI_Alerts (const std::string &window)
 	{
 		if (it->window != window)
 			continue;
-		float	left = (float)(it->until_ms - now) / 1000.0f;
+		float	left = it->until_ms > now ? (float)(it->until_ms - now) / 1000.0f : 0.0f;		// never wraps below zero
 		int		alpha = (int)(255 * SDL_clamp(left, 0.0f, 1.0f));
 		if (!DrawAlertText(draw, width, bottom, it->text.c_str(), it->priority <= 1, alpha))
 			break;

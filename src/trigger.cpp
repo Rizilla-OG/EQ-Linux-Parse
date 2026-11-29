@@ -332,6 +332,21 @@ void FreeMatch (trigger_match_t &match)
 	match.code = nullptr;
 }
 
+// a work limit on every match: a pack's regex that backtracks without end
+// (a "catastrophic" pattern) gives up on that line instead of freezing the
+// app, which matches every log line on the main thread
+pcre2_match_context *MatchLimits ()
+{
+	static pcre2_match_context	*limits;
+	if (!limits)
+	{
+		limits = pcre2_match_context_create(nullptr);
+		pcre2_set_match_limit(limits, 200000);		// a sane pattern on a log line uses a few hundred
+		pcre2_set_depth_limit(limits, 10000);
+	}
+	return limits;
+}
+
 // runs m on body; lower is body lowercased for the pre-check
 bool Match (const trigger_match_t &match, const char *body, int len, const char *lower, pcre2_match_data *md)
 {
@@ -339,7 +354,7 @@ bool Match (const trigger_match_t &match, const char *body, int len, const char 
 		return false;
 	if (!match.literal.empty() && !strstr(lower, match.literal.c_str()))
 		return false;
-	if (pcre2_match(match.code, (PCRE2_SPTR)body, len, 0, 0, md, nullptr) < 0)
+	if (pcre2_match(match.code, (PCRE2_SPTR)body, len, 0, 0, md, MatchLimits()) < 0)
 		return false;
 
 	// number tests: every {N>=50} style condition must hold

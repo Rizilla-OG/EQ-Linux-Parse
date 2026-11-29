@@ -3,6 +3,18 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
+## v0.2.0 (beta), not released yet
+
+- History no longer drops a kill when the same mob is pulled again the second the last one died.
+- Picking "all" or "kills" no longer re-merges every fight on each new log line (the window stayed choppy).
+- Charts over long spans are drawn in buckets: no more huge memory use or scrambled lines.
+- The raid report and personal bests count pets for their owners, as the meter does.
+- A long raid report posts to the webhook part by part, in order, with none dropped.
+- Buff check reads the roster at most once a second.
+- The death list for several picked fights shows only deaths inside those fights.
+- Trigger packs: oversized numbers are clamped, runaway regexes give up instead of freezing, and packs that unpack past 256 MB are refused.
+- Smaller fixes: log archive names, floating combat text ghosts, alert countdown wrap, backup restore reading a bad entry.
+
 ## v0.1.0 (beta), 2026-11-29
 
 The first public release.

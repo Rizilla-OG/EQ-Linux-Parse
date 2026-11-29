@@ -140,7 +140,9 @@ void UI_Fct ()
 		ImVec2	text_size = font->CalcTextSizeA(font_size, FLT_MAX, 0.0f, floater.text.c_str());
 		float	x = origin.x + size.x * lane_x + floater.drift * size.x * 0.14f - text_size.x / 2;
 		float	y = origin.y + size.y * 0.8f - age * size.y * 0.65f;
-		int		alpha = (int)(255 * std::min(1.0f, (1.0f - age) * 2.0f));
+		if (age >= 1.0f)
+			continue;		// already faded (held behind a staggered number)
+		int		alpha = (int)(255 * std::min(1.0f, std::max(0.0f, (1.0f - age) * 2.0f)));
 		ImU32	color = floater.lane == LANE_TAKEN ? IM_COL32(255, 90, 70, alpha)
 			: floater.lane == LANE_HEALED ? IM_COL32(110, 255, 120, alpha)
 			: floater.big ? IM_COL32(255, 210, 60, alpha) : IM_COL32(255, 255, 255, alpha);
