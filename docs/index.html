@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EQ-linux-parse: an EverQuest log parser and overlay for Linux</title>
-<meta name="description" content="EQ-linux-parse reads your EverQuest log as you play: damage, healing and tanking meters, an in-game overlay, spoken trigger alerts, spell and buff timers, and fight history. Native Linux, C++.">
-<meta property="og:title" content="EQ-linux-parse">
+<title>EQ-Linux-Parse: an EverQuest log parser and overlay for Linux</title>
+<meta name="description" content="EQ-Linux-Parse reads your EverQuest log as you play: damage, healing and tanking meters, an in-game overlay, spoken trigger alerts, spell and buff timers, and fight history. Native Linux, C++.">
+<meta property="og:title" content="EQ-Linux-Parse">
 <meta property="og:description" content="A fast, native Linux log parser and overlay for EverQuest: meters, triggers that talk, timers and fight history.">
 <meta property="og:image" content="https://rizilla-og.github.io/EQ-Linux-Parse/assets/img/og.jpg">
 <meta property="og:type" content="website">
@@ -25,7 +25,8 @@
 
 <nav class="sitenav" aria-label="Sections">
   <div class="wrap">
-    <a class="brand" href="#top">EQ<span>-linux-</span>parse</a>
+    <a class="brand" href="#top">EQ<span>-Linux-</span>Parse</a>
+    <a href="#why">Why</a>
     <a href="#features">Features</a>
     <a href="#tour">Tour</a>
     <a href="#triggers">Triggers</a>
@@ -38,12 +39,13 @@
 </nav>
 
 <header class="hero wrap" id="top">
-  <div class="badge">EQLOGPARSER FEATURE SET · PRE-RELEASE</div>
-  <h1>EQ-linux-<span>parse</span></h1>
+  <div class="badge">FIRST PUBLIC RELEASE</div>
+  <h1>EQ-Linux-<span>Parse</span></h1>
   <p class="tagline">Your EverQuest log, parsed live, on Linux</p>
-  <p class="sub">A native log parser and overlay for EverQuest Live and the TLP servers. Damage, healing and
-    tanking meters, a see-through overlay over the game, trigger alerts read aloud, spell and buff timers,
-    and every fight kept by day. It's written in C++ and reads a 128 MB log in about two seconds.</p>
+  <p class="sub">A log parser and overlay for EverQuest that runs natively on Linux, on Live and the TLP
+    servers. Meters for damage, healing and tanking, an overlay that sits on top of the game, triggers that
+    talk to you, timers for your buffs and the mobs' spells, and a history of every fight. It's quick, too:
+    a 128 MB log loads in about two seconds.</p>
   <div class="pill-row">
     <span class="pill">C++17</span><span class="pill">SDL3 + Dear ImGui</span><span class="pill">PCRE2 JIT triggers</span>
     <span class="pill">Piper voices</span><span class="pill">EQLogParser + GINA packs</span><span class="pill">MIT licensed</span>
@@ -64,12 +66,38 @@
   </figure>
 </header>
 
+<section id="why">
+  <div class="wrap">
+    <h2>Why this exists</h2>
+    <p class="lead">If you play EverQuest on Linux, you've probably tried to get EQLogParser or GINA running under Wine.
+      The meters usually work after some fiddling. The parts you really want on a raid night are the hard part: an overlay
+      that stays on top of the game without stealing your clicks, and triggers that actually speak. Those lean on .NET,
+      Windows speech voices and window tricks Wine only half supports. Getting all of it working at once, and keeping it
+      working after the next update, takes more patience than a raid night has.</p>
+    <p class="lead">EQ-Linux-Parse is built for Linux from the start, so none of that applies:</p>
+    <div class="features">
+      <div class="feature"><span class="icon" aria-hidden="true">🍷</span><h3>No Wine, no .NET</h3>
+        <p>A native Linux program. Build it once and run it next to the game. There's nothing to install into a Wine
+          prefix and nothing to break when Proton updates.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🪟</span><h3>An overlay that behaves</h3>
+        <p>A real always-on-top window. Lock it and your clicks go straight through to EverQuest, and it disappears when
+          there's nothing to show. It works on X11 and Wayland desktops alike.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🗣️</span><h3>Voices that just work</h3>
+        <p>Spoken alerts through Piper, a natural-sounding voice that runs on your own machine, or espeak-ng if you'd
+          rather keep it tiny. Sounds play through PipeWire. No Windows speech packs to hunt down.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">📦</span><h3>Keep your guild's triggers</h3>
+        <p>It imports EQLogParser <code>.tgf</code> packs and GINA <code>.gtp</code> packages as they are, so the raid
+          calls your guild already shares come along with you.</p></div>
+    </div>
+  </div>
+</section>
+
 <section id="features">
   <div class="wrap">
     <h2>Features</h2>
-    <p class="lead">Everything EQLogParser does for a raid night, except GINA's Quick Share (it needs GINA's own server), plus
-      things it doesn't do: spawn timers that learn, recast timers, a raid night report, death recaps, personal bests and
-      boxed parses. It runs natively on Linux, with no Wine and no .NET.</p>
+    <p class="lead">Everything EQLogParser does for a raid night (except GINA's Quick Share, which needs GINA's own server),
+      plus a few things it doesn't: spawn timers that learn, recast timers, a raid night report, death recaps, personal
+      bests and parses that include your boxes.</p>
     <div class="features">
       <div class="feature"><span class="icon" aria-hidden="true">⚔️</span><h3>Damage, healing, tanking</h3>
         <p>A fight for each mob, split on its own. You get DPS, share, melee and spell/DoT, damage shields, biggest hit,
@@ -131,8 +159,8 @@
 <section id="tour">
   <div class="wrap">
     <h2>A tour</h2>
-    <p class="lead">One boss fight from the demo log, tab by tab. Every view has the same fight list on the left, and the
-      tabs show it a different way.</p>
+    <p class="lead">Here's one boss fight from the demo log, tab by tab. The fight list stays on the left, and each tab
+      looks at the same fight from a different angle.</p>
     <div class="tabs-nav" role="tablist" aria-label="Main window tabs">
       <button role="tab" aria-selected="true" aria-controls="t-damage" id="b-damage">Damage</button>
       <button role="tab" aria-selected="false" aria-controls="t-healing" id="b-healing">Healing</button>
@@ -259,14 +287,16 @@ Timer     30 s  "Next Shadow Tempest"
 <section id="install">
   <div class="wrap">
     <h2>Install</h2>
-    <p class="lead">For now it's built from source. Packages may come later (see the <a href="roadmap.html">roadmap</a>).</p>
+    <p class="lead">For now you build it from source, which takes a minute or two. Ready-made packages are on the
+      <a href="roadmap.html">roadmap</a>. The <a href="https://github.com/Rizilla-OG/EQ-Linux-Parse/wiki/Installation">wiki</a>
+      has more detail, including other distributions.</p>
     <div class="two-col">
       <div>
         <h3>1. Build</h3>
         <p class="note">Needs a C++17 compiler, CMake 3.20+, SDL3, PCRE2, zlib, libzip and X11 (libX11, libXext). On Arch or CachyOS:</p>
 <pre><code>sudo pacman -S --needed cmake sdl3 pcre2 zlib libzip libx11 libxext
 git clone https://github.com/Rizilla-OG/EQ-Linux-Parse
-cd EQ-linux-parse
+cd EQ-Linux-Parse
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ./build/eqlp_tests tests/fixtures   # optional
@@ -339,7 +369,7 @@ cmake --build build -j
       <a href="https://github.com/Rizilla-OG/EQ-Linux-Parse/discussions">Discussions</a>
       <a href="https://github.com/Rizilla-OG/EQ-Linux-Parse/blob/master/CHANGES.md">Changes</a>
       <a href="https://github.com/Rizilla-OG/EQ-Linux-Parse/blob/master/LICENSE">MIT license</a></nav>
-    <p>EQ-linux-parse by Rizilla-OG.</p>
+    <p>EQ-Linux-Parse by Rizilla-OG.</p>
   </div>
 </footer>
 

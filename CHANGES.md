@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- README and website rewritten in plainer, friendlier words, with a "Why this exists" section: getting EQLogParser's overlay and spoken triggers working under Wine is hard, and this needs none of it.
 - Published on GitHub (Rizilla-OG/EQ-Linux-Parse), with the website, a wiki and discussions. Example names in code and tests are all made up.
 - Your spells on others learn their real length from "Your X spell has worn off of Y" (the longest believable run, per character: a mez broken early doesn't count), so focus items and AAs are covered. Kept in my_spell_lengths.txt.
 - Settings > Buffs > Learned lengths: counts and a Reset for buffs on you and for your spells on others, to learn them again after a gear upgrade.
