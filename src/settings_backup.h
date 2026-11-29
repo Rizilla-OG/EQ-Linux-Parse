@@ -2,7 +2,8 @@
 //
 // config/ holds every plain file of the settings folder (settings, triggers,
 // pets, classes, learned timers, spawns, bests), history/ the fight history
-// (data_dir/history). Restoring saves what's there first to
+// (data_dir/history), data/ the loot record (data_dir/loot.txt). A restore
+// reads the whole backup before it changes anything. Restoring saves what's there first to
 // data_dir/backups/before-restore-<stamp>.zip, then replaces: files the
 // backup doesn't have are removed. Only plain file names under
 // config/ and history/ are ever written: nothing in a zip can reach outside.

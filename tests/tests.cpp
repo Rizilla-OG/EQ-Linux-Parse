@@ -715,19 +715,35 @@ void TestTriggers ()
 		std::string	config = root + "/config", data = root + "/data", zip_path = root + "/backup.zip";
 		fs::create_directories(config);
 		fs::create_directories(data + "/history");
+		std::string	saved_to_unused;
 		auto	put = [](const std::string &path, const char *text) { FILE *f = fopen(path.c_str(), "wb"); fputs(text, f); fclose(f); };
 		auto	get = [](const std::string &path) { std::string out; FILE *f = fopen(path.c_str(), "rb"); if (!f) return out;
 			char b[256]; size_t n; while ((n = fread(b, 1, sizeof(b), f)) > 0) out.append(b, n); fclose(f); return out; };
 		put(config + "/triggers.txt", "name=Tempest\n");
 		put(config + "/eq-linux-parse.ini", "tts_volume=0.5\n");
 		put(data + "/history/2026-11-28.txt", "a fight\n");
+		put(data + "/loot.txt", "1000\tFennick\t1\tShadowed Blade\tOverlord Vexxa\n");
+		fs::create_directories(data + "/voices");
+		put(data + "/voices/keep.onnx", "a voice\n");		// never part of a backup, never touched by one
 		std::string	error;
 		CHECK(Backup_Write(zip_path, config, data, &error));
 		int	files = 0;
-		CHECK(Backup_Check(zip_path, &files, &error) && files == 3);
+		CHECK(Backup_Check(zip_path, &files, &error) && files == 4);
+
+		// a damaged backup changes nothing
+		std::string	broken = root + "/broken.zip";
+		{
+			std::string	whole = get(zip_path);
+			FILE		*out = fopen(broken.c_str(), "wb");
+			fwrite(whole.data(), 1, whole.size() / 2, out);
+			fclose(out);
+		}
+		CHECK(!Backup_Restore(broken, config, data, "broken", &saved_to_unused, &error));
+		CHECK_EQ(get(config + "/triggers.txt"), "name=Tempest\n");
 
 		put(config + "/triggers.txt", "name=changed\n");
 		remove((data + "/history/2026-11-28.txt").c_str());
+		remove((data + "/loot.txt").c_str());
 		put(config + "/new_since.txt", "made after the backup\n");		// a restore replaces: this goes
 		put(data + "/history/2026-11-29.txt", "a later day\n");
 		std::string	saved_to;
@@ -736,6 +752,8 @@ void TestTriggers ()
 		CHECK_EQ(get(data + "/history/2026-11-28.txt"), "a fight\n");
 		CHECK(saved_to == data + "/backups/before-restore-test.zip" && fs::exists(saved_to));
 		CHECK(!fs::exists(config + "/new_since.txt") && !fs::exists(data + "/history/2026-11-29.txt"));
+		CHECK_EQ(get(data + "/loot.txt"), "1000\tFennick\t1\tShadowed Blade\tOverlord Vexxa\n");
+		CHECK_EQ(get(data + "/voices/keep.onnx"), "a voice\n");
 
 		// a booby-trapped zip: names that climb out, folders, hidden files
 		std::string	evil_path = root + "/evil.zip";

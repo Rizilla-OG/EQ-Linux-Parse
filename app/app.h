@@ -265,6 +265,7 @@ SDL_Surface	*App_Icon ();						// the program's icon (main.cpp), null when not f
 // --- loot helper (app/loot_helper.cpp)
 extern bool	loot_helper_open;
 void	LootLog_Init (bool save);				// false: screenshots, nothing written
+void	LootLog_NewRead ();						// a log is read from its start again
 void	LootLog_Add (time_t when, const std::string &who, int count, const std::string &item, const std::string &from);
 void	UI_LootHelper (bool *open);
 

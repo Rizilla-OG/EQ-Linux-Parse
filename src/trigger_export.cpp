@@ -56,7 +56,10 @@ json_t Data (const trigger_t &trigger)
 	json_t	data;
 	data.type = JSON_OBJECT;
 	auto	set = [&](const char *key, json_t value) { data.members.push_back({ key, value }); };
-	int		timer_type = trigger.timer_seconds <= 0 ? 0 : trigger.timer_loops > 0 ? 4 : 1;
+	// a {TS} in the pattern sets the length when it fires: still a timer
+	bool	timed = trigger.timer_seconds > 0 || trigger.pattern.find("{TS}") != std::string::npos
+		|| trigger.pattern.find("{ts}") != std::string::npos;
+	int		timer_type = !timed ? 0 : trigger.timer_loops > 0 ? 4 : 1;
 	set("Comments", Text(trigger.comments));
 	set("Pattern", Text(trigger.pattern));
 	set("UseRegex", Bool(trigger.regex));
@@ -146,11 +149,15 @@ json_t &Folder (json_t &root, const std::string &group)
 }
 }
 
-bool Trig_ExportEqlp (const std::vector<trigger_t> &triggers, const std::string &path, std::string *error)
+bool Trig_ExportEqlp (const std::vector<trigger_t> &triggers, const std::string &path, std::string *error, int *ends_dropped)
 {
+	if (ends_dropped)
+		*ends_dropped = 0;
 	json_t	root = Array();
 	for (const trigger_t &trigger : triggers)
 	{
+		if (ends_dropped && trigger.end_early.size() > 3)
+			(*ends_dropped)++;		// EQLogParser keeps three "ends early" lines
 		json_t	&folder = Folder(root, trigger.group);
 		json_t	node = Node(trigger.name, (int)folder.items.size());
 		Member(node, "TriggerData") = Data(trigger);

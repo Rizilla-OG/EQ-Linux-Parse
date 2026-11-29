@@ -18,6 +18,7 @@
 #include <cstring>
 #include <map>
 #include <set>
+#include <unordered_map>
 #include <unordered_set>
 
 bool	loot_helper_open;
@@ -34,7 +35,12 @@ struct kept_loot_t
 };
 
 std::vector<kept_loot_t>		kept;			// every loot line ever seen, oldest first
-std::unordered_set<std::string>	kept_keys;		// when|who|item|from, so nothing is kept twice
+// a line read again (the log is re-read at every start) mustn't count twice,
+// but two real loots of the same item in one second must both count: per
+// key (when|who|item|from), how many are kept, and how many this read of
+// the log has had so far
+std::unordered_map<std::string, int>	kept_count;
+std::unordered_map<std::string, int>	read_count;
 bool							loaded;
 bool							may_save = true;		// screenshots never write loot.txt
 
@@ -71,8 +77,8 @@ void Load ()
 		if (fields.size() != 5)
 			continue;
 		kept_loot_t	entry = { (time_t)atoll(fields[0].c_str()), fields[1], fields[3], fields[4], atoi(fields[2].c_str()) };
-		if (kept_keys.insert(Key(entry.when, entry.who, entry.item, entry.from)).second)
-			kept.push_back(entry);
+		kept_count[Key(entry.when, entry.who, entry.item, entry.from)]++;
+		kept.push_back(entry);
 	}
 	fclose(file);
 }
@@ -111,8 +117,10 @@ void LootLog_Add (time_t when, const std::string &who, int count, const std::str
 {
 	if (!loaded)
 		Load();
-	if (!kept_keys.insert(Key(when, who, item, from)).second)
-		return;
+	std::string	key = Key(when, who, item, from);
+	if (++read_count[key] <= kept_count[key])
+		return;		// already kept (this line, read before)
+	kept_count[key]++;
 	kept.push_back({ when, who, item, from, count });
 	if (!may_save)
 		return;
@@ -126,6 +134,12 @@ void LootLog_Add (time_t when, const std::string &who, int count, const std::str
 void LootLog_Init (bool save)
 {
 	may_save = save;
+}
+
+// a log is being read again from its start: its lines may repeat what's kept
+void LootLog_NewRead ()
+{
+	read_count.clear();
 }
 
 void UI_LootHelper (bool *open)
@@ -154,21 +168,42 @@ void UI_LootHelper (bool *open)
 	std::string	tonight = NightOf(now);
 	std::string	wanted = Str_Lower(search);
 
-	// nights each person was at a named kill, from fight history (newest day first)
-	std::map<std::string, std::set<std::string>>	attended;		// name -> nights
+	// nights each person was at a named kill, from fight history: only the
+	// days in the window are read, and the result is kept until the window or
+	// the history changes (or a minute passes, for tonight's new kills)
+	static std::map<std::string, std::set<std::string>>	attended;		// name -> nights
+	static std::string	attended_for;
+	static uint64_t		attended_at;
+	std::string	first_day = NightOf(since);
+	std::string	key = std::to_string(days) + "|" + std::to_string(History_Days().size());
 	for (const std::string &day : History_Days())
 	{
-		for (const fight_t &fight : History_Day(day))
+		if (day >= first_day)
+			key += "|" + std::to_string(History_DayVersion(day));
+	}
+	if (key != attended_for || SDL_GetTicks() - attended_at > 60000)
+	{
+		attended.clear();
+		for (const std::string &day : History_Days())
 		{
-			if (fight.start < since || !fight.killed || !Npc_IsNamed(fight.name))
-				continue;
-			std::string	night = NightOf(fight.start);
-			for (const auto &[name, person] : fight.people)
+			if (day < first_day)
+				continue;		// older than the window: never read
+			for (const fight_t &fight : History_Day(day))
 			{
-				if (Fight_IsPlayerName(name.c_str()) && !person.is_npc && (fight.DamageOut(person) > 0 || person.heal_out > 0))
-					attended[name].insert(night);
+				if (fight.start < since || !fight.killed || !Npc_IsNamed(fight.name))
+					continue;
+				std::string	night = NightOf(fight.start);
+				for (const auto &[name, person] : fight.people)
+				{
+					// players only: one-word pets ("Gobekn") pass the name test but are pets
+					if (Fight_IsPlayerName(name.c_str()) && !person.is_npc && !app_session.log.pets.count(name)
+						&& (fight.DamageOut(person) > 0 || person.heal_out > 0))
+						attended[name].insert(night);
+				}
 			}
 		}
+		attended_for = key;
+		attended_at = SDL_GetTicks();
 	}
 
 	std::map<std::string, person_t>	people;

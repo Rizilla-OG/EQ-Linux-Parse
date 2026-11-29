@@ -3,14 +3,25 @@
 #include "settings_backup.h"
 #include "files.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <unordered_set>
+#include <vector>
 #include <zip.h>
 
 namespace fs = std::filesystem;
 
 namespace
 {
+// files straight in the data folder that a backup carries (the rest there,
+// Piper, voices, archives, earlier backups, is never touched)
+const char	*const DATA_FILES[] = { "loot.txt" };
+
+std::string FolderPath (const std::string &folder, const std::string &config_dir, const std::string &data_dir)
+{
+	return folder == "config" ? config_dir : folder == "history" ? data_dir + "/history" : data_dir;
+}
+
 // every plain file in dir, into the zip under prefix/
 bool AddFolder (zip_t *archive, const std::string &dir, const std::string &prefix)
 {
@@ -44,6 +55,8 @@ bool SafeEntry (const std::string &entry, std::string *folder, std::string *name
 		return false;
 	*folder = entry.substr(0, slash);
 	*name = entry.substr(slash + 1);
+	if (*folder == "data")		// only the data files a backup carries
+		return std::any_of(std::begin(DATA_FILES), std::end(DATA_FILES), [&](const char *file) { return *name == file; });
 	if (*folder != "config" && *folder != "history")
 		return false;
 	return !name->empty() && name->find('/') == std::string::npos && name->find('\\') == std::string::npos
@@ -61,6 +74,20 @@ bool Backup_Write (const std::string &path, const std::string &config_dir, const
 		return false;
 	}
 	bool	ok = AddFolder(archive, config_dir, "config") && AddFolder(archive, data_dir + "/history", "history");
+	for (const char *name : DATA_FILES)
+	{
+		std::error_code	ec;
+		std::string		file = data_dir + "/" + name;
+		if (!ok || !fs::is_regular_file(file, ec))
+			continue;
+		zip_source_t	*source = zip_source_file(archive, file.c_str(), 0, -1);
+		if (!source || zip_file_add(archive, (std::string("data/") + name).c_str(), source, ZIP_FL_OVERWRITE) < 0)
+		{
+			if (source)
+				zip_source_free(source);
+			ok = false;
+		}
+	}
 	if (!ok)
 	{
 		*error = zip_strerror(archive);
@@ -118,6 +145,7 @@ bool Backup_Restore (const std::string &path, const std::string &config_dir, con
 	if (!Backup_Write(*saved_to, config_dir, data_dir, error))
 		return false;
 
+	// read and check EVERYTHING first: a bad or unreadable backup changes nothing
 	int		code = 0;
 	zip_t	*archive = zip_open(path.c_str(), ZIP_RDONLY, &code);
 	if (!archive)
@@ -125,30 +153,15 @@ bool Backup_Restore (const std::string &path, const std::string &config_dir, con
 		*error = "can't open " + path;
 		return false;
 	}
-	fs::create_directories(config_dir, ec);
-	fs::create_directories(data_dir + "/history", ec);
+	struct restored_t
+	{
+		std::string	key;		// "config/triggers.txt"
+		std::string	target;		// where it goes
+		std::string	data;
+	};
+	std::vector<restored_t>	files;
 	zip_int64_t	count = zip_get_num_entries(archive, 0);
-	bool		ok = true;
-
-	// a restore replaces: plain files the backup doesn't have go (they're in the before-restore copy)
-	std::unordered_set<std::string>	in_backup;
 	for (zip_int64_t i = 0; i < count; i++)
-	{
-		std::string	folder, name;
-		const char	*entry = zip_get_name(archive, i, 0);
-		if (entry && SafeEntry(entry, &folder, &name))
-			in_backup.insert(folder + "/" + name);
-	}
-	for (const auto &[folder, dir] : { std::pair<std::string, std::string>{ "config", config_dir },
-		std::pair<std::string, std::string>{ "history", data_dir + "/history" } })
-	{
-		for (const fs::directory_entry &file : fs::directory_iterator(dir, ec))
-		{
-			if (file.is_regular_file(ec) && !in_backup.count(folder + "/" + file.path().filename().string()))
-				fs::remove(file.path(), ec);
-		}
-	}
-	for (zip_int64_t i = 0; i < count && ok; i++)
 	{
 		std::string	folder, name;
 		const char	*entry = zip_get_name(archive, i, 0);
@@ -158,26 +171,51 @@ bool Backup_Restore (const std::string &path, const std::string &config_dir, con
 		zip_file_t	*file = zip_fopen_index(archive, i, 0);
 		if (!file || zip_stat_index(archive, i, 0, &info) != 0)
 		{
-			ok = false;
-			*error = std::string("can't read ") + entry;
-			break;
+			if (file)
+				zip_fclose(file);
+			zip_close(archive);
+			*error = std::string("can't read ") + entry + "; nothing was changed";
+			return false;
 		}
 		std::string	data((size_t)info.size, '\0');
 		zip_int64_t	got = info.size ? zip_fread(file, &data[0], info.size) : 0;
 		zip_fclose(file);
 		if (got != (zip_int64_t)info.size)
 		{
-			ok = false;
-			*error = std::string("can't read ") + entry;
-			break;
+			zip_close(archive);
+			*error = std::string("can't read ") + entry + "; nothing was changed";
+			return false;
 		}
-		std::string	target = (folder == "config" ? config_dir : data_dir + "/history") + "/" + name;
-		if (!File_WriteAtomic(target, [&](FILE *out) { fwrite(data.data(), 1, data.size(), out); }))
-		{
-			ok = false;
-			*error = "can't write " + target;
-		}
+		files.push_back({ folder + "/" + name, FolderPath(folder, config_dir, data_dir) + "/" + name, data });
 	}
 	zip_close(archive);
-	return ok;
+
+	// then replace: what the backup doesn't have goes (it's in the before-restore copy)
+	fs::create_directories(config_dir, ec);
+	fs::create_directories(data_dir + "/history", ec);
+	std::unordered_set<std::string>	in_backup;
+	for (const restored_t &file : files)
+		in_backup.insert(file.key);
+	for (const char *folder : { "config", "history" })
+	{
+		for (const fs::directory_entry &file : fs::directory_iterator(FolderPath(folder, config_dir, data_dir), ec))
+		{
+			if (file.is_regular_file(ec) && !in_backup.count(std::string(folder) + "/" + file.path().filename().string()))
+				fs::remove(file.path(), ec);
+		}
+	}
+	for (const char *name : DATA_FILES)
+	{
+		if (!in_backup.count(std::string("data/") + name))
+			fs::remove(data_dir + "/" + name, ec);
+	}
+	for (const restored_t &file : files)
+	{
+		if (!File_WriteAtomic(file.target, [&](FILE *out) { fwrite(file.data.data(), 1, file.data.size(), out); }))
+		{
+			*error = "can't write " + file.target + " (what was there before is in " + *saved_to + ")";
+			return false;
+		}
+	}
+	return true;
 }

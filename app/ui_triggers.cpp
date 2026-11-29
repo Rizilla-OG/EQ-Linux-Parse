@@ -535,8 +535,11 @@ void TriggerForm (trigger_t &trigger)
 		log_matches = -1;
 		log_hits_for = picked;
 	}
-	// a finished test: its results, if it was for this trigger
-	if (!log_test_running && log_test_thread.joinable())
+	// a finished test: its results, if it was for this trigger. The thread's
+	// "running" is read ONCE here: reading it again below could see it end
+	// between the reads and start a new thread over one not yet joined
+	bool	test_running = log_test_running;
+	if (!test_running && log_test_thread.joinable())
 	{
 		log_test_thread.join();
 		if (log_test_for == std::to_string(trigger.id) + "|" + trigger.name + "|" + trigger.pattern)
@@ -546,12 +549,13 @@ void TriggerForm (trigger_t &trigger)
 			log_error = log_test_error;
 		}
 	}
-	ImGui::BeginDisabled(current_log.empty() || log_test_running);
-	if (ImGui::Button(log_test_running ? "Searching your log..." : "Test on my log"))
+	ImGui::BeginDisabled(current_log.empty() || test_running);
+	if (ImGui::Button(test_running ? "Searching your log..." : "Test on my log") && !log_test_thread.joinable())
 	{
 		log_test_for = std::to_string(trigger.id) + "|" + trigger.name + "|" + trigger.pattern;
 		log_test_running = true;
 		log_test_stop = false;
+		log_test_error.clear();		// an earlier run's error mustn't show for this one
 		log_test_thread = std::thread([copy = trigger, player = std::string(Log_Player()), path = current_log]
 		{
 			Trig_TestLog(copy, player.c_str(), path.c_str(), 200, &log_test_hits, &log_test_matches, &log_test_error, &log_test_stop);
@@ -560,7 +564,7 @@ void TriggerForm (trigger_t &trigger)
 	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
-	if (log_test_running)
+	if (test_running)
 		ImGui::TextColored(color_dim, "reading the whole log; the window keeps working");
 	else if (log_matches < 0)
 		ImGui::TextColored(color_dim, "every line of the log it would fire on");
@@ -909,8 +913,10 @@ void UI_TriggerEditor (bool *open)
 		}
 		export_to += ".tgf.gz";
 		std::string	error;
-		status = Trig_ExportEqlp(export_list, export_to, &error)
+		int			ends_dropped = 0;
+		status = Trig_ExportEqlp(export_list, export_to, &error, &ends_dropped)
 			? "Exported " + std::to_string(export_list.size()) + " triggers to " + export_to
+				+ (ends_dropped ? " (" + std::to_string(ends_dropped) + " had more than 3 \"ends early\" lines; EQLogParser keeps the first 3)" : "")
 			: "Export failed: " + error;
 		export_list.clear();
 		trigger_editor_open = true;

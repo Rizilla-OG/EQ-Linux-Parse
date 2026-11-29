@@ -152,14 +152,18 @@ void Voice ()
 	ImGui::InputText("##piperdir", &cfg.piper_dir);
 	if (ImGui::IsItemDeactivatedAfterEdit())
 	{
+		if (cfg.piper_dir.empty())		// empty means the default
+			cfg.piper_dir = Cfg_DataDir() + "/piper";
 		changed = true;
 		Speech_Start();
 	}
-	Help(cfg.piper_dir.empty() ? "Piper folder: empty = ~/.local/share/eq-linux-parse/piper" : "Piper folder");
+	Help("Piper folder (clear it for the default, ~/.local/share/eq-linux-parse/piper)");
 	ImGui::SetNextItemWidth(-1);
 	ImGui::InputText("##pipervoice", &cfg.piper_voice);
 	if (ImGui::IsItemDeactivatedAfterEdit())
 	{
+		if (cfg.piper_voice.empty())
+			cfg.piper_voice = Cfg_DataDir() + "/voices/en_US-amy-medium.onnx";
 		changed = true;
 		Speech_Start();
 	}

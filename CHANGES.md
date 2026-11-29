@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fourth code review, fixes: a restore reads the whole backup before changing anything (a damaged one changes nothing) and backups now carry loot.txt; the loot helper keeps two real loots of the same item in one second (a re-read log still adds nothing), leaves pets out of attendance, and reads only the history days in its window, once a minute at most; "Test on my log" can no longer crash when clicked as a run ends, and an earlier error no longer shows for a later run; quitting during the voice download starts no new download; clearing the Piper folder or voice in Settings means the default at once; exported packs keep {TS} timers and say when a trigger has more than the three "ends early" lines EQLogParser keeps.
 - pets.txt is saved when a pet gets a new owner (a renamed character), not only when a new pet appears, so the next start has the right owner.
 - Export triggers as a pack (Export... in the trigger editor): everything, only the switched-on ones, or one folder and its subfolders, saved as an EQLogParser .tgf.gz (gzipped JSON, folders nested), so it imports in EQLogParser and EQ-Linux-Parse alike. Left out of a shared pack: webhook addresses, sound folders (file names are kept), per-character limits.
 - Settings > Overlay: "Frame rate in fights" is now "Overlay frame rate", since it sets how often every overlay redraws in a fight, not just the meter.

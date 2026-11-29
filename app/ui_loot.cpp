@@ -143,6 +143,7 @@ std::vector<std::string> Loot_Between (time_t from, time_t to)
 
 void Loot_Clear ()
 {
+	LootLog_NewRead();
 	loot.clear();
 	rolls.clear();
 	pending_roller.clear();

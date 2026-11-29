@@ -70,6 +70,8 @@ std::string Status ()
 // runs a program (no shell) and waits; true when it exits 0
 bool Run (const std::vector<std::string> &args)
 {
+	if (voice_cancel)
+		return false;		// quitting: start nothing new
 	std::vector<char *>	argv;
 	for (const std::string &arg : args)
 		argv.push_back((char *)arg.c_str());
@@ -98,6 +100,8 @@ void FetchVoice ()
 	fs::create_directories(data + "/voices", ec);
 	for (const download_t &download : downloads)
 	{
+		if (voice_cancel)
+			break;
 		std::string	target = data + "/" + download.file;
 		if (fs::exists(target, ec) && (long long)fs::file_size(target, ec) == download.bytes)
 			continue;		// already here (a download that stopped half way gets fetched again)
