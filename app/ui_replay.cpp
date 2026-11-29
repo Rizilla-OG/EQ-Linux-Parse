@@ -152,8 +152,8 @@ void UI_Replay (const session_t *session, const view_t *view)
 		ImGui::SameLine();
 	}
 	ImGui::SameLine(0, 16);
-	static const char	*const modes[] = { "Damage", "Healing", "Taken" };
-	ImGui::SetNextItemWidth(100);
+	static const char	*const modes[] = { "Damage", "Healing", "Taken", "Damage by spell", "Healing by spell" };
+	ImGui::SetNextItemWidth(ImGui::CalcTextSize("Healing by spell").x + 34);
 	ImGui::Combo("##replaymode", &mode, modes, NUM_REPLAY_MODES);
 	ImGui::SameLine(0, 16);
 	ImGui::Text("%s / %s", Clock(replay_time).c_str(), Clock(replay.seconds - 1).c_str());
@@ -240,7 +240,10 @@ void UI_Replay (const session_t *session, const view_t *view)
 		int64_t	total, earlier;
 	};
 	std::vector<row_t>	rows;
-	for (int player = 0; player < (int)replay.players.size(); player++)
+	// rows: players, or in a by-spell mode each player's spells
+	bool	by_spell = Replay_BySpell(mode);
+	int		row_count = by_spell ? (int)replay.spell_rows[mode].size() : (int)replay.players.size();
+	for (int player = 0; player < row_count; player++)
 	{
 		int64_t	total = Replay_Total(replay, mode, player, second);
 		if (total > 0)
@@ -266,7 +269,8 @@ void UI_Replay (const session_t *session, const view_t *view)
 		for (size_t place = 0; place < rows.size(); place++)
 		{
 			const row_t			&row = rows[place];
-			const std::string	&name = replay.players[row.player];
+			int					player_at = by_spell ? replay.spell_rows[mode][row.player].player : row.player;
+			const std::string	&name = replay.players[player_at];
 			int		cls = Class_Of(name);
 			ImGui::TableNextRow();
 			ImGui::TableNextColumn();	ImGui::TextDisabled("%zu", place + 1);
@@ -278,7 +282,14 @@ void UI_Replay (const session_t *session, const view_t *view)
 			draw->AddRectFilled(cell, ImVec2(cell.x + width, cell.y + ImGui::GetTextLineHeight()), IM_COL32(color.r, color.g, color.b, 200));
 			if (name == Log_Player())
 				draw->AddRect(cell, ImVec2(cell.x + width, cell.y + ImGui::GetTextLineHeight()), IM_COL32(232, 170, 64, 255));
-			ImGui::Text(" %s%s%s", cls >= 0 ? Class_Short(cls) : "", cls >= 0 ? " " : "", name.c_str());
+			if (by_spell)
+			{
+				ImGui::Text(" %s", replay.spell_rows[mode][row.player].spell.c_str());
+				ImGui::SameLine(0, 8);
+				ImGui::TextDisabled("%s", name.c_str());
+			}
+			else
+				ImGui::Text(" %s%s%s", cls >= 0 ? Class_Short(cls) : "", cls >= 0 ? " " : "", name.c_str());
 			ImGui::TableNextColumn();	ImGui::TextUnformatted(Fmt_Num((double)row.total));
 			ImGui::TableNextColumn();	ImGui::TextUnformatted(Fmt_Num((double)(row.total - row.earlier) / RATE_SECONDS));
 			ImGui::TableNextColumn();

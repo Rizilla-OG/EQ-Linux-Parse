@@ -434,6 +434,18 @@ void TestFights ()
 			CHECK(Replay_Total(replay, 99, 0, 0) == 0 && Replay_Total(replay, REPLAY_DAMAGE, 999, 0) == 0);
 			CHECK(!replay.events.empty());
 
+			// by spell: each player's spells add up to their total
+			for (int spell_mode : { REPLAY_DAMAGE_SPELLS, REPLAY_HEALING_SPELLS })
+			{
+				int					player_mode = spell_mode == REPLAY_DAMAGE_SPELLS ? REPLAY_DAMAGE : REPLAY_HEALING;
+				std::vector<int64_t>	sums(replay.players.size(), 0);
+				for (size_t row = 0; row < replay.spell_rows[spell_mode].size(); row++)
+					sums[replay.spell_rows[spell_mode][row].player] += Replay_Total(replay, spell_mode, (int)row, replay.seconds - 1);
+				for (size_t player = 0; player < replay.players.size(); player++)
+					CHECK_EQ(sums[player], Replay_Total(replay, player_mode, (int)player, replay.seconds - 1));
+			}
+			CHECK(!replay.spell_rows[REPLAY_DAMAGE_SPELLS].empty());
+
 			// the export: its data reads back, and a name can't end the page's script early
 			replay_look_t	look;
 			look.you = "Tester";

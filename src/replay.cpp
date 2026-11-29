@@ -36,9 +36,34 @@ void Replay_Build (const record_store_t &store, const replay_fight_t &fight,
 		int	index = (int)replay->players.size();
 		player_index[name] = index;
 		replay->players.push_back(name);
-		for (auto &mode : per_second)
-			mode.push_back(std::vector<int64_t>(replay->seconds, 0));
+		for (int mode = 0; mode < NUM_REPLAY_MODES; mode++)
+		{
+			if (!Replay_BySpell(mode))
+				per_second[mode].push_back(std::vector<int64_t>(replay->seconds, 0));
+		}
 		return index;
+	};
+	// a by-spell row: the player's spell, made on first use
+	std::unordered_map<std::string, int>	spell_row_index[NUM_REPLAY_MODES];
+	auto	spell_row = [&](int mode, int player_at, const std::string &spell) -> int
+	{
+		std::string	key = std::to_string(player_at) + '\t' + spell;
+		auto		found = spell_row_index[mode].find(key);
+		if (found != spell_row_index[mode].end())
+			return found->second;
+		int	index = (int)replay->spell_rows[mode].size();
+		spell_row_index[mode][key] = index;
+		replay->spell_rows[mode].push_back({ player_at, spell });
+		per_second[mode].push_back(std::vector<int64_t>(replay->seconds, 0));
+		return index;
+	};
+	// the spell's name; a pet's own ability is marked as the pet's
+	auto	spell_of = [&](const event_record_t &record, const std::string &owner) -> std::string
+	{
+		std::string	spell = record.spell ? store.Name(record.spell) : std::string("(unnamed)");
+		if (record.source && store.Name(record.source) != owner)
+			spell += " (pet)";
+		return spell;
 	};
 
 	for (size_t index = store.First(fight.start); index < store.events.size(); index++)
@@ -70,14 +95,20 @@ void Replay_Build (const record_store_t &store, const replay_fight_t &fight,
 		if (IsDamage(record.type) && record.amount > 0)
 		{
 			if (is_player(source))
-				per_second[REPLAY_DAMAGE][player(source)][second] += record.amount;
+			{
+				int	who = player(source);
+				per_second[REPLAY_DAMAGE][who][second] += record.amount;
+				per_second[REPLAY_DAMAGE_SPELLS][spell_row(REPLAY_DAMAGE_SPELLS, who, spell_of(record, source))][second] += record.amount;
+			}
 			if (is_player(target))
 				per_second[REPLAY_TAKEN][player(target)][second] += record.amount;
 			replay->events.push_back({ second, (uint32_t)index });
 		}
 		else if (record.type == EV_HEAL && record.amount > 0 && is_player(source))
 		{
-			per_second[REPLAY_HEALING][player(source)][second] += record.amount;
+			int	who = player(source);
+			per_second[REPLAY_HEALING][who][second] += record.amount;
+			per_second[REPLAY_HEALING_SPELLS][spell_row(REPLAY_HEALING_SPELLS, who, spell_of(record, source))][second] += record.amount;
 			replay->events.push_back({ second, (uint32_t)index });
 		}
 	}

@@ -23,6 +23,8 @@ enum replay_mode_t
 	REPLAY_DAMAGE,
 	REPLAY_HEALING,
 	REPLAY_TAKEN,
+	REPLAY_DAMAGE_SPELLS,		// rows are a player's spell or ability, not the player
+	REPLAY_HEALING_SPELLS,
 	NUM_REPLAY_MODES
 };
 
@@ -45,14 +47,26 @@ struct replay_mark_entry_t
 	std::string	label;		// "Quill died", "Shadow Tempest"
 };
 
+// a row in a by-spell mode: whose, and which spell or ability ("slash",
+// "bite (pet)" for a pet's)
+struct replay_spell_row_t
+{
+	int			player;
+	std::string	spell;
+};
+
+inline bool Replay_BySpell (int mode) { return mode == REPLAY_DAMAGE_SPELLS || mode == REPLAY_HEALING_SPELLS; }
+
 struct replay_t
 {
 	std::string					fight;			// the mob
 	time_t						start = 0;
 	int							seconds = 0;	// the fight's length: seconds 0 .. seconds-1
 	std::vector<std::string>	players;		// pets folded into owners
-	// totals[mode][player][second]: running total at the end of that second
+	// totals[mode][row][second]: running total at the end of that second; a
+	// row is a player, or in a by-spell mode one of spell_rows[mode]
 	std::vector<std::vector<int64_t>>	totals[NUM_REPLAY_MODES];
+	std::vector<replay_spell_row_t>		spell_rows[NUM_REPLAY_MODES];
 	std::vector<replay_event_t>			events;		// in order
 	std::vector<replay_mark_entry_t>	marks;
 };

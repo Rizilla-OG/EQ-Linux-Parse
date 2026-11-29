@@ -104,7 +104,7 @@ input[type=range]{width:100%;accent-color:#e8aa40;margin:10px 0 2px}
 <button id="fwd" aria-label="One second forward">1s &#9654;</button>
 <span id="speeds"></span>
 <label class="dim" for="mode">Show</label>
-<select id="mode"><option value="0">Damage</option><option value="1">Healing</option><option value="2">Damage taken</option></select>
+<select id="mode"><option value="0">Damage</option><option value="1">Healing</option><option value="2">Damage taken</option><option value="3">Damage by spell</option><option value="4">Healing by spell</option></select>
 <span class="clock" id="clock"></span>
 </div>
 <label class="dim" for="scrub" style="position:absolute;left:-9999px">Fight time</label>
@@ -127,7 +127,7 @@ const char	*const PAGE_BOTTOM = R"PAGE(</script>
 (function () {
 	var data = JSON.parse(document.getElementById('data').textContent);
 	var last = data.seconds - 1;
-	var modeNames = ['Damage', 'Healing', 'Damage taken'];
+	var modeNames = ['Damage', 'Healing', 'Damage taken', 'Damage by spell', 'Healing by spell'];
 	// running totals per mode, player and second, from the per-second amounts
 	var totals = data.amounts.map(function (players) {
 		return players.map(function (pairs) {
@@ -190,20 +190,23 @@ const char	*const PAGE_BOTTOM = R"PAGE(</script>
 		el('what').textContent = modeNames[mode] + ' so far';
 		Array.prototype.forEach.call(el('speeds').children, function (b) { b.className = Number(b.dataset.speed) === speed ? 'on' : ''; });
 		// the meter, and places 10 s ago for the arrows
-		var rows = data.players.map(function (p, i) { return { i: i, now: total(mode, i, s), then: s >= 10 ? total(mode, i, s - 10) : 0 }; })
+		// rows: players, or in a by-spell mode [player, spell] pairs
+		var bySpell = data.spellRows[mode].length > 0;
+		var rows = (bySpell ? data.spellRows[mode] : data.players).map(function (p, i) { return { i: i, now: total(mode, i, s), then: s >= 10 ? total(mode, i, s - 10) : 0 }; })
 			.filter(function (r) { return r.now > 0; });
 		var before = rows.slice().sort(function (a, b) { return b.then - a.then; }).map(function (r) { return r.i; });
 		rows.sort(function (a, b) { return b.now - a.now; });
 		var top = rows.length ? Math.max(1, rows[0].now) : 1;
 		var list = el('rows'); list.textContent = '';
 		rows.forEach(function (r, place) {
-			var p = data.players[r.i];
+			var p = data.players[bySpell ? data.spellRows[mode][r.i][0] : r.i];
 			var row = add(list, 'div'); row.className = 'row';
 			add(row, 'span', String(place + 1), 'color:#8b909a');
 			var cell = add(row, 'div'); cell.className = 'name';
 			add(cell, 'div', undefined, 'width:' + (100 * r.now / top) + '%;background:' + p.color +
 				(p.name === data.you ? ';outline:2px solid #e8aa40;outline-offset:-2px' : ''));
-			add(cell, 'span', (p.tag ? p.tag + '  ' : '') + p.name, p.name === data.you ? 'color:#ffd889' : '');
+			var label = add(cell, 'span', bySpell ? data.spellRows[mode][r.i][1] + '  ' : (p.tag ? p.tag + '  ' : '') + p.name, p.name === data.you ? 'color:#ffd889' : '');
+			if (bySpell) add(label, 'span', p.name, 'opacity:.65');
 			add(row, 'span', fmt(r.now));
 			add(row, 'span', fmt((r.now - r.then) / 10));
 			var moved = before.indexOf(r.i) - place;
@@ -286,6 +289,21 @@ std::string Replay_ExportData (const replay_t &replay, const record_store_t &sto
 		amounts.items.push_back(by_player);
 	}
 	set("amounts", amounts);
+
+	// per mode: the by-spell rows as [player, spell] (empty for player modes)
+	json_t	spell_rows = Array();
+	for (int mode = 0; mode < NUM_REPLAY_MODES; mode++)
+	{
+		json_t	rows = Array();
+		for (const replay_spell_row_t &row : replay.spell_rows[mode])
+		{
+			json_t	pair = Array();
+			pair.items = { Number(row.player), Text(row.spell) };
+			rows.items.push_back(pair);
+		}
+		spell_rows.items.push_back(rows);
+	}
+	set("spellRows", spell_rows);
 
 	// events: [second, kind, source, target, spell, amount], names and spells by number
 	std::vector<std::string>				names, spells;
