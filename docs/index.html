@@ -150,6 +150,15 @@
       <div class="feature"><span class="icon" aria-hidden="true">🔁</span><h3>Recast timers</h3>
         <p>Spells and disciplines you use get a bar until they're ready again, timed from the game's own spell file.
           A fizzle drops the bar, and a voice says when the long ones are back.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">⏪</span><h3>Fight replay</h3>
+        <p>Play any fight back a second at a time, up to 10× speed. Watch the meter build, see who cast what and when,
+          what each player was doing every second, and jump to each death or boss cast.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🌐</span><h3>Replays anyone can open</h3>
+        <p>Export a replay as one web page and drop it in Discord. It opens in any browser, works offline and needs
+          nothing installed. Nothing gets uploaded anywhere.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🔎</span><h3>Find a fight fast</h3>
+        <p>Type part of a mob's name over the fight list. Then click "kills" to see every kill of that boss
+          as one parse.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">📋</span><h3>Share a parse</h3>
         <p>A one-line summary sized for EQ chat, in a format you choose. Or copy the whole table for a spreadsheet,
           or as a picture to paste in Discord.</p></div>
@@ -171,6 +180,10 @@
       <button role="tab" aria-selected="false" aria-controls="t-deaths" id="b-deaths">Hits &amp; deaths</button>
       <button role="tab" aria-selected="false" aria-controls="t-casts" id="b-casts">Casts</button>
       <button role="tab" aria-selected="false" aria-controls="t-npcs" id="b-npcs">NPCs</button>
+      <button role="tab" aria-selected="false" aria-controls="t-replay" id="b-replay">Replay</button>
+      <button role="tab" aria-selected="false" aria-controls="t-replay-casts" id="b-replay-casts">Replay: casts</button>
+      <button role="tab" aria-selected="false" aria-controls="t-replay-doing" id="b-replay-doing">Replay: what each did</button>
+      <button role="tab" aria-selected="false" aria-controls="t-replay-export" id="b-replay-export">Exported replay</button>
       <button role="tab" aria-selected="false" aria-controls="t-combined" id="b-combined">Combined</button>
       <button role="tab" aria-selected="false" aria-controls="t-log" id="b-log">Log window</button>
       <button role="tab" aria-selected="false" aria-controls="t-report" id="b-report">Raid report</button>
@@ -203,6 +216,18 @@
     <div class="tab-panel" role="tabpanel" id="t-npcs" aria-labelledby="b-npcs"><figure>
       <img src="assets/img/npcs.png" width="1100" height="680" loading="lazy" alt="Each mob's damage taken, avoidance, resists and taunts">
       <figcaption>NPCs: each mob's damage taken, how often it avoided hits, what it resisted, taunts on it, and who hurt it most.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-replay" aria-labelledby="b-replay"><figure>
+      <img src="assets/img/replay.png" width="1100" height="680" loading="lazy" alt="Replay tab at 2:30 into the boss fight: the meter so far, marks for boss casts and a death, and the last five seconds of events">
+      <figcaption>Replay: the fight as it stood at 2:30. You get the meter so far, everyone's last 10 seconds, place changes, the last 5 seconds of hits, and who was engaged. The marks under the bar are the boss's casts (purple) and deaths (red); click one to jump there. The dropdown also shows damage or healing split by spell.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-replay-casts" aria-labelledby="b-replay-casts"><figure>
+      <img src="assets/img/replay-casts.png" width="1100" height="680" loading="lazy" alt="Replay casts view: each caster's casts on a lane across the fight and their latest spells">
+      <figcaption>Replay, Casts: who cast what and when. Each caster gets a lane across the whole fight, and their latest spells show with how long ago each one went off.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-replay-doing" aria-labelledby="b-replay-doing"><figure>
+      <img src="assets/img/replay-doing.png" width="1100" height="680" loading="lazy" alt="Replay what each did view: a 20 second strip per player and what they did this second">
+      <figcaption>Replay, What each did: each player's last 20 seconds of melee, spells, heals and DoTs ticking, and what they did this second in words. When they did nothing, it says how long they've been idle.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-replay-export" aria-labelledby="b-replay-export"><figure>
+      <img src="assets/img/replay-export.png" width="1200" height="620" loading="lazy" alt="An exported replay open in a web browser">
+      <figcaption>Exported replay (<strong>Export replay...</strong> in the Replay tab): a single web page with every view. A 3 minute boss fight is about 200 KB, light enough to drop in Discord.</figcaption></figure></div>
     <div class="tab-panel" role="tabpanel" id="t-combined" aria-labelledby="b-combined"><figure>
       <img src="assets/img/combined.png" width="1100" height="680" loading="lazy" alt="Four fights picked in the list and shown as one parse">
       <figcaption>Combined: Shift- or Ctrl-click fights (or use <strong>all</strong> or <strong>kills</strong>) to see them as one parse. DPS covers only the time spent fighting.</figcaption></figure></div>

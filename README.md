@@ -54,7 +54,17 @@ trigger packs your guild already shares, so you don't have to start over.
 - **Timeline** of every spell, song, discipline and death, player by player.
 - **Hits & deaths**: who died, what killed them and the 20 seconds before it.
 - **Casts**, and **NPCs** (each mob's avoidance, resists and who hurt it most).
+- **Fight replay**: play a fight back second by second at up to 10× speed. See the meter
+  as it was then (by player or by spell), who cast what and when, and what each player did
+  every second. You can jump to each death or boss cast.
+- **Export replay**: save a replay as one web page anyone can open in a browser, offline,
+  with nothing to install. Good for dropping in Discord.
+- **Search** the fight list by mob name, then "kills" to combine every kill of one boss.
 - A **log window** with chat by channel, a search of the whole log, loot and `/random` rolls.
+
+| Fight replay | An exported replay in a browser |
+|---|---|
+| ![Replay](docs/assets/img/replay.png) | ![Exported replay](docs/assets/img/replay-export.png) |
 
 **Overlays**
 - A small see-through DPS meter on top of the game. Lock it and your mouse goes

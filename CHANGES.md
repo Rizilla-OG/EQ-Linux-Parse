@@ -21,7 +21,6 @@ Each heading is a release, and matches its tag on GitHub
 - Trigger packs: oversized numbers are clamped, runaway regexes give up instead of freezing, and packs that unpack past 256 MB are refused.
 - Smaller fixes: log archive names, floating combat text ghosts, alert countdown wrap, backup restore reading a bad entry.
 
-
 ## v0.1.0 (beta), 2026-11-29
 
 The first public release.
