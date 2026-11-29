@@ -26,7 +26,6 @@ struct session_t
 	std::string	partial;		// tail of a line still being written
 
 	fight_log_t	log;
-	size_t		pets_saved;		// pets in pets.txt, so we only save when it grows
 
 	time_t		last_log_time;	// stamp of the newest line read
 	uint64_t	last_line_ms;	// SDL ticks when that line arrived, to age the live fight

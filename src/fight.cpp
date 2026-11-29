@@ -371,7 +371,12 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 
 	if (event->type == EV_PET_OWNER)
 	{
-		log->pets[event->source] = event->target;
+		std::string	&owner = log->pets[event->source];
+		if (owner != event->target)
+		{
+			owner = event->target;			// a new pet, or a new owner for one (a renamed character)
+			log->pets_changed = true;
+		}
 		Fight_MarkPlayer(event->source);		// fights on our side
 		Fight_MarkPlayer(event->target);
 		return;

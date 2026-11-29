@@ -35,14 +35,15 @@ bool IsBoxed (const session_t *session, const char *name)
 	return false;
 }
 
-void SavePetsIfGrown (session_t *session)
+// pets.txt is written when a pet was added or got a new owner
+void SavePetsIfChanged (session_t *session)
 {
-	if (session->log.pets.size() == session->pets_saved || session->pets_path.empty())
+	if (!session->log.pets_changed || session->pets_path.empty())
 		return;
 	std::error_code	ec;
 	fs::create_directories(fs::path(session->pets_path).parent_path(), ec);
 	if (Fight_SavePets(session->log.pets, session->pets_path.c_str()))
-		session->pets_saved = session->log.pets.size();
+		session->log.pets_changed = false;
 }
 
 // reads from the current offset to end of file, feeding whole lines
@@ -97,7 +98,7 @@ bool Session_Open (session_t *session, const char *path, const char *pets_path)
 	Fight_Init(&session->log);
 	if (!session->pets_path.empty())
 		Fight_LoadPets(&session->log.pets, session->pets_path.c_str());
-	session->pets_saved = session->log.pets.size();
+	session->log.pets_changed = false;		// just read from pets.txt
 
 	char	player[LOG_NAME_LEN];
 	if (Log_PlayerFromPath(path, player, sizeof(player)))
@@ -130,7 +131,7 @@ bool Session_Open (session_t *session, const char *path, const char *pets_path)
 	fseeko(session->file, session->offset, SEEK_SET);
 	ReadNew(session);
 	session->reading_backlog = false;
-	SavePetsIfGrown(session);
+	SavePetsIfChanged(session);
 	session->version++;
 	return true;
 }
@@ -238,7 +239,7 @@ bool Session_Poll (session_t *session, uint64_t now_ms)
 	if (!ec && size > session->offset && ReadNew(session))
 	{
 		session->last_line_ms = now_ms;
-		SavePetsIfGrown(session);
+		SavePetsIfChanged(session);
 		changed = true;
 	}
 

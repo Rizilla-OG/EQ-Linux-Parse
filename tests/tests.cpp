@@ -266,6 +266,36 @@ void TestFights ()
 		CHECK_EQ(Parse("Fennick says out of character, 'hi'").spell, "ooc");
 	}
 
+	// pets.txt keeps up with a pet's new owner (a renamed character), not only new pets
+	{
+		char	log_path[] = "/tmp/eqlp_petlog_XXXXXX", pets_path[] = "/tmp/eqlp_pets_XXXXXX";
+		close(mkstemp(log_path));
+		close(mkstemp(pets_path));
+		session_t	*pets = new session_t();
+		CHECK(Session_Open(pets, log_path, pets_path));
+		auto	append = [&](const char *body)
+		{
+			FILE	*file = fopen(log_path, "a");
+			fprintf(file, "[Sat Nov 28 20:00:00 2026] %s\n", body);
+			fclose(file);
+			Session_Poll(pets, 0);
+		};
+		auto	saved_owner = [&]
+		{
+			pet_map_t	loaded;
+			Fight_LoadPets(&loaded, pets_path);
+			return loaded.count("Halvane") ? loaded["Halvane"] : std::string();
+		};
+		append("Halvane says, 'My leader is Fennick.'");
+		CHECK_EQ(saved_owner(), "Fennick");
+		append("Halvane says, 'My leader is Grindle.'");		// the owner was renamed
+		CHECK_EQ(saved_owner(), "Grindle");
+		Session_Close(pets);
+		delete pets;
+		remove(log_path);
+		remove(pets_path);
+	}
+
 	// a log opened part way finds the zone its first lines were in
 	{
 		char	path[] = "/tmp/eqlp_zone_XXXXXX";

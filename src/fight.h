@@ -107,6 +107,7 @@ struct fight_log_t
 	std::vector<fight_t>	open;		// one per NPC being fought right now
 	int						last_active = -1;	// index into open
 	pet_map_t				pets;
+	bool					pets_changed = false;	// a pet was added or got a new owner since pets.txt was saved
 	record_store_t			records;	// every event, for the detail views
 	uint32_t				next_serial = 1;
 };
