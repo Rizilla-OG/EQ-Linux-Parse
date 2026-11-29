@@ -110,9 +110,10 @@ void Overlay ()
 	ImGui::SliderFloat("Background", &cfg.overlay_opacity, 0.0f, 1.0f, "%.2f");
 	SaveWhenDone();
 	ImGui::SetNextItemWidth(200);
-	ImGui::SliderInt("Frame rate in fights", &cfg.meter_fps, 10, 60);
+	ImGui::SliderInt("Overlay frame rate", &cfg.meter_fps, 10, 60);
 	SaveWhenDone();
-	Help("How often the meter redraws while a fight goes on. Outside fights it's 10 a second, to stay light beside the game.");
+	Help("How often the overlays (the meter, alerts, combat text) redraw while a fight goes on. Outside fights "
+		"it's 10 a second, to stay light beside the game.");
 	Check("Exp and AA line", &cfg.exp_overlay, "\"AA 6.0/h  next ~4m  81 kills/h\" under the title.");
 	ImGui::SeparatorText("Floating combat text");
 	Check("Show combat text", &cfg.fct_on, "Your hits rise in the middle, damage taken on the left, heals on the right.");
