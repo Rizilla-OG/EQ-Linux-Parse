@@ -22,11 +22,12 @@ size_t			next_done;			// session->log.done counted so far
 int				counted_opens = -1;
 uint64_t		saved_at;
 
-// your DPS in a fight, 0 when you weren't really in it (under 1% of the damage)
+// your DPS in a fight, pets included as on the meter; 0 when you weren't
+// really in it (under 1% of the damage)
 double YourDps (const fight_t &fight)
 {
 	std::vector<meter_row_t>	rows;
-	Meter_Rows(fight, MODE_DAMAGE, &rows);
+	Meter_Rows(Fight_FoldPets(fight, app_session.log.pets), MODE_DAMAGE, &rows);
 	for (const meter_row_t &row : rows)
 	{
 		if (row.name == Log_Player())

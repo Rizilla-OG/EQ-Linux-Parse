@@ -87,11 +87,19 @@ std::vector<saved_span_t> &SavedFor (const std::string &day)
 	return spans;
 }
 
+// the same fight already saved: same NPC and times that really overlap (a
+// re-read can split one fight differently), or the very same span. Fights
+// that only touch, the next starting the second the last one ended (back to
+// back pulls of the same mob), are two fights.
 bool AlreadySaved (const std::vector<saved_span_t> &spans, const fight_t &fight)
 {
 	for (const saved_span_t &span : spans)
 	{
-		if (span.name == fight.name && span.start <= fight.end && fight.start <= span.end)
+		if (span.name != fight.name)
+			continue;
+		bool	same_span = span.start == fight.start && span.end == fight.end;
+		bool	overlap = span.start < fight.end && fight.start < span.end;
+		if (same_span || overlap)
 			return true;
 	}
 	return false;

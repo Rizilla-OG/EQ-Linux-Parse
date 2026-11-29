@@ -17,6 +17,19 @@
 
 namespace
 {
+// a death inside one of the picked fights (a few seconds of slack for the death line)
+bool InPickedFight (const std::vector<std::pair<time_t, time_t>> &spans, time_t when)
+{
+	if (spans.empty())
+		return true;
+	for (const auto &[start, end] : spans)
+	{
+		if (when >= start && when <= end + 5)
+			return true;
+	}
+	return false;
+}
+
 const int	DEATH_RECAP_SECONDS = 20;
 
 struct death_t
@@ -150,6 +163,16 @@ void UI_Logs (const session_t *session, view_t *view)
 	{
 		std::vector<uint32_t>			serials = view->fight.Serials();
 		std::unordered_set<uint32_t>	wanted(serials.begin(), serials.end());
+		// each picked fight's own span: deaths in the hours between picks aren't theirs
+		std::vector<std::pair<time_t, time_t>>	spans;
+		for (const std::vector<fight_t> *list : { &session->log.done, &session->log.open })
+		{
+			for (const fight_t &part : *list)
+			{
+				if (wanted.count(part.serial))
+					spans.push_back({ part.start, part.end });
+			}
+		}
 		std::string	old_pick = picked_death >= 0 && picked_death < (int)deaths.size()
 			? deaths[picked_death].who + std::to_string(deaths[picked_death].when) : "";
 		deaths.clear();
@@ -164,7 +187,7 @@ void UI_Logs (const session_t *session, view_t *view)
 				continue;
 			if (IsDamage(record.type))
 				last_hit_by[store.Name(record.target)] = store.Name(record.source);
-			if (record.type == EV_DEATH && record.when >= view->fight.start
+			if (record.type == EV_DEATH && record.when >= view->fight.start && InPickedFight(spans, record.when)
 				&& Fight_IsPlayerName(store.Name(record.target).c_str()))
 			{
 				std::string	victim = store.Name(record.target);

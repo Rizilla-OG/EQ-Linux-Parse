@@ -119,9 +119,14 @@ void View_Update (view_t *view, const session_t *session)
 	view->picks.erase(std::remove_if(view->picks.begin(), view->picks.end(),
 		[&](int i) { return i < 0 || i >= (int)list.size(); }), view->picks.end());
 
+	// picked fights are finished and never change (only a newly learned pet
+	// can change how they fold), so new log lines don't rebuild them: with
+	// "all" picked that was a merge of thousands of fights every line
+	bool	picked = view->pick >= 0 || !view->picks.empty();
 	bool	same = view->has_fight && view->built_pick == view->pick && view->built_picks == view->picks
 		&& view->built_day == view->day && view->built_day_version == day_version
-		&& (!view->day.empty() || view->built_version == session->version);
+		&& (picked ? view->built_pets == session->log.pets.size()
+			: !view->day.empty() || view->built_version == session->version);
 	if (same)
 		return;
 
@@ -155,6 +160,7 @@ void View_Update (view_t *view, const session_t *session)
 		view->has_fight = false;
 
 	view->built_version = session->version;
+	view->built_pets = session->log.pets.size();
 	view->built_pick = view->pick;
 	view->built_picks = view->picks;
 	view->built_day = view->day;

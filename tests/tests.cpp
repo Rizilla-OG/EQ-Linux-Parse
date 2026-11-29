@@ -1341,6 +1341,17 @@ void TestHistory ()
 	if (!days.empty())
 		CHECK_EQ(History_Day(days[0]).size(), fights_saved);
 
+	// the same mob again the second the last one died (back to back pulls) is a new fight
+	session_t	*next_pull = new session_t();
+	next_pull->opens = 1;
+	fight_t		again = boss;
+	again.start = boss.end;
+	again.end = boss.end + 3;
+	next_pull->log.done = { again };
+	History_Sync(next_pull);
+	if (!days.empty())
+		CHECK_EQ(History_Day(days[0]).size(), fights_saved + 1);
+
 	// a reopened log drops picks that would point at other fights
 	view_t	view = {};
 	view.pick = -1;
@@ -1357,6 +1368,7 @@ void TestHistory ()
 	delete first;
 	delete second;
 	delete split;
+	delete next_pull;
 }
 
 // optional: a real log, melee total vs a plain text count

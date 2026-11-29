@@ -168,7 +168,23 @@ int Length (const landing_t &landing, time_t when)
 	return shortest;
 }
 
+std::vector<std::string> RosterNow ();
+
+// who's here: rebuilt at most once a second (it reads 30 minutes of records)
 std::vector<std::string> Roster ()
+{
+	static std::vector<std::string>	cached;
+	static uint64_t					built_at;
+	static int						built_opens = -1;
+	if (built_opens == app_session.opens && SDL_GetTicks() - built_at < 1000)
+		return cached;
+	built_at = SDL_GetTicks();
+	built_opens = app_session.opens;
+	cached = RosterNow();
+	return cached;
+}
+
+std::vector<std::string> RosterNow ()
 {
 	std::set<std::string>		names = { Log_Player() };
 	const record_store_t		&store = app_session.log.records;

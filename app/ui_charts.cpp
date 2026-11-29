@@ -29,7 +29,7 @@ struct chart_line_t
 {
 	std::string			name;
 	ImU32				color;
-	std::vector<float>	per_second;		// smoothed
+	std::vector<float>	per_second;		// smoothed, one per point (a point is `step` seconds)
 	int64_t				total;
 	bool				shown;
 };
@@ -38,6 +38,8 @@ struct chart_t
 {
 	time_t						start;		// first second on the chart
 	int							seconds;
+	int							step;		// seconds per point: 1, or more for a long span
+	int							points;		// at most MOST_POINTS
 	std::vector<chart_line_t>	lines;		// biggest first
 	float						peak;		// highest smoothed value
 };
@@ -60,6 +62,10 @@ const ImU32	fallback_colors[] =
 
 int		chart_kind = CHART_DAMAGE;
 int		smoothing = 6;			// seconds in the rolling average
+// a long span ("all" on a raid night) is drawn in buckets of several seconds:
+// a line of hundreds of thousands of points would use too much memory and
+// overflow the renderer's 16-bit vertex indices
+const int	MOST_POINTS = 2000;
 int		line_count = 5;			// biggest players drawn
 
 ImU32 LineColor (const std::string &name, int index)
@@ -108,6 +114,8 @@ void BuildChart (const session_t *session, const view_t *view, chart_t *chart)
 
 	chart->start = view->fight.start;
 	chart->seconds = std::max(1, (int)(view->fight.end - view->fight.start) + 1);
+	chart->step = (chart->seconds + MOST_POINTS - 1) / MOST_POINTS;
+	chart->points = (chart->seconds + chart->step - 1) / chart->step;
 
 	// per second sums by player
 	std::unordered_map<std::string, std::vector<double>>	sums;
@@ -127,8 +135,8 @@ void BuildChart (const session_t *session, const view_t *view, chart_t *chart)
 			continue;
 		std::vector<double>	&row = sums[who];
 		if (row.empty())
-			row.assign(chart->seconds, 0.0);
-		row[second] += record.amount;
+			row.assign(chart->points, 0.0);
+		row[second / chart->step] += record.amount;
 		totals[who] += record.amount;
 	}
 
@@ -144,21 +152,23 @@ void BuildChart (const session_t *session, const view_t *view, chart_t *chart)
 		if (!wanted_line)
 			continue;
 
-		// rolling average over `smoothing` seconds
+		// rolling average over `smoothing` seconds (in points: at least one),
+		// as an amount per second
 		const std::vector<double>	&row = sums[who];
 		chart_line_t				line;
 		line.name = who;
 		line.total = ranked[rank].first;
 		line.shown = true;
-		line.per_second.resize(chart->seconds);
+		line.per_second.resize(chart->points);
+		int		window_points = std::max(1, smoothing / chart->step);
 		double	window = 0;
-		for (int second = 0; second < chart->seconds; second++)
+		for (int point = 0; point < chart->points; point++)
 		{
-			window += row[second];
-			if (second >= smoothing)
-				window -= row[second - smoothing];
-			line.per_second[second] = (float)(window / std::min(second + 1, smoothing));
-			chart->peak = std::max(chart->peak, line.per_second[second]);
+			window += row[point];
+			if (point >= window_points)
+				window -= row[point - window_points];
+			line.per_second[point] = (float)(window / std::min(point + 1, window_points) / chart->step);
+			chart->peak = std::max(chart->peak, line.per_second[point]);
 		}
 		chart->lines.push_back(std::move(line));
 	}
@@ -273,13 +283,13 @@ void DrawChart (chart_t &chart)
 	for (size_t index = 0; index < chart.lines.size(); index++)
 	{
 		const chart_line_t	&line = chart.lines[index];
-		if (!line.shown || chart.seconds < 2)
+		if (!line.shown || chart.points < 2)
 			continue;
-		std::vector<ImVec2>	points(chart.seconds);
-		for (int second = 0; second < chart.seconds; second++)
+		std::vector<ImVec2>	points(chart.points);
+		for (int point = 0; point < chart.points; point++)
 		{
-			points[second].x = plot_min.x + plot_width * second / (chart.seconds - 1);
-			points[second].y = plot_max.y - plot_height * line.per_second[second] / peak;
+			points[point].x = plot_min.x + plot_width * point / (chart.points - 1);
+			points[point].y = plot_max.y - plot_height * line.per_second[point] / peak;
 		}
 		bool	you = line.name == Log_Player();
 		draw->AddPolyline(points.data(), (int)points.size(), line.color, 0, you ? 2.5f : 1.6f);
@@ -287,20 +297,21 @@ void DrawChart (chart_t &chart)
 
 	// hover: a line down the chart and each player's value there
 	ImGui::InvisibleButton("##plot", size);
-	if (ImGui::IsItemHovered() && chart.seconds > 1)
+	if (ImGui::IsItemHovered() && chart.points > 1)
 	{
 		float	mouse_x = ImGui::GetIO().MousePos.x;
-		int		second = (int)std::lround((mouse_x - plot_min.x) / plot_width * (chart.seconds - 1));
-		second = std::max(0, std::min(chart.seconds - 1, second));
-		float	x = plot_min.x + plot_width * second / (chart.seconds - 1);
+		int		point = (int)std::lround((mouse_x - plot_min.x) / plot_width * (chart.points - 1));
+		point = std::max(0, std::min(chart.points - 1, point));
+		int		second = point * chart.step;
+		float	x = plot_min.x + plot_width * point / (chart.points - 1);
 		draw->AddLine(ImVec2(x, plot_min.y), ImVec2(x, plot_max.y), IM_COL32(255, 255, 255, 120));
 		ImGui::BeginTooltip();
 		ImGui::Text("%d:%02d into the fight", second / 60, second % 60);
 		std::vector<std::pair<float, const chart_line_t *>>	at;
 		for (const chart_line_t &line : chart.lines)
 		{
-			if (line.shown)
-				at.push_back({ line.per_second[second], &line });
+			if (line.shown && point < (int)line.per_second.size())
+				at.push_back({ line.per_second[point], &line });
 		}
 		std::sort(at.begin(), at.end(), [](auto &a, auto &b) { return a.first > b.first; });
 		for (auto &[value, line] : at)

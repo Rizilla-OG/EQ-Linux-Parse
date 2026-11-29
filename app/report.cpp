@@ -93,10 +93,11 @@ void Build (const session_t *session, const std::string &night, report_t *report
 	std::map<std::string, int>	attended;
 	time_t	first = 0, last = 0;
 
-	for (const fight_t &fight : session->log.done)
+	for (const fight_t &raw : session->log.done)
 	{
-		if (!fight.killed || NightOf(fight.start) != night || !Npc_IsNamed(fight.name))
+		if (!raw.killed || NightOf(raw.start) != night || !Npc_IsNamed(raw.name))
 			continue;
+		fight_t	fight = Fight_FoldPets(raw, session->log.pets);		// pets count for their owners, as on the meter
 		if (!first || fight.start < first)
 			first = fight.start;
 		last = std::max(last, fight.end);
@@ -205,9 +206,10 @@ std::string AsText (const report_t &report)
 	return text;
 }
 
-// webhook posts take 2000 characters: split at line ends
+// webhook posts take 2000 characters: split at line ends, sent in order
 void PostInParts (const std::string &url, const std::string &text)
 {
+	std::vector<std::string>	parts;
 	size_t	start = 0;
 	while (start < text.size())
 	{
@@ -218,9 +220,10 @@ void PostInParts (const std::string &url, const std::string &text)
 			if (line_end != std::string::npos && line_end > start)
 				end = line_end + 1;
 		}
-		Webhook_Post(url, text.substr(start, end - start));
+		parts.push_back(text.substr(start, end - start));
 		start = end;
 	}
+	Webhook_PostInOrder(url, parts);
 }
 }
 
@@ -283,7 +286,7 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	{
 		PostInParts(cfg.report_webhook, AsText(report));
 		copied_until = SDL_GetTicks() + 2500;
-		copied_what = "Posted to the webhook";
+		copied_what = "Posting to the webhook, part by part";
 	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
@@ -291,6 +294,8 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	ImGui::InputTextWithHint("##webhook", "Discord webhook to post to (https://...)", &cfg.report_webhook);
 	if (SDL_GetTicks() < copied_until)
 		ImGui::TextColored(ImVec4(0.5f, 1.0f, 0.5f, 1.0f), "%s", copied_what.c_str());
+	if (Webhook_Waiting())
+		ImGui::TextDisabled("Posting: %zu parts to go", Webhook_Waiting());
 
 	ImGui::Separator();
 	ImGui::Text("%zu kills   %zu deaths   %s damage", report.bosses.size(), report.deaths.size(), Fmt_Num((double)report.damage));

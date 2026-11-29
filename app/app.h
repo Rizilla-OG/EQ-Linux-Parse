@@ -121,6 +121,7 @@ struct view_t
 	int			pick;				// index into the shown list, or -1 = live / latest
 	std::vector<int>	picks;		// two or more: those fights combined
 	int			built_version;
+	size_t		built_pets;		// pets known when built (a new one can change how picked fights fold)
 	int			built_pick;
 	std::vector<int>	built_picks;
 	std::string	built_day;
@@ -309,6 +310,8 @@ std::vector<std::string>	Loot_Between (time_t from, time_t to);	// "Brakka: Shad
 
 // --- webhooks (app/webhook.cpp)
 void	Webhook_Post (const std::string &url, const std::string &text);	// https only, via curl
+bool	Webhook_PostInOrder (const std::string &url, const std::vector<std::string> &parts);	// one after another, none dropped
+size_t	Webhook_Waiting ();										// parts still to go out
 void	Webhook_Tick ();										// reaps finished posts
 
 // --- floating combat text (app/ui_fct.cpp)
