@@ -53,7 +53,6 @@ struct config_t
 	float		piper_speed;		// 1 = normal; Piper's --length_scale is 1 / this
 	float		tts_volume;			// 0..1, also used for sound files
 
-	bool		auto_cast;			// automatic alerts for named mobs' spells
 	bool		buff_alerts;		// "<buff> fading" alerts (on by default)
 	bool		buff_bars;			// buff bars on the alerts window (off by default)
 	int			buff_warn_seconds;	// warn this long before a buff fades
@@ -375,42 +374,6 @@ struct view_cache_t
 // live fight (at most once a second). A finished fight never changes.
 bool	View_Stale (const session_t *session, const view_t *view, const std::string &key, view_cache_t *cache);	// an alerts overlay window ("" = the main one)
 
-// --- automatic mob spell alerts (app/autocast.cpp)
-
-struct mob_spell_t
-{
-	std::string			mob;
-	std::string			spell;
-	bool				muted = false;
-	int					fixed_interval = 0;		// seconds set by hand, 0 = learn it
-	int					saved_interval = 0;		// learned in an earlier log
-	std::vector<int>	gaps;					// seconds between recent casts
-	time_t				last_cast = 0;
-	int					casts = 0;
-};
-
-// a "next cast" bar started by an automatic alert
-struct auto_timer_t
-{
-	std::string	name;			// "Lord Inquisitor Seru: Torturing Winds"
-	std::string	spell;
-	uint64_t	start_ms;
-	uint64_t	end_ms;
-	bool		warned;
-};
-extern std::vector<auto_timer_t>	auto_timers;
-
-void	AutoCast_Load ();
-void	AutoCast_Save ();				// only writes when something changed
-void	AutoCast_SetDirty ();
-void	AutoCast_Line (const log_event_t &event, bool live, bool trigger_fired, uint64_t now_ms);
-void	AutoCast_Tick (uint64_t now_ms);
-float	AutoCast_WarnSeconds ();
-int		MobSpell_Interval (const mob_spell_t &mob_spell);	// timer used: fixed, else learned, else saved
-int		MobSpell_Learned (const mob_spell_t &mob_spell);	// from this log's casts, 0 = not yet / not steady
-bool	MobSpell_Irregular (const mob_spell_t &mob_spell);	// enough casts, but no steady pace
-std::map<std::string, mob_spell_t>	&MobSpells ();
-
 // --- player classes (app/classes.cpp)
 
 enum
@@ -449,18 +412,12 @@ extern std::vector<active_buff_t>	active_buffs;
 bool	Buffs_ZoneFreezes (const std::string &zone);		// a zone where buffs don't count down
 void	Buffs_ZoneTime (time_t now);
 void	Buffs_SetZone (const std::string &zone);			// on "You have entered ..."
-// learned lengths, and forgetting them (after new gear)
-int		Buffs_LearnedOnYou ();		// buffs on you, per caster
-void	Buffs_ResetOnYou ();
-int		Buffs_LearnedMine ();		// your spells on others, this character
-void	Buffs_ResetMine ();
 
 struct buff_pref_t
 {
 	bool	known = false;
 	bool	bar = true;
 	bool	speak = false;
-	int		learned = 0;		// seconds it really lasted on you, 0 = not yet
 };
 
 void	Buffs_Init (const std::string &log_path);	// loads the spell data next to the log

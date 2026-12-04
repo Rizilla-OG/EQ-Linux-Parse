@@ -598,67 +598,6 @@ void TriggerForm (trigger_t &trigger)
 	}
 }
 
-// everything the automatic mob spell alerts have learned, with mutes
-void MobSpellsTab ()
-{
-	ImGui::Checkbox("Speak and show named mobs' spells automatically", &cfg.auto_cast);
-	ImGui::TextColored(color_dim, "Timers are learned from the gaps between casts in your log; set a fixed one to override. "
-		"Your own triggers win when both match.");
-	static std::string	filter;
-	ImGui::SetNextItemWidth(260);
-	ImGui::InputTextWithHint("##mobfilter", "search mobs and spells", &filter);
-
-	ImGuiTableFlags	flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV
-		| ImGuiTableFlags_SizingStretchProp;
-	if (!ImGui::BeginTable("mobspells", 6, flags))
-		return;
-	ImGui::TableSetupScrollFreeze(0, 1);
-	ImGui::TableSetupColumn("Mute", ImGuiTableColumnFlags_WidthFixed, 40);
-	ImGui::TableSetupColumn("Mob", ImGuiTableColumnFlags_WidthStretch, 2.0f);
-	ImGui::TableSetupColumn("Spell", ImGuiTableColumnFlags_WidthStretch, 2.0f);
-	ImGui::TableSetupColumn("Casts", ImGuiTableColumnFlags_WidthFixed, 50);
-	ImGui::TableSetupColumn("Learned", ImGuiTableColumnFlags_WidthFixed, 70);
-	ImGui::TableSetupColumn("Fixed timer", ImGuiTableColumnFlags_WidthFixed, 110);
-	ImGui::TableHeadersRow();
-
-	int	row = 0;
-	for (auto &[key, m] : MobSpells())
-	{
-		if (!filter.empty() && !Contains(m.mob, filter) && !Contains(m.spell, filter))
-			continue;
-		ImGui::PushID(row++);
-		ImGui::TableNextRow();
-		ImGui::TableNextColumn();
-		if (ImGui::Checkbox("##mute", &m.muted))
-			AutoCast_SetDirty();
-		ImGui::TableNextColumn();
-		ImGui::TextUnformatted(m.mob.c_str());
-		ImGui::TableNextColumn();
-		ImGui::TextUnformatted(m.spell.c_str());
-		ImGui::TableNextColumn();
-		ImGui::Text("%d", m.casts);
-		ImGui::TableNextColumn();
-		int	learned = MobSpell_Learned(m);
-		if (learned > 0)
-			ImGui::Text("%d s", learned);
-		else if (MobSpell_Irregular(m))
-			ImGui::TextColored(color_dim, "no pace");
-		else if (m.saved_interval > 0)
-			ImGui::TextColored(color_dim, "%d s", m.saved_interval);
-		else
-			ImGui::TextColored(color_dim, "-");
-		ImGui::TableNextColumn();
-		ImGui::SetNextItemWidth(-1);
-		if (ImGui::InputInt("##fixed", &m.fixed_interval, 0, 0))
-		{
-			m.fixed_interval = std::max(0, m.fixed_interval);
-			AutoCast_SetDirty();
-		}
-		ImGui::PopID();
-	}
-	ImGui::EndTable();
-}
-
 // every buff seen on you, with bar / voice choices
 void BuffsTab ()
 {
@@ -670,7 +609,7 @@ void BuffsTab ()
 	ImGui::Checkbox("Show buff bars on the alerts window", &cfg.buff_bars);
 	if (!Buffs_Ready())
 		ImGui::TextColored(color_bad, "No spells_us.txt next to the log's EverQuest folder, so buffs can't be timed.");
-	ImGui::TextColored(color_dim, "Buffs appear here once they land on you. Length is learned when one runs its course (focus items and AAs stretch them).");
+	ImGui::TextColored(color_dim, "Your own buffs and disciplines appear here once they land on you; lengths are the spell file's. Timers for anything else come from triggers.");
 
 	static std::string	filter;
 	ImGui::SetNextItemWidth(260);
@@ -729,14 +668,13 @@ void BuffsTab ()
 
 	ImGuiTableFlags	flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV
 		| ImGuiTableFlags_SizingStretchProp;
-	if (!ImGui::BeginTable("buffs", 5, flags))
+	if (!ImGui::BeginTable("buffs", 4, flags))
 		return;
 	ImGui::TableSetupScrollFreeze(0, 1);
 	ImGui::TableSetupColumn("Alert", ImGuiTableColumnFlags_WidthFixed, 40);
 	ImGui::TableSetupColumn("Bar", ImGuiTableColumnFlags_WidthFixed, 34);
 	ImGui::TableSetupColumn("Buff", ImGuiTableColumnFlags_WidthStretch, 3.0f);
-	ImGui::TableSetupColumn("Spell file", ImGuiTableColumnFlags_WidthFixed, 80);
-	ImGui::TableSetupColumn("On you", ImGuiTableColumnFlags_WidthFixed, 80);
+	ImGui::TableSetupColumn("Length", ImGuiTableColumnFlags_WidthFixed, 80);
 	ImGui::TableHeadersRow();
 
 	auto	clock = [](int s, char *buf, int size)
@@ -770,9 +708,6 @@ void BuffsTab ()
 		char	buf[32];
 		ImGui::TableNextColumn();
 		clock(Buffs_DataLength(name), buf, sizeof(buf));
-		ImGui::TextColored(color_dim, "%s", buf);
-		ImGui::TableNextColumn();
-		clock(p.learned, buf, sizeof(buf));
 		ImGui::TextUnformatted(buf);
 		ImGui::PopID();
 	}
@@ -1029,12 +964,6 @@ void UI_TriggerEditor (bool *open)
 			ImGui::EndTabItem();
 		}
 		char	label[64];
-		snprintf(label, sizeof(label), "Mob spells (%zu)###mobspells", MobSpells().size());
-		if (ImGui::BeginTabItem(label))
-		{
-			MobSpellsTab();
-			ImGui::EndTabItem();
-		}
 		snprintf(label, sizeof(label), "Buffs (%zu)###buffs", Buffs_Prefs().size());
 		if (ImGui::BeginTabItem(label))
 		{

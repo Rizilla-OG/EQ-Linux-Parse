@@ -1236,32 +1236,8 @@ void Feed (const char *body, int second, int minute = 0)
 	std::string	line = Line(body, second, minute) + "\n";
 	log_event_t	ev;
 	Log_ParseLine(line.c_str(), (int)line.size(), &ev);
-	AutoCast_Line(ev, true, false, 1000);
 	Buffs_Line(line.c_str(), (int)line.size(), ev, true);
 	Class_Line(line.c_str(), (int)line.size(), ev);
-}
-
-void TestAutoCast ()
-{
-	printf("mob spells\n");
-	cfg.auto_cast = true;
-	alerts.clear();
-	// steady: every 45 s -> a 45 s bar
-	for (int i = 0; i < 5; i++)
-		Feed("Lord Test begins casting Torturing Test.", (i * 45) % 60, (i * 45) / 60);
-	const mob_spell_t	&steady = MobSpells()["Lord Test\tTorturing Test"];
-	CHECK_EQ(MobSpell_Interval(steady), 45);
-	CHECK(!alerts.empty() && alerts.back() == "Lord Test: Torturing Test");
-
-	// trash ("a ...") is ignored
-	Feed("a test priest begins casting Heal.", 1);
-	CHECK(!MobSpells().count("a test priest\tHeal"));
-
-	// irregular: no bar
-	int	at[] = { 0, 5, 40, 44, 59 };
-	for (int s : at)
-		Feed("Lord Jumpy begins casting Spam.", s);
-	CHECK_EQ(MobSpell_Interval(MobSpells()["Lord Jumpy\tSpam"]), 0);
 }
 
 void TestBuffs ()
@@ -1274,7 +1250,8 @@ void TestBuffs ()
 	Buffs_Init(fixtures + "/eq/Logs/eqlog_Tester_testserver.txt");
 	CHECK(Buffs_Ready());
 
-	// lands on you, then fades
+	// your own cast lands on you, then fades
+	Feed("You begin casting Test Wolf.", 0);
 	Feed("You feel the spirit of the test wolf.", 0);
 	CHECK(active_buffs.size() == 1 && active_buffs[0].name == "Test Wolf");
 	CHECK(Buffs_Prefs()["Test Wolf"].speak);		// a long buff warns by default
@@ -1308,57 +1285,48 @@ void TestBuffs ()
 	CHECK(alerts.size() == 1 && alerts[0] == "Test Wolf worn off Fennick");
 }
 
-// the same buff from two casters lasts as long as each one's does
+// timers only for your own beneficial spells, as long as the spell file says
 void TestBuffCasters ()
 {
-	printf("buff casters\n");
+	printf("own buffs\n");
 	Buffs_Init(fixtures + "/eq/Logs/eqlog_Tester_testserver.txt");		// fresh: no casts from other tests
+	active_buffs.clear();
 	auto	length = [] { return active_buffs.empty() ? -1 : (int)(active_buffs.back().end - active_buffs.back().start); };
+
+	// someone else's buff on you: no timer (a trigger can time it)
 	Feed("Druey begins casting Test Wolf.", 0, 0);
 	Feed("You feel the spirit of the test wolf.", 1, 0);
-	CHECK(!active_buffs.empty() && active_buffs.back().caster == "Druey");
-	Feed("The test wolf leaves you.", 1, 20);					// Druey's lasted 20:00
-	Feed("Shammy begins casting Test Wolf.", 0, 21);
-	Feed("You feel the spirit of the test wolf.", 1, 21);
-	CHECK_EQ(length(), 1200);									// Shammy unknown yet: the shortest known
-	Feed("The test wolf leaves you.", 1, 46);					// Shammy's lasted 25:00
-	Feed("Druey begins casting Test Wolf.", 0, 47);
-	Feed("You feel the spirit of the test wolf.", 1, 47);
-	CHECK_EQ(length(), 1200);
-	Feed("Shammy begins casting Test Wolf.", 0, 48);
-	Feed("You feel the spirit of the test wolf.", 1, 48);
-	CHECK_EQ(length(), 1500);
-	Feed("You feel the spirit of the test wolf.", 0, 50);		// no cast seen: the shortest, to warn early
-	CHECK_EQ(length(), 1200);
-	CHECK(active_buffs.back().caster.empty());
-	CHECK(Buffs_LearnedOnYou() >= 2);
-	Buffs_ResetOnYou();
-	Feed("Druey begins casting Test Wolf.", 0, 51);
-	Feed("You feel the spirit of the test wolf.", 1, 51);
-	CHECK_EQ(length(), Buffs_DataLength("Test Wolf"));		// forgotten: the spell data again
+	CHECK(active_buffs.empty());
+	// no cast seen at all: not known to be yours, no timer
+	Feed("You feel the spirit of the test wolf.", 0, 2);
+	CHECK(active_buffs.empty());
+
+	// yours: the spell file's length, every time (nothing learned)
+	Feed("You begin casting Test Wolf.", 0, 3);
+	Feed("You feel the spirit of the test wolf.", 3, 3);
+	CHECK_EQ(length(), Buffs_DataLength("Test Wolf"));
+	Feed("The test wolf leaves you.", 3, 13);						// ran short
+	CHECK(active_buffs.empty());
+	Feed("You begin casting Test Wolf.", 0, 14);
+	Feed("You feel the spirit of the test wolf.", 3, 14);
+	CHECK_EQ(length(), Buffs_DataLength("Test Wolf"));
 	active_buffs.clear();
 
-	// your spells on others: the longest believable run is learned (Test Mez is 24 s in the data)
+	// a discipline: self-only, no cast line, still yours
+	Feed("You assume a test stance.", 0, 20);
+	CHECK(!active_buffs.empty() && active_buffs.back().name == "Test Stance Discipline");
+	CHECK_EQ(length(), 30);
+	Feed("Your test stance fades.", 30, 20);
+	CHECK(active_buffs.empty());
+
+	// your spells on others: always the spell file's 24 s
 	auto	mez_length = [] { return target_timers.empty() ? -1 : (int)(target_timers.back().end - target_timers.back().start); };
-	Buffs_ResetMine();		// the buff test above already taught it an 18 s run
 	Feed("You begin casting Test Mez.", 0, 52);
 	Feed("A test guard has been test mesmerized.", 2, 52);
 	CHECK_EQ(mez_length(), 24);
-	Feed("Your Test Mez spell has worn off of a test guard.", 32, 52);		// ran 30 s: your focus
+	Feed("Your Test Mez spell has worn off of a test guard.", 32, 52);		// ran 30 s
 	Feed("You begin casting Test Mez.", 0, 53);
 	Feed("A test guard has been test mesmerized.", 2, 53);
-	CHECK_EQ(mez_length(), 30);
-	Feed("Your Test Mez spell has worn off of a test guard.", 6, 53);		// broken after 4 s: not learned
-	Feed("You begin casting Test Mez.", 0, 54);
-	Feed("A test guard has been test mesmerized.", 2, 54);
-	CHECK_EQ(mez_length(), 30);
-	CHECK_EQ(Buffs_LearnedMine(), 1);
-	Buffs_ResetMine();
-	Feed("Your Test Mez spell has worn off of a test guard.", 30, 54);
-	CHECK_EQ(Buffs_LearnedMine(), 1);		// that run counts again, from scratch: 28 s
-	Buffs_ResetMine();
-	Feed("You begin casting Test Mez.", 0, 55);
-	Feed("A test guard has been test mesmerized.", 2, 55);
 	CHECK_EQ(mez_length(), 24);
 	target_timers.clear();
 }
@@ -1622,7 +1590,6 @@ int main (int argc, char **argv)
 	TestTriggers();
 	TestImport();
 	TestSpells();
-	TestAutoCast();
 	TestBuffs();
 	TestClasses();
 	TestBuffCasters();

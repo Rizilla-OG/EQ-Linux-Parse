@@ -10,6 +10,8 @@ Each heading is a release, and matches its tag on GitHub
 - A spell that lands as a nuke and as a DoT (Envenomed Bolt) shows as two rows instead of one.
 - New lines read: bane damage ("has taken an extra N points of non-melee damage from X's SPELL spell"), reverse damage shields ("was chilled to the bone"), and "was hit by non-melee".
 - `--replay-mode N` picks the Replay tab's view for screenshots.
+- Removed the automatic mob spell alerts (the Mob spells tab and its learned "next cast" timers). Mob casts are timed by your triggers only.
+- Buff timers are only for your own beneficial spells: ones you cast (a "You begin casting" line just before), and self-only ones like disciplines. Their length is the spell file's; nothing is learned any more (the Learned lengths settings are gone). Buffs others put on you are left to triggers.
 
 ## v0.2.0 (beta), 2026-11-29
 

@@ -31,7 +31,7 @@ target_include_directories(imgui PUBLIC thirdparty/imgui)
 target_link_libraries(imgui PUBLIC SDL3::SDL3)
 
 add_executable(eq-linux-parse app/main.cpp app/config.cpp app/meter.cpp app/ui_main.cpp app/ui_overlay.cpp
-	app/alerts.cpp app/speech.cpp app/ui_triggers.cpp app/clickthrough.cpp app/share.cpp app/autocast.cpp app/buffs.cpp app/classes.cpp app/history.cpp
+	app/alerts.cpp app/speech.cpp app/ui_triggers.cpp app/clickthrough.cpp app/share.cpp app/buffs.cpp app/classes.cpp app/history.cpp
 	app/ui_charts.cpp app/ui_timeline.cpp app/ui_logs.cpp app/ui_casts.cpp
 	app/ui_npcs.cpp app/ui_who.cpp app/ui_logview.cpp
 	app/ui_loot.cpp app/logarchive.cpp app/multichar.cpp
@@ -45,7 +45,7 @@ target_link_libraries(eqlp_dump eqlp_core)
 # tests: made-up data in tests/fixtures; `ctest` or ./build/eqlp_tests
 enable_testing()
 add_executable(eqlp_tests tests/tests.cpp app/config.cpp app/meter.cpp app/share.cpp
-	app/autocast.cpp app/buffs.cpp app/classes.cpp app/history.cpp)
+	app/buffs.cpp app/classes.cpp app/history.cpp)
 target_include_directories(eqlp_tests PRIVATE app)
 # lets a build that isn't installed find its icon in the source tree
 target_compile_definitions(eq-linux-parse PRIVATE EQLP_SOURCE_DIR="${CMAKE_SOURCE_DIR}")

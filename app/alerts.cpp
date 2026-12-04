@@ -79,7 +79,6 @@ void Alerts_Init ()
 
 void Alerts_Shutdown ()
 {
-	AutoCast_Save();
 	Buffs_Save();
 	Class_Save();
 	Speech_Stop();
@@ -137,8 +136,8 @@ void Alerts_OnLine (const char *line, int len, bool live, const log_event_t *eve
 	}
 
 	uint64_t	now = SDL_GetTicks();
-	int			fired = live ? Trig_Line(&trigger_engine, line, len, now) : 0;
-	AutoCast_Line(*event, live, fired > 0, now);
+	if (live)
+		Trig_Line(&trigger_engine, line, len, now);
 	if (live)
 		Fct_Event(*event, now);
 	Buffs_Line(line, len, *event, live);
@@ -184,14 +183,12 @@ void Alerts_Test (const std::string &display, const std::string &speak, const st
 void Alerts_Frame (uint64_t now_ms)
 {
 	Trig_Tick(&trigger_engine, now_ms);
-	AutoCast_Tick(now_ms);
 	Buffs_Tick(true);
 
-	// keep what was learned about mob spells, at most every 30 s
+	// keep buff and class choices, at most every 30 s
 	static uint64_t	next_save;
 	if (now_ms >= next_save)
 	{
-		AutoCast_Save();
 		Buffs_Save();
 		Class_Save();
 		next_save = now_ms + 30000;
@@ -457,11 +454,6 @@ void UI_Alerts (const std::string &window)
 		DrawTimerBar(draw, width, other.name.c_str(), left, (other.end_ms - other.start_ms) / 1000.0,
 			other.warning_seconds > 0 && left <= other.warning_seconds);
 	}
-	for (const auto_timer_t &t : main_window ? auto_timers : std::vector<auto_timer_t>())
-	{
-		double	left = t.end_ms > now ? (t.end_ms - now) / 1000.0 : 0;
-		DrawTimerBar(draw, width, t.name.c_str(), left, (t.end_ms - t.start_ms) / 1000.0, left <= AutoCast_WarnSeconds());
-	}
 	// your spells on others (mez, slow, DoTs, buffs you cast), purple
 	if (cfg.target_timers && main_window)
 	{
@@ -501,7 +493,7 @@ void UI_Alerts (const std::string &window)
 			DrawBuffBar(draw, width, b->name.c_str(), left, total, b->end && left <= cfg.buff_warn_seconds);
 		}
 	}
-	if (placing && timers.empty() && auto_timers.empty())
+	if (placing && timers.empty())
 	{
 		// samples count down over and over
 		double	cycle = (now % 30000) / 1000.0;
