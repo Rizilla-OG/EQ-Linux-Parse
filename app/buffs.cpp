@@ -13,10 +13,12 @@
 // stamps), so buffs from before a restart come back with the right time left.
 
 #include "app.h"
+#include "damage_kind.h"
 #include "files.h"
 #include "spells.h"
 
 #include <algorithm>
+#include <unordered_set>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -232,6 +234,21 @@ void Buffs_Init (const std::string &log_path)
 		db_dir = dir;
 		if (!db_loaded)
 			fprintf(stderr, "buffs: no spells_us.txt in %s\n", dir.c_str());
+
+		// eqlp: procs = harmful spells no class can cast (weapon, item, AA procs).
+		// A name some class can cast (a clicky copy of a real spell) is not one.
+		std::unordered_set<std::string>	no_class, some_class;
+		for (const spell_info_t &spell : db.spells)
+		{
+			std::string	name = Str_Lower(spell.name);
+			if (spell.class_mask)
+				some_class.insert(name);
+			else if (!spell.beneficial)
+				no_class.insert(name);
+		}
+		for (const std::string &name : some_class)
+			no_class.erase(name);
+		Damage_SetProcSpells(std::move(no_class));
 	}
 
 	static bool	prefs_loaded;

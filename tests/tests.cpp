@@ -9,6 +9,7 @@
 // Settings files go to a throwaway folder, never ~/.config.
 
 #include "app.h"
+#include "damage_kind.h"
 #include "bests.h"
 #include "exp_track.h"
 #include "fight_io.h"
@@ -197,6 +198,101 @@ void TestParser ()
 	CHECK(Log_PlayerFromPath("/x/Logs/eqlog_Rizilla_frostreaver.txt", name, sizeof(name)));
 	CHECK_EQ(name, "Rizilla");
 	CHECK(Log_ParseStamp("[Sat Nov 28 20:00:01 2026]", 26) - Log_ParseStamp("[Sat Nov 28 20:00:00 2026]", 26) == 1);
+}
+
+// damage kinds, grouped like EQLogParser: melee isn't a spell
+void TestDamageKinds ()
+{
+	printf("damage kinds\n");
+	Log_SetPlayer("Tester");
+
+	CHECK_EQ(Parse("You punch a test rat for 7 points of damage.").miss, (uint8_t)DMG_MELEE);
+	CHECK_EQ(Parse("Marrow hit a test rat for 512 points of fire damage by Tears of Solusek.").miss, (uint8_t)DMG_DIRECT);
+	CHECK_EQ(Parse("A test rat has taken 106 damage from Breath of Ro by Pellwick.").miss, (uint8_t)DMG_DOT);
+	CHECK_EQ(Parse("A test rat is pierced by Corvane's thorns for 30 points of non-melee damage.").miss, (uint8_t)DMG_DS);
+
+	// reverse damage shield: no source
+	log_event_t	ev = Parse("A dendridic shard was chilled to the bone for 410 points of non-melee damage.");
+	CHECK_EQ(ev.type, EV_DS);
+	CHECK_EQ(ev.miss, (uint8_t)DMG_REVERSE_DS);
+	CHECK_EQ(ev.target, "a dendridic shard");
+	CHECK_EQ(ev.source, "");
+	CHECK_EQ(ev.amount, 410);
+	ev = Parse("YOU are chilled to the bone for 2700 points of non-melee damage!");
+	CHECK_EQ(ev.miss, (uint8_t)DMG_REVERSE_DS);
+	CHECK_EQ(ev.target, "Tester");
+
+	// unknown non-melee
+	ev = Parse("Demonstrated Depletion was hit by non-melee for 6734 points of damage.");
+	CHECK_EQ(ev.type, EV_NUKE);
+	CHECK_EQ(ev.miss, (uint8_t)DMG_OTHER);
+	CHECK_EQ(ev.target, "Demonstrated Depletion");
+	CHECK_EQ(ev.amount, 6734);
+
+	// bane, three shapes
+	ev = Parse("A wave sentinel has taken an extra 6250 points of non-melee damage from Kazint's Greater Fetter spell.");
+	CHECK_EQ(ev.type, EV_NUKE);
+	CHECK_EQ(ev.miss, (uint8_t)DMG_BANE);
+	CHECK_EQ(ev.source, "Kazint");
+	CHECK_EQ(ev.target, "a wave sentinel");
+	CHECK_EQ(ev.spell, "Greater Fetter");
+	CHECK_EQ(ev.amount, 6250);
+	ev = Parse("A whorling wildfire has taken an extra 1000 points of non-melee damage from your Divergent Lightning Rk. III spell.");
+	CHECK_EQ(ev.source, "Tester");
+	CHECK_EQ(ev.spell, "Divergent Lightning Rk. III");
+	ev = Parse("Lasassis has harmed a worry wraith. It has taken an extra 1000 points of non-melee damage from your Color Cloud spell.");
+	CHECK_EQ(ev.source, "Lasassis");
+	CHECK_EQ(ev.target, "a worry wraith");
+	CHECK_EQ(ev.spell, "Color Cloud");
+	CHECK_EQ(ev.amount, 1000);
+
+	// keys and labels
+	std::string		name;
+	damage_kind_t	kind;
+	Damage_SplitKey(Damage_AbilityKey("Envenomed Bolt", DMG_DOT), &name, &kind);
+	CHECK_EQ(name, "Envenomed Bolt");
+	CHECK_EQ((int)kind, (int)DMG_DOT);
+	Damage_SplitKey("punch", &name, &kind);		// older history file
+	CHECK_EQ((int)kind, (int)DMG_UNKNOWN);
+	CHECK_EQ((int)Damage_Resolve(kind, name, true), (int)DMG_MELEE);
+	CHECK_EQ(Damage_RowLabel("punch", DMG_MELEE), "Punch (Melee)");
+	CHECK_EQ(Damage_RowLabel("pet: kick", DMG_MELEE), "pet: Kick (Melee)");
+	CHECK_EQ(Damage_RowLabel("damage shield", DMG_DS), "Damage shield");
+
+	// procs: only a player's direct damage, only with spell data
+	Damage_SetProcSpells({ "strike of the chosen" });
+	CHECK_EQ((int)Damage_Resolve(DMG_DIRECT, "Strike of the Chosen", true), (int)DMG_PROC);
+	CHECK_EQ((int)Damage_Resolve(DMG_DIRECT, "Strike of the Chosen (pet)", true), (int)DMG_PROC);
+	CHECK_EQ((int)Damage_Resolve(DMG_DIRECT, "Strike of the Chosen", false), (int)DMG_DIRECT);
+	CHECK_EQ((int)Damage_Resolve(DMG_DIRECT, "Tears of Solusek", true), (int)DMG_DIRECT);
+	Damage_SetProcSpells({});
+
+	// a nuke and a DoT of one spell stay apart in the fight's abilities
+	fight_log_t	*log = new fight_log_t();
+	Fight_Init(log);
+	Fight_MarkPlayer("Pellwick");
+	const char	*const lines[] =
+	{
+		"Pellwick hit a test rat for 100 points of poison damage by Envenomed Bolt.",
+		"A test rat has taken 50 damage from Envenomed Bolt by Pellwick.",
+		"Pellwick punches a test rat for 10 points of damage.",
+	};
+	for (const char *line : lines)
+	{
+		log_event_t	event = Parse(line);
+		Fight_Feed(log, &event);
+	}
+	CHECK(!log->open.empty());
+	if (!log->open.empty())
+	{
+		const auto	&abilities = log->open[0].people["Pellwick"].damage_by;
+		CHECK_EQ(abilities.size(), (size_t)3);
+		CHECK(abilities.count(Damage_AbilityKey("Envenomed Bolt", DMG_DIRECT)));
+		CHECK(abilities.count(Damage_AbilityKey("Envenomed Bolt", DMG_DOT)));
+		CHECK(abilities.count(Damage_AbilityKey("punch", DMG_MELEE)));
+	}
+	delete log;
+	Fight_ResetNames();
 }
 
 void TestFights ()
@@ -1521,6 +1617,7 @@ int main (int argc, char **argv)
 	setenv("XDG_DATA_HOME", dir, 1);
 
 	TestParser();
+	TestDamageKinds();
 	TestFights();
 	TestTriggers();
 	TestImport();

@@ -7,6 +7,7 @@
 // spells it resisted, and who taunted it how well.
 
 #include "app.h"
+#include "damage_kind.h"
 #include "imgui.h"
 
 #include <algorithm>
@@ -84,8 +85,11 @@ void BuildNpcs (const session_t *session, const view_t *view, std::vector<npc_ro
 			row.hits_taken++;
 			if (target == picked)
 			{
-				const char		*what = record.type == EV_DS ? "damage shield" : store.Name(record.spell).c_str();
-				spell_on_npc_t	&spell = detail->spells[what];
+				// eqlp: "Punch (Melee)", "Damage shield (Damage Shield)": kind with each row
+				bool			plain_ds = record.type == EV_DS && record.miss == DMG_DS;
+				std::string		name = plain_ds ? std::string("damage shield") : store.Name(record.spell);
+				damage_kind_t	kind = Damage_Resolve((damage_kind_t)record.miss, name, !source.empty() && !source_npc);
+				spell_on_npc_t	&spell = detail->spells[Damage_RowLabel(name, kind)];
 				spell.total += record.amount;
 				spell.count++;
 				spell.max = std::max(spell.max, record.amount);

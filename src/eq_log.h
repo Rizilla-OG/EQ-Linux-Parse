@@ -84,7 +84,7 @@ struct log_event_t
 {
 	time_t			when;
 	event_type_t	type;
-	uint8_t			miss;					// miss_kind_t for EV_MISS
+	uint8_t			miss;					// miss_kind_t for EV_MISS; cast_kind_t, taunt_result_t; damage_kind_t for damage
 	uint16_t		flags;					// HIT_* bits
 	int32_t			amount;					// damage, or heal actually landed
 	int32_t			full;					// heal before overheal cut; == amount otherwise
@@ -100,6 +100,9 @@ const char *Log_Player ();
 // parses one line (no trailing newline needed). Returns false for lines that
 // are not even log lines (no stamp). EV_NONE lines still return true.
 bool	Log_ParseLine (const char *line, int len, log_event_t *out);
+
+// "punch", "frenzy on": one of the melee verbs the parser stores
+bool	Log_IsMeleeVerb (const char *verb);
 
 // parse just the "[Sat Nov 28 19:33:41 2026]" stamp; 0 when malformed
 time_t	Log_ParseStamp (const char *line, int len);

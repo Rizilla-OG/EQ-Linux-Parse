@@ -1,6 +1,7 @@
 // replay.cpp -- one fight, second by second. See replay.h.
 
 #include "replay.h"
+#include "damage_kind.h"
 #include "eq_log.h"
 
 #include <algorithm>
@@ -127,7 +128,12 @@ void Replay_Build (const record_store_t &store, const replay_fight_t &fight,
 			{
 				int	who = player(source);
 				per_second[REPLAY_DAMAGE][who][second] += record.amount;
-				per_second[REPLAY_DAMAGE_SPELLS][spell_row(REPLAY_DAMAGE_SPELLS, who, spell_of(record, source))][second] += record.amount;
+				// eqlp: "Punch (Melee)", "Thorns (Damage Shield)" -- melee isn't a spell
+				damage_kind_t	kind = Damage_Resolve((damage_kind_t)record.miss, store.Name(record.spell), true);
+				std::string		row_name = Damage_RowLabel(record.spell ? store.Name(record.spell) : std::string("(unnamed)"), kind, true);
+				if (record.source && store.Name(record.source) != source)
+					row_name += " (pet)";
+				per_second[REPLAY_DAMAGE_SPELLS][spell_row(REPLAY_DAMAGE_SPELLS, who, row_name)][second] += record.amount;
 			}
 			if (is_player(target))
 				per_second[REPLAY_TAKEN][player(target)][second] += record.amount;

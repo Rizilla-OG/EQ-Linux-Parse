@@ -506,6 +506,7 @@ int main (int argc, char **argv)
 		else if (!strcmp(option, "--shot"))			shot_dir = value;
 		else if (!strcmp(option, "--fight"))		fight_arg = atoi(value);
 		else if (!strcmp(option, "--tab"))			tab_arg = atoi(value);
+		else if (!strcmp(option, "--replay-mode"))	UI_ReplaySetMode(atoi(value));
 		else if (!strcmp(option, "--person"))		person_arg = value;
 		else if (!strcmp(option, "--player"))		player_arg = value;
 		else if (!strcmp(option, "--fights"))		fights_arg = value;

@@ -104,7 +104,7 @@ input[type=range]{width:100%;accent-color:#e8aa40;margin:10px 0 2px}
 <button id="fwd" aria-label="One second forward">1s &#9654;</button>
 <span id="speeds"></span>
 <label class="dim" for="mode">Show</label>
-<select id="mode"><option value="0">Damage</option><option value="1">Healing</option><option value="2">Damage taken</option><option value="3">Damage by spell</option><option value="4">Healing by spell</option><option value="5">What each did</option><option value="6">Casts</option></select>
+<select id="mode"><option value="0">Damage</option><option value="1">Healing</option><option value="2">Damage taken</option><option value="3">Damage by ability</option><option value="4">Healing by spell</option><option value="5">What each did</option><option value="6">Casts</option></select>
 <span class="clock" id="clock"></span>
 </div>
 <label class="dim" for="scrub" style="position:absolute;left:-9999px">Fight time</label>
@@ -127,7 +127,7 @@ const char	*const PAGE_BOTTOM = R"PAGE(</script>
 (function () {
 	var data = JSON.parse(document.getElementById('data').textContent);
 	var last = data.seconds - 1;
-	var modeNames = ['Damage', 'Healing', 'Damage taken', 'Damage by spell', 'Healing by spell', 'What each did', 'Casts'];
+	var modeNames = ['Damage', 'Healing', 'Damage taken', 'Damage by ability', 'Healing by spell', 'What each did', 'Casts'];
 	var DOING = 5, CASTS = 6;
 	// what each did: bits per player per second (1 melee, 2 spell, 4 heal, 8 pet, 16 DoT)
 	var actBits = [1, 1, 2, 2, 4, 8, 16];
