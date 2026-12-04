@@ -29,6 +29,9 @@ struct ability_stats_t
 };
 
 // everything one person (player or NPC) did in one fight
+// gaps between swings up to this long are still "in melee" (slow weapons, hasted or not)
+const int	MELEE_GAP = 6;
+
 struct combatant_t
 {
 	bool		is_npc;
@@ -42,6 +45,10 @@ struct combatant_t
 	int64_t		dmg_ds;
 	int32_t		hits;
 	int32_t		swings_missed;		// own swings that missed or were avoided
+	int32_t		melee_seconds;		// time spent swinging: gaps of up to MELEE_GAP between own swings count whole
+	time_t		last_swing;			// (not saved) the last own swing, for melee_seconds
+	int32_t		too_far;			// "Your target is too far away" (the logging character only)
+	int32_t		no_sight;			// "You cannot see your target."
 	int32_t		crits;
 	int32_t		max_hit;
 	std::string	max_hit_with;

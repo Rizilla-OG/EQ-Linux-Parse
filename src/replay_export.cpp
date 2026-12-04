@@ -110,7 +110,7 @@ input[type=range]{width:100%;accent-color:#e8aa40;margin:10px 0 2px}
 <label class="dim" for="scrub" style="position:absolute;left:-9999px">Fight time</label>
 <input id="scrub" type="range" min="0" step="1">
 <div class="marks" id="marks"></div>
-<div class="legend"><span style="color:#e8604f">&#9646;</span> a death &nbsp; <span style="color:#b07ae8">&#9646;</span> the mob casting &nbsp; (click a mark to jump)</div>
+<div class="legend"><span style="color:#e8604f">&#9646;</span> a death &nbsp; <span style="color:#b07ae8">&#9646;</span> the mob casting &nbsp; <span style="color:#5fc98a">&#9646;</span> your discipline &nbsp; (click a mark to jump)</div>
 <div class="cols">
 <div class="meter"><div class="row head" id="head"><span>#</span><span id="what">Damage so far</span><span>Total</span><span>Last 10s</span><span></span></div><div id="rows"></div></div>
 <div class="side">
@@ -250,7 +250,7 @@ const char	*const PAGE_BOTTOM = R"PAGE(</script>
 	data.marks.forEach(function (m) {
 		var b = add(el('marks'), 'button');
 		b.style.left = (100 * m[0] / Math.max(1, last)) + '%';
-		b.style.background = m[1] === 0 ? '#e8604f' : '#b07ae8';
+		b.style.background = m[1] === 0 ? '#e8604f' : m[1] === 2 ? '#5fc98a' : '#b07ae8';
 		b.title = clock(m[0]) + '  ' + m[2];
 		b.setAttribute('aria-label', b.title);
 		b.onclick = function () { t = m[0]; playing = false; draw(); };
@@ -456,7 +456,7 @@ std::string Replay_ExportData (const replay_t &replay, const record_store_t &sto
 	for (const replay_mark_entry_t &mark : replay.marks)
 	{
 		json_t	row = Array();
-		row.items = { Number(mark.second), Number(mark.kind == MARK_DEATH ? 0 : 1), Text(mark.label) };
+		row.items = { Number(mark.second), Number(mark.kind), Text(mark.label) };
 		marks.items.push_back(row);
 	}
 	set("marks", marks);

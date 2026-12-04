@@ -12,6 +12,7 @@
 #include "trigger.h"
 
 #include <algorithm>
+#include <deque>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -77,6 +78,31 @@ void Alerts_Init ()
 		fprintf(stderr, "speech: %s\n", Speech_Problem().c_str());
 }
 
+// eqlp: melee range coach. Three "too far away" (or "cannot see your
+// target") in 6 s means you're out of reach for real, not one swing off:
+// say so, at most every 15 s per kind.
+void RangeCoach (const log_event_t &event, uint64_t now_ms)
+{
+	const uint64_t	WINDOW_MS = 6000, QUIET_MS = 15000;
+	const int		FAILS_TO_SPEAK = 3;
+	static std::deque<uint64_t>	fails[2];		// ATTACK_TOO_FAR, ATTACK_NO_SIGHT
+	static uint64_t				said_at[2];
+	if (!cfg.range_coach || event.miss > ATTACK_NO_SIGHT)
+		return;
+	std::deque<uint64_t>	&recent = fails[event.miss];
+	recent.push_back(now_ms);
+	while (!recent.empty() && now_ms - recent.front() > WINDOW_MS)
+		recent.pop_front();
+	if ((int)recent.size() < FAILS_TO_SPEAK || (said_at[event.miss] && now_ms - said_at[event.miss] < QUIET_MS))
+		return;
+	said_at[event.miss] = now_ms;
+	recent.clear();
+	if (event.miss == ATTACK_TOO_FAR)
+		Alerts_Test("Too far: get closer", "too far", "", 2);
+	else
+		Alerts_Test("Can't see your target", "can't see", "", 2);
+}
+
 void Alerts_Shutdown ()
 {
 	Buffs_Save();
@@ -138,6 +164,8 @@ void Alerts_OnLine (const char *line, int len, bool live, const log_event_t *eve
 	uint64_t	now = SDL_GetTicks();
 	if (live)
 		Trig_Line(&trigger_engine, line, len, now);
+	if (live && event->type == EV_ATTACK_FAIL)
+		RangeCoach(*event, now);
 	if (live)
 		Fct_Event(*event, now);
 	Buffs_Line(line, len, *event, live);

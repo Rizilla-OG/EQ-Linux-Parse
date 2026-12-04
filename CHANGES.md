@@ -12,6 +12,9 @@ Each heading is a release, and matches its tag on GitHub
 - `--replay-mode N` picks the Replay tab's view for screenshots.
 - Removed the automatic mob spell alerts (the Mob spells tab and its learned "next cast" timers). Mob casts are timed by your triggers only.
 - Buff timers are only for your own beneficial spells: ones you cast (a "You begin casting" line just before), and self-only ones like disciplines. Their length is the spell file's; nothing is learned any more (the Learned lengths settings are gone). Buffs others put on you are left to triggers.
+- Melee range coach: three "Your target is too far away" (or "You cannot see your target") in 6 s and it says "too far" (or "can't see"), at most every 15 s. On in Settings > Timers > Melee.
+- Melee uptime: a player's breakdown shows how much of the fight they spent swinging, and for you how many swings failed for range or sight. Kept in history.
+- Your disciplines are green marks on the Replay tab's scrub bar (and in exported replays).
 
 ## v0.2.0 (beta), 2026-11-29
 

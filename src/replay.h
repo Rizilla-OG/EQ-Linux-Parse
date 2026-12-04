@@ -3,7 +3,8 @@
 // Built once from the open log's event records: each player's running total
 // of damage, healing and damage taken at the end of every second, the fight's
 // events in order (by their record, so the text is made only when shown),
-// and marks for deaths and the mob's spell casts. Scrubbing is then a lookup.
+// and marks for deaths and the mob's spell casts (the app adds your
+// disciplines: they need the spell data). Scrubbing is then a lookup.
 //
 // The log stamps whole seconds, so events inside one second keep log order
 // but no finer timing; there is no mob health in the log.
@@ -32,6 +33,7 @@ enum replay_mark_t
 {
 	MARK_DEATH,			// a player died
 	MARK_MOB_CAST,		// the mob began casting
+	MARK_MY_DISC,		// you started a discipline (or other self-only buff); added by the app
 };
 
 // what a player did, for "What each did": their own swings and spells,

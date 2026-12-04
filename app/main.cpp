@@ -545,7 +545,7 @@ int main (int argc, char **argv)
 	}
 
 	// open the log: command line, then saved path, then newest live log.
-	// The line hook goes in first so the backlog teaches the mob spell timers.
+	// The line hook goes in first so the backlog reaches spawns, buffs and the rest.
 	session_t			&session = app_session;
 	std::string			path = !log_arg.empty() ? log_arg : !cfg.log_path.empty() ? cfg.log_path : Session_FindLiveLog();
 	std::string			pets_path = Cfg_Dir() + "/pets.txt";

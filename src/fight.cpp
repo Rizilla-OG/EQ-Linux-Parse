@@ -28,6 +28,16 @@ void AddAbility (std::unordered_map<std::string, ability_stats_t> &map, const st
 		ability.max = amount;
 }
 
+// a swing of their own (hit or miss): counts toward their melee time
+void MarkSwing (combatant_t &person, time_t when)
+{
+	if (person.last_swing && when >= person.last_swing && when - person.last_swing <= MELEE_GAP)
+		person.melee_seconds += (int32_t)(when - person.last_swing);
+	else if (when != person.last_swing)
+		person.melee_seconds += 1;
+	person.last_swing = when;
+}
+
 void MarkActive (combatant_t &person, time_t when)
 {
 	if (!person.first_active)
@@ -171,6 +181,9 @@ void AddCombatant (combatant_t &dst, const combatant_t &src, const std::string &
 	dst.dmg_ds += src.dmg_ds;
 	dst.hits += src.hits;
 	dst.swings_missed += src.swings_missed;
+	dst.melee_seconds += src.melee_seconds;
+	dst.too_far += src.too_far;
+	dst.no_sight += src.no_sight;
 	dst.crits += src.crits;
 	if (src.max_hit > dst.max_hit)
 	{
@@ -418,6 +431,17 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	bool		source_npc = !source.empty() && !Fight_IsPlayerName(source.c_str());
 	bool		target_npc = !target.empty() && !Fight_IsPlayerName(target.c_str());
 
+	// couldn't swing: counted on the fight you were last in (none open: ignored)
+	if (event->type == EV_ATTACK_FAIL)
+	{
+		fight_t	*fight = LastActive(log);
+		if (fight && event->miss == ATTACK_TOO_FAR)
+			Person(*fight, source).too_far++;
+		else if (fight && event->miss == ATTACK_NO_SIGHT)
+			Person(*fight, source).no_sight++;
+		return;
+	}
+
 	if (IsDamage(event->type) || event->type == EV_MISS)
 	{
 		// DoTs still ticking from (or landing on) a corpse aren't a fight
@@ -437,6 +461,9 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 		fight->end = event->when;
 		Record(log, fight->serial, event, source, target);
 
+		// own swings (not a pet's, which fold into the owner) time melee
+		if ((event->type == EV_MELEE || event->type == EV_MISS) && source == event->source)
+			MarkSwing(Person(*fight, source), event->when);
 		if (event->type == EV_MISS)
 		{
 			Person(*fight, source).swings_missed++;
