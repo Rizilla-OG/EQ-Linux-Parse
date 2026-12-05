@@ -29,6 +29,15 @@ enum event_type_t : uint8_t
 	EV_RESIST,		// "You resist a guard's Root!" / "Arbiter Korazhk resisted your Strike!" -- source caster, target resister
 	EV_TAUNT,		// "X has captured Y's attention!" -- result (taunt_result_t) in miss
 	EV_LOGON,		// "Logging to 'eqlog.txt' is now *ON*." -- session marker
+	EV_ATTACK_FAIL,	// "Your target is too far away, get closer!" -- why (attack_fail_t) in miss, source = you
+};
+
+// why you couldn't swing, for EV_ATTACK_FAIL
+enum attack_fail_t : uint8_t
+{
+	ATTACK_TOO_FAR,		// "Your target is too far away, get closer!"
+	ATTACK_NO_SIGHT,	// "You cannot see your target."
+	ATTACK_NO_TARGET,	// "You must first click on the being you wish to attack!"
 };
 
 // how a swing failed, for EV_MISS

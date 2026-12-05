@@ -34,6 +34,7 @@ config_t	cfg =
 	"Clarity=Clarity,Clarity II,Boon of the Clear Mind,Gift of Pure Thought;"
 	"SoW=Spirit of Wolf",
 	true,
+	true,
 };
 
 namespace
@@ -93,6 +94,7 @@ const cfg_key_t	cfg_keys[] =
 	{ "setup_done", 'b', &cfg.setup_done },
 	{ "buff_check", 's', &cfg.buff_check },
 	{ "close_to_tray", 'b', &cfg.close_to_tray },
+	{ "range_coach", 'b', &cfg.range_coach },
 	{ "fct_on", 'b', &cfg.fct_on },
 	{ "fct_x", 'i', &cfg.fct_x },				{ "fct_y", 'i', &cfg.fct_y },
 	{ "fct_w", 'i', &cfg.fct_w },				{ "fct_h", 'i', &cfg.fct_h },

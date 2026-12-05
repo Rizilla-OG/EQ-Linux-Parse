@@ -51,6 +51,8 @@ struct recent_cast_t
 };
 
 std::deque<recent_cast_t>	recent_casts;
+std::vector<disc_mark_t>	disc_marks;		// in log order
+const size_t				DISC_MARKS_MOST = 20000;
 
 // your last cast, waiting to see whom it lands on
 struct my_cast_t
@@ -133,6 +135,11 @@ int PickOwnSpell (const std::vector<int> &candidates, time_t when)
 }
 }
 
+const std::vector<disc_mark_t> &Buffs_DiscMarks ()
+{
+	return disc_marks;
+}
+
 const spell_db_t &Spells_Db ()
 {
 	return db;
@@ -147,6 +154,7 @@ void Buffs_Init (const std::string &log_path)
 {
 	active_buffs.clear();
 	recent_casts.clear();
+	disc_marks.clear();
 	target_timers.clear();
 	frozen_checked = 0;
 	was_frozen = false;
@@ -470,6 +478,12 @@ void Buffs_Line (const char *line, int len, const log_event_t &event, bool live)
 			return;
 		const spell_info_t	&spell = db.spells[picked];
 		Pref(spell);
+		if (spell.self_only)
+		{
+			if (disc_marks.size() >= DISC_MARKS_MOST)
+				disc_marks.erase(disc_marks.begin(), disc_marks.begin() + DISC_MARKS_MOST / 4);
+			disc_marks.push_back({ event.when, spell.name });
+		}
 		int	length = spell.seconds;
 		active_buffs.erase(std::remove_if(active_buffs.begin(), active_buffs.end(),
 			[&](const active_buff_t &b) { return b.name == spell.name; }), active_buffs.end());

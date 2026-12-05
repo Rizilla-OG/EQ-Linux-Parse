@@ -17,6 +17,7 @@ namespace
 {
 const ImVec4	color_self(1.00f, 0.80f, 0.30f, 1.0f);	// the logging character, gold
 const ImVec4	color_dim(0.60f, 0.62f, 0.66f, 1.0f);
+const ImVec4	color_warn(0.95f, 0.55f, 0.35f, 1.0f);	// out of range, can't see
 const ImU32		bar_color = IM_COL32(60, 110, 190, 120);
 const ImU32		bar_color_self = IM_COL32(200, 150, 40, 140);
 const int64_t	SMALL_FIGHT_DAMAGE = 1000;		// stray AE ticks and one-hit pulls
@@ -520,6 +521,20 @@ void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 	{
 		ImGui::SameLine();
 		ImGui::Checkbox("By type", &damage_by_type);
+		// eqlp: melee uptime, and how often the swing failed for range or sight
+		if (person.melee_seconds > 0)
+		{
+			int	fight_seconds = std::max(1, view->fight.Seconds());
+			ImGui::SameLine(0, 20);
+			ImGui::TextColored(color_dim, "melee %d%% of the fight", std::min(100, 100 * person.melee_seconds / fight_seconds));
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%d s swinging of %d s (gaps of up to %d s between swings count)", person.melee_seconds, fight_seconds, MELEE_GAP);
+		}
+		if (person.too_far || person.no_sight)
+		{
+			ImGui::SameLine(0, 20);
+			ImGui::TextColored(color_warn, "too far %d, can't see %d", person.too_far, person.no_sight);
+		}
 	}
 	ImGuiTableFlags	flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV
 		| ImGuiTableFlags_SizingStretchProp;

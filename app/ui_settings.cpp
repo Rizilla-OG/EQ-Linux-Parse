@@ -172,6 +172,8 @@ void Voice ()
 
 void Timers ()
 {
+	ImGui::SeparatorText("Melee");
+	Check("Range coach", &cfg.range_coach, "Says \"too far\" (or \"can't see\") when your swings keep failing for it: 3 times in 6 s.");
 	ImGui::SeparatorText("Your spells");
 	Check("Recast timers", &cfg.recast_timers, "Bars until your spells and disciplines (10 s reuse or more) are ready again.");
 	Check("Say when they're ready", &cfg.recast_speak, "Spoken for reuses of a minute or more.");

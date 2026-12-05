@@ -79,6 +79,7 @@ struct config_t
 	bool		setup_done;			// the first-run setup was finished (or settings existed before it)
 	std::string	buff_check;			// key buffs: "Haste=Celerity,Swift Like the Wind;SoW=Spirit of Wolf"
 	bool		close_to_tray;		// closing the main window hides it to the tray (when there is one)
+	bool		range_coach;		// say "too far" / "can't see" when your swings keep failing
 };
 
 extern config_t	cfg;
@@ -421,6 +422,14 @@ struct buff_pref_t
 };
 
 void	Buffs_Init (const std::string &log_path);	// loads the spell data next to the log
+
+// your disciplines (self-only buffs), whole log, for the Replay tab's marks
+struct disc_mark_t
+{
+	time_t		when;
+	std::string	name;
+};
+const std::vector<disc_mark_t>	&Buffs_DiscMarks ();
 void	Buffs_Line (const char *line, int len, const log_event_t &event, bool live);
 void	Buffs_Tick (bool speak);
 void	Buffs_Save ();

@@ -354,6 +354,14 @@ void UI_Replay (const session_t *session, const view_t *view)
 	{
 		std::string	shown = replay.fight + "|" + std::to_string(replay.start);
 		Replay_Build(store, { fight.name, fight.start, fight.end, fight.Serials() }, OwnerOf, IsPlayer, &replay);
+		// eqlp: your disciplines as marks (log order, so stop past the end)
+		for (const disc_mark_t &disc : Buffs_DiscMarks())
+		{
+			if (disc.when > fight.end)
+				break;
+			if (disc.when >= fight.start)
+				replay.marks.push_back({ (int)(disc.when - fight.start), MARK_MY_DISC, disc.name });
+		}
 		if (shown != fight.name + "|" + std::to_string(fight.start))
 		{
 			replay_time = replay.seconds - 1;		// a new fight opens at its end; Play starts it over
@@ -468,7 +476,8 @@ void UI_Replay (const session_t *session, const view_t *view)
 	{
 		const replay_mark_entry_t	&mark = replay.marks[index];
 		float	x = marks_at.x + grab + (bar_width - 2 * grab) * mark.second / std::max(1, replay.seconds - 1);
-		ImU32	color = mark.kind == MARK_DEATH ? IM_COL32(232, 96, 79, 255) : IM_COL32(176, 122, 232, 255);
+		ImU32	color = mark.kind == MARK_DEATH ? IM_COL32(232, 96, 79, 255)
+			: mark.kind == MARK_MY_DISC ? IM_COL32(95, 201, 138, 255) : IM_COL32(176, 122, 232, 255);
 		draw->AddRectFilled(ImVec2(x - 3, marks_at.y), ImVec2(x + 3, marks_at.y + 12), color, 1.0f);
 		ImGui::SetCursorScreenPos(ImVec2(x - 4, marks_at.y));
 		ImGui::PushID((int)index);
@@ -482,7 +491,7 @@ void UI_Replay (const session_t *session, const view_t *view)
 		ImGui::PopID();
 	}
 	ImGui::SetCursorScreenPos(ImVec2(marks_at.x, marks_at.y + 16));
-	ImGui::TextDisabled("marks: red a death, purple the mob casting (click one to jump)");
+	ImGui::TextDisabled("marks: red a death, purple the mob casting, green your discipline (click one to jump)");
 
 	int	second = (int)replay_time;
 

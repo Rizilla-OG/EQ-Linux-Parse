@@ -295,6 +295,49 @@ void TestDamageKinds ()
 	Fight_ResetNames();
 }
 
+// melee range coach: "too far" lines, time spent swinging
+void TestMeleeCoach ()
+{
+	printf("melee coach\n");
+	Log_SetPlayer("Tester");
+	log_event_t	ev = Parse("Your target is too far away, get closer!");
+	CHECK_EQ(ev.type, EV_ATTACK_FAIL);
+	CHECK_EQ(ev.miss, (uint8_t)ATTACK_TOO_FAR);
+	CHECK_EQ(ev.source, "Tester");
+	CHECK_EQ(Parse("You cannot see your target.").miss, (uint8_t)ATTACK_NO_SIGHT);
+	CHECK_EQ(Parse("You must first click on the being you wish to attack!").miss, (uint8_t)ATTACK_NO_TARGET);
+
+	// no fight open: ignored; in a fight: counted on it
+	fight_log_t	*log = new fight_log_t();
+	Fight_Init(log);
+	auto	feed = [&](const char *body, int second)
+	{
+		std::string	line = Line(body, second) + "\n";
+		log_event_t	event;
+		Log_ParseLine(line.c_str(), (int)line.size(), &event);
+		Fight_Feed(log, &event);
+	};
+	feed("Your target is too far away, get closer!", 0);
+	CHECK(log->open.empty());
+	feed("You punch a test rat for 10 points of damage.", 1);		// swings at 1, 3, 5: 1 + 2 + 2 = 5 s
+	feed("You try to punch a test rat, but miss!", 3);
+	feed("You punch a test rat for 10 points of damage.", 5);
+	feed("Your target is too far away, get closer!", 6);
+	feed("Your target is too far away, get closer!", 7);
+	feed("You cannot see your target.", 8);
+	feed("You punch a test rat for 10 points of damage.", 20);		// 15 s gap: out of melee, counts 1
+	CHECK(!log->open.empty());
+	if (!log->open.empty())
+	{
+		const combatant_t	&me = log->open[0].people["Tester"];
+		CHECK_EQ(me.melee_seconds, 6);
+		CHECK_EQ(me.too_far, 2);
+		CHECK_EQ(me.no_sight, 1);
+	}
+	delete log;
+	Fight_ResetNames();
+}
+
 void TestFights ()
 {
 	printf("fights\n");
@@ -1316,8 +1359,14 @@ void TestBuffCasters ()
 	Feed("You assume a test stance.", 0, 20);
 	CHECK(!active_buffs.empty() && active_buffs.back().name == "Test Stance Discipline");
 	CHECK_EQ(length(), 30);
+	CHECK(!Buffs_DiscMarks().empty() && Buffs_DiscMarks().back().name == "Test Stance Discipline");
+	size_t	marks_before = Buffs_DiscMarks().size();
+	Feed("You begin casting Test Wolf.", 1, 20);
+	Feed("You feel the spirit of the test wolf.", 2, 20);
+	CHECK_EQ(Buffs_DiscMarks().size(), marks_before);		// a cast buff isn't a discipline mark
 	Feed("Your test stance fades.", 30, 20);
-	CHECK(active_buffs.empty());
+	CHECK(active_buffs.size() == 1 && active_buffs[0].name == "Test Wolf");
+	active_buffs.clear();
 
 	// your spells on others: always the spell file's 24 s
 	auto	mez_length = [] { return target_timers.empty() ? -1 : (int)(target_timers.back().end - target_timers.back().start); };
@@ -1391,6 +1440,9 @@ void TestHistory ()
 	p.max_hit_with = "slash";
 	p.avoided[MISS_PARRY] = 3;
 	p.heal_out = 40;
+	p.melee_seconds = 50;
+	p.too_far = 4;
+	p.no_sight = 1;
 	p.damage_by["slash"] = { 600, 10, 2, 90 };
 	a.people["Big Boss"].is_npc = true;
 
@@ -1408,6 +1460,9 @@ void TestHistory ()
 	CHECK_EQ(b.people["Bob"].max_hit_with, "slash");
 	CHECK_EQ(b.people["Bob"].avoided[MISS_PARRY], 3);
 	CHECK_EQ(b.people["Bob"].damage_by["slash"].crits, 2);
+	CHECK_EQ(b.people["Bob"].melee_seconds, 50);
+	CHECK_EQ(b.people["Bob"].too_far, 4);
+	CHECK_EQ(b.people["Bob"].no_sight, 1);
 	CHECK(b.people["Big Boss"].is_npc);
 	CHECK(Fight_Read(f, &b));
 	CHECK(!Fight_Read(f, &b));
@@ -1586,6 +1641,7 @@ int main (int argc, char **argv)
 
 	TestParser();
 	TestDamageKinds();
+	TestMeleeCoach();
 	TestFights();
 	TestTriggers();
 	TestImport();

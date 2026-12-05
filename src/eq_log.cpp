@@ -835,6 +835,24 @@ bool Log_ParseLine (const char *line, int len, log_event_t *out)
 		return true;
 	}
 
+	// eqlp: you couldn't swing (melee range coach, uptime)
+	static const struct { const char *text; attack_fail_t why; } attack_fails[] =
+	{
+		{ "Your target is too far away, get closer!", ATTACK_TOO_FAR },
+		{ "You cannot see your target.", ATTACK_NO_SIGHT },
+		{ "You must first click on the being you wish to attack!", ATTACK_NO_TARGET },
+	};
+	for (const auto &fail : attack_fails)
+	{
+		if (!strcmp(body, fail.text))
+		{
+			out->type = EV_ATTACK_FAIL;
+			out->miss = fail.why;
+			CopyName(out->source, "You", 3);
+			return true;
+		}
+	}
+
 	// chat first: a quoted line can hold any of the shapes below
 	if (ParsePetOwner(body, body_len, out))
 		return true;
