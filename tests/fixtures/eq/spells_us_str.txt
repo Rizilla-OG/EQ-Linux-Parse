@@ -3,3 +3,4 @@
 2^^^You are test mesmerized.^ has been test mesmerized.^You are no longer test mesmerized.^
 3^^^^^^
 4^^^Your feet tap.^ taps along.^The tapping fades.^
+5^^^You assume a test stance.^ assumes a test stance.^Your test stance fades.^

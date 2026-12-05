@@ -172,8 +172,6 @@ void Voice ()
 
 void Timers ()
 {
-	ImGui::SeparatorText("Mob spells");
-	Check("Mob spell alerts", &cfg.auto_cast, "When a named mob begins casting, its spell is timed from the game's spell file, no trigger needed.");
 	ImGui::SeparatorText("Your spells");
 	Check("Recast timers", &cfg.recast_timers, "Bars until your spells and disciplines (10 s reuse or more) are ready again.");
 	Check("Say when they're ready", &cfg.recast_speak, "Spoken for reuses of a minute or more.");
@@ -200,23 +198,6 @@ void Buffs ()
 		trigger_editor_open = true;
 	ImGui::SameLine();
 	Help("(the Buffs tab of the trigger editor)");
-	ImGui::SeparatorText("Learned lengths");
-	Help("How long buffs really last is learned as they fade: each caster's buffs on you (their gear and AAs change it), "
-		"and your own spells on others. After a gear upgrade, reset to learn them again.");
-	ImGui::Text("Buffs on you: %d learned", Buffs_LearnedOnYou());
-	ImGui::SameLine();
-	if (ImGui::SmallButton("Reset##onyou"))
-	{
-		Buffs_ResetOnYou();
-		Buffs_Save();
-	}
-	ImGui::Text("Your spells on others (%s): %d learned", Log_Player(), Buffs_LearnedMine());
-	ImGui::SameLine();
-	if (ImGui::SmallButton("Reset##mine"))
-	{
-		Buffs_ResetMine();
-		Buffs_Save();
-	}
 	ImGui::SeparatorText("Zones that stop buffs");
 	ImGui::SetNextItemWidth(-1);
 	ImGui::InputText("##frozen", &cfg.frozen_zones);

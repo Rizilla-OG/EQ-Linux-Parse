@@ -88,6 +88,7 @@ bool Spells_Load (spell_db_t *db, const std::string &eq_dir)
 		spell.name = field[1];
 		spell.seconds = seconds;
 		spell.beneficial = atoi(field[28]) != 0;
+		spell.self_only = atoi(field[30]) == 6;
 		spell.recast_ms = atoi(field[10]);
 		spell.class_mask = mask;
 		index_of[spell.id] = (int)db->spells.size();

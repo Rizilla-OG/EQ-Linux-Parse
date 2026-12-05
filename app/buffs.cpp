@@ -1,13 +1,12 @@
-// buffs.cpp -- timers for buffs (and debuffs) on you, from EQ's spell data.
+// buffs.cpp -- timers for your own buffs and disciplines, from EQ's spell data.
 //
-// When a log line is exactly a spell's "lands on you" text, that spell's
-// timer starts; when it is the spell's "wears off" text, it ends. Shortly
-// before a timer runs out, "<buff> fading" is said and shown; bars on the
-// alerts window are an option. Many
-// spells share one text, so a spell someone began casting in the last
-// 15 s wins; otherwise the longest lasting candidate. A bar that ran its
-// course teaches the real length on you (focus items and AAs stretch
-// buffs), kept in buffs.txt with the per-buff choices.
+// When a log line is exactly a spell's "lands on you" text and the spell is
+// yours (you began casting it just before, or it's self-only: disciplines,
+// self buffs), its timer starts, as long as the spell file says; the spell's
+// "wears off" text ends it. Shortly before a timer runs out, "<buff> fading"
+// is said and shown; bars on the alerts window are an option. Buffs others
+// put on you get no timer here: triggers time those. Choices per buff are
+// kept in buffs.txt.
 //
 // Times here are on the log's clock (local time read as UTC, like the
 // stamps), so buffs from before a restart come back with the right time left.
@@ -40,7 +39,7 @@ bool			was_frozen;
 std::string		buffs_zone;			// where you are, from Buffs_SetZone
 std::string		db_dir;
 bool			dirty;
-std::map<std::string, buff_pref_t>	prefs;	// spell name -> choices and learned length
+std::map<std::string, buff_pref_t>	prefs;	// spell name -> bar / voice choices
 std::map<std::string, worn_pref_t>	worn;	// your spells wearing off others -> alert or not
 bool								worn_dirty;
 
@@ -51,54 +50,6 @@ struct recent_cast_t
 	std::string	caster;		// who began casting it
 };
 
-// how long a buff really lasts depends on who cast it (their level, focus
-// items, AAs): learned per caster, "spell|caster" lower-case -> seconds
-std::map<std::string, int>	caster_lengths;
-bool						caster_dirty;
-
-std::string CasterKey (const std::string &spell, const std::string &caster)
-{
-	return Str_Lower(spell) + "|" + Str_Lower(caster);
-}
-
-// how long your spells really last on others (your focus items and AAs
-// stretch them): the longest believable run seen, per character and spell,
-// "caster|spell" lower-case -> seconds. Longest, because a mez broken by
-// damage or a slow dispelled ends early.
-std::map<std::string, int>	my_lengths;
-bool						my_lengths_dirty;
-
-std::string MyKey (const std::string &spell)
-{
-	return Str_Lower(Log_Player()) + "|" + Str_Lower(spell);
-}
-
-int MyLength (const spell_info_t &spell)
-{
-	auto	known = my_lengths.find(MyKey(spell.name));
-	return known != my_lengths.end() && known->second > 0 ? known->second : spell.seconds;
-}
-
-// a spell of yours wore off someone: learn from how long it ran
-void LearnMyLength (const target_timer_t &timer, time_t worn_at)
-{
-	auto	found = db.by_name.find(Str_Lower(timer.spell));
-	if (found == db.by_name.end())
-		return;
-	int	data = 0;
-	for (int index : found->second)
-		data = std::max(data, db.spells[index].seconds);
-	int	lasted = (int)(worn_at - timer.start);
-	// under half the data: broken early; over 2.5x: not this cast's fade
-	if (data <= 0 || lasted < data / 2 || lasted > data * 5 / 2)
-		return;
-	int	&known = my_lengths[MyKey(timer.spell)];
-	if (lasted > known)
-	{
-		known = lasted;
-		my_lengths_dirty = true;
-	}
-}
 std::deque<recent_cast_t>	recent_casts;
 
 // your last cast, waiting to see whom it lands on
@@ -117,8 +68,6 @@ bool									target_dirty;
 std::string FilePath ()	{ return Cfg_Dir() + "/buffs.txt"; }
 std::string TargetPath ()	{ return Cfg_Dir() + "/spells_on_others.txt"; }
 std::string WornPath ()	{ return Cfg_Dir() + "/worn_off.txt"; }
-std::string CasterPath ()	{ return Cfg_Dir() + "/buff_casters.txt"; }
-std::string MyLengthsPath ()	{ return Cfg_Dir() + "/my_spell_lengths.txt"; }		// how long your spells last on others		// how long each caster's buffs last
 
 // "Your Spirit of Wolf spell has worn off of Fennick." -> spell, target
 bool ParseWornOff (const std::string &body, std::string *spell, std::string *target)
@@ -150,61 +99,37 @@ buff_pref_t &Pref (const spell_info_t &spell)
 	return pref;
 }
 
-// which of the spells sharing a landing text this is, and who cast it
-// ("" when no cast of it was seen just before)
-int PickSpell (const std::vector<int> &candidates, time_t when, std::string *caster)
+// eqlp: timers only for your own beneficial spells. Of the spells that
+// land with this text: one you began casting just before wins; else, when
+// all of them are self-only (disciplines, self AAs: no cast line, and nobody
+// else can put them on you), the longest. Anything else may be someone
+// else's: -1, no timer (a trigger can time it).
+int PickOwnSpell (const std::vector<int> &candidates, time_t when)
 {
-	caster->clear();
-	// a matching cast just before wins, newest first
 	for (auto it = recent_casts.rbegin(); it != recent_casts.rend(); ++it)
 	{
 		if (when - it->when > CAST_MEMORY)
 			break;
-		for (int i : candidates)
+		if (it->caster != Log_Player())
+			continue;
+		for (int index : candidates)
 		{
-			if (Str_Lower(db.spells[i].name) == it->spell)
-			{
-				*caster = it->caster;
-				return i;
-			}
+			if (db.spells[index].beneficial && Str_Lower(db.spells[index].name) == it->spell)
+				return index;
 		}
 	}
-	// else the longest lasting one that isn't an NPC-only copy
+	// no cast line: only when every spell with this text is a self-only buff
+	// ("You feel your life force drain away." is also a mob's lifetap)
 	int	best = -1;
-	for (int i : candidates)
+	for (int index : candidates)
 	{
-		const spell_info_t	&spell = db.spells[i];
-		if (!strncmp(spell.name.c_str(), "NPC ", 4))
-			continue;
+		const spell_info_t	&spell = db.spells[index];
+		if (!spell.beneficial || !spell.self_only)
+			return -1;
 		if (best < 0 || spell.seconds > db.spells[best].seconds)
-			best = i;
+			best = index;
 	}
-	return best >= 0 ? best : candidates[0];
-}
-
-// the caster's own learned length; caster unknown: the shortest anyone's
-// lasted (an early warning beats a late one); then any learned, then the data
-int Length (const spell_info_t &spell, const std::string &caster)
-{
-	if (!caster.empty())
-	{
-		auto	mine = caster_lengths.find(CasterKey(spell.name, caster));
-		if (mine != caster_lengths.end())
-			return mine->second;
-	}
-	std::string	prefix = Str_Lower(spell.name) + "|";
-	int			shortest = 0;
-	for (auto it = caster_lengths.lower_bound(prefix); it != caster_lengths.end() && !it->first.compare(0, prefix.size(), prefix); ++it)
-	{
-		if (!shortest || it->second < shortest)
-			shortest = it->second;
-	}
-	if (shortest)
-		return shortest;
-	auto	it = prefs.find(spell.name);
-	if (it != prefs.end() && it->second.learned > 0)
-		return it->second.learned;
-	return spell.seconds;
+	return best;
 }
 }
 
@@ -291,47 +216,7 @@ void Buffs_Init (const std::string &log_path)
 		fclose(wf);
 	}
 
-	// character \t spell \t seconds
-	FILE	*mine = fopen(MyLengthsPath().c_str(), "r");
-	if (mine)
-	{
-		char	text[512];
-		while (fgets(text, sizeof(text), mine))
-		{
-			text[strcspn(text, "\r\n")] = 0;
-			char	*first_tab = strchr(text, '\t');
-			char	*second_tab = first_tab ? strchr(first_tab + 1, '\t') : nullptr;
-			if (!second_tab)
-				continue;
-			*first_tab = *second_tab = 0;
-			int	seconds = atoi(second_tab + 1);
-			if (seconds > 0)
-				my_lengths[Str_Lower(text) + "|" + Str_Lower(first_tab + 1)] = seconds;
-		}
-		fclose(mine);
-	}
-
-	// spell \t caster \t seconds
-	FILE	*lengths = fopen(CasterPath().c_str(), "r");
-	if (lengths)
-	{
-		char	text[512];
-		while (fgets(text, sizeof(text), lengths))
-		{
-			text[strcspn(text, "\r\n")] = 0;
-			char	*first_tab = strchr(text, '\t');
-			char	*second_tab = first_tab ? strchr(first_tab + 1, '\t') : nullptr;
-			if (!second_tab)
-				continue;
-			*first_tab = *second_tab = 0;
-			int	seconds = atoi(second_tab + 1);
-			if (seconds > 0)
-				caster_lengths[CasterKey(text, first_tab + 1)] = seconds;
-		}
-		fclose(lengths);
-	}
-
-	// name \t bar \t speak \t learned seconds
+	// name \t bar \t speak (a 4th field, the old learned length, is ignored)
 	FILE	*file = fopen(FilePath().c_str(), "r");
 	if (!file)
 		return;
@@ -349,13 +234,12 @@ void Buffs_Init (const std::string &log_path)
 				field[n++] = p + 1;
 			}
 		}
-		if (n < 4)
+		if (n < 3)
 			continue;
 		buff_pref_t	&pref = prefs[field[0]];
 		pref.known = true;
 		pref.bar = atoi(field[1]) != 0;
 		pref.speak = atoi(field[2]) != 0;
-		pref.learned = atoi(field[3]);
 	}
 	fclose(file);
 }
@@ -374,71 +258,12 @@ void Buffs_Save ()
 				fprintf(file, "%s\t%d\n", spell.c_str(), pref.alert ? 1 : 0);
 		}))
 		worn_dirty = false;
-	if (my_lengths_dirty && File_WriteAtomic(MyLengthsPath(), [](FILE *file)
-		{
-			for (auto &[key, seconds] : my_lengths)
-			{
-				size_t	bar = key.find('|');
-				fprintf(file, "%s\t%s\t%d\n", key.substr(0, bar).c_str(), key.substr(bar + 1).c_str(), seconds);
-			}
-		}))
-		my_lengths_dirty = false;
-	if (caster_dirty && File_WriteAtomic(CasterPath(), [](FILE *file)
-		{
-			for (auto &[key, seconds] : caster_lengths)
-			{
-				size_t	bar = key.find('|');
-				fprintf(file, "%s\t%s\t%d\n", key.substr(0, bar).c_str(), key.substr(bar + 1).c_str(), seconds);
-			}
-		}))
-		caster_dirty = false;
 	if (dirty && File_WriteAtomic(FilePath(), [](FILE *file)
 		{
 			for (auto &[name, pref] : prefs)
-				fprintf(file, "%s\t%d\t%d\t%d\n", name.c_str(), pref.bar ? 1 : 0, pref.speak ? 1 : 0, pref.learned);
+				fprintf(file, "%s\t%d\t%d\n", name.c_str(), pref.bar ? 1 : 0, pref.speak ? 1 : 0);
 		}))
 		dirty = false;
-}
-
-// after new gear: forget learned lengths so they're learned again
-int Buffs_LearnedOnYou ()
-{
-	int	count = (int)caster_lengths.size();
-	for (auto &[name, pref] : prefs)
-		count += pref.learned > 0;
-	return count;
-}
-
-void Buffs_ResetOnYou ()
-{
-	caster_lengths.clear();
-	caster_dirty = true;
-	for (auto &[name, pref] : prefs)
-	{
-		if (pref.learned)
-		{
-			pref.learned = 0;
-			dirty = true;
-		}
-	}
-}
-
-// your spells on others: only the logging character's
-int Buffs_LearnedMine ()
-{
-	std::string	prefix = Str_Lower(Log_Player()) + "|";
-	int			count = 0;
-	for (auto &[key, seconds] : my_lengths)
-		count += !key.compare(0, prefix.size(), prefix);
-	return count;
-}
-
-void Buffs_ResetMine ()
-{
-	std::string	prefix = Str_Lower(Log_Player()) + "|";
-	for (auto it = my_lengths.begin(); it != my_lengths.end();)
-		it = it->first.compare(0, prefix.size(), prefix) ? std::next(it) : my_lengths.erase(it);
-	my_lengths_dirty = true;
 }
 
 void Buffs_SetDirty ()
@@ -554,11 +379,6 @@ void Buffs_Line (const char *line, int len, const log_event_t &event, bool live)
 				worn_dirty = true;
 			}
 			it->second.seen++;
-			for (const target_timer_t &timer : target_timers)
-			{
-				if (timer.spell == spell && timer.target == target)
-					LearnMyLength(timer, event.when);
-			}
 			target_timers.erase(std::remove_if(target_timers.begin(), target_timers.end(),
 				[&](const target_timer_t &t) { return t.spell == spell && t.target == target; }), target_timers.end());
 			if (live && cfg.buff_alerts && it->second.alert)
@@ -636,7 +456,7 @@ void Buffs_Line (const char *line, int len, const log_event_t &event, bool live)
 			pref.seen++;
 			target_timers.erase(std::remove_if(target_timers.begin(), target_timers.end(),
 				[&](const target_timer_t &t) { return t.spell == spell.name && t.target == target; }), target_timers.end());
-			target_timers.push_back({ spell.name, target, event.when, event.when + MyLength(spell), false, npc });
+			target_timers.push_back({ spell.name, target, event.when, event.when + spell.seconds, false, npc });
 			my_cast.landed = event.when;
 			return;
 		}
@@ -645,13 +465,15 @@ void Buffs_Line (const char *line, int len, const log_event_t &event, bool live)
 	auto	land = db.by_land.find(body);
 	if (land != db.by_land.end())
 	{
-		std::string			caster;
-		const spell_info_t	&spell = db.spells[PickSpell(land->second, event.when, &caster)];
+		int	picked = PickOwnSpell(land->second, event.when);
+		if (picked < 0)
+			return;
+		const spell_info_t	&spell = db.spells[picked];
 		Pref(spell);
-		int	length = Length(spell, caster);
+		int	length = spell.seconds;
 		active_buffs.erase(std::remove_if(active_buffs.begin(), active_buffs.end(),
 			[&](const active_buff_t &b) { return b.name == spell.name; }), active_buffs.end());
-		active_buffs.push_back({ spell.name, spell.fade, event.when, length > 0 ? event.when + length : 0, false, caster });
+		active_buffs.push_back({ spell.name, spell.fade, event.when, length > 0 ? event.when + length : 0, false, Log_Player() });
 		return;
 	}
 
@@ -663,28 +485,6 @@ void Buffs_Line (const char *line, int len, const log_event_t &event, bool live)
 			active_buff_t	&b = active_buffs[i];
 			if (b.fade != body)
 				continue;
-			// it ran its course: remember how long it really lasts on you
-			int			lasted = (int)(event.when - b.start);
-			int			expected = b.end ? (int)(b.end - b.start) : 0;
-			buff_pref_t	&pref = prefs[b.name];
-			// focus effects stretch buffs well under 2.5x; longer means a
-			// song or proc kept landing again and the fade came much later
-			const int	data = Buffs_DataLength(b.name);
-			bool		believable = lasted > 0 && expected > 0 && lasted >= expected / 2 && (data <= 0 || lasted <= data * 5 / 2);
-			if (believable && !b.caster.empty())
-			{
-				int	&known = caster_lengths[CasterKey(b.name, b.caster)];
-				if (known != lasted)
-				{
-					known = lasted;
-					caster_dirty = true;
-				}
-			}
-			else if (believable && lasted != pref.learned)
-			{
-				pref.learned = lasted;
-				dirty = true;
-			}
 			active_buffs.erase(active_buffs.begin() + i);
 			break;
 		}

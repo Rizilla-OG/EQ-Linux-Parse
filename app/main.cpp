@@ -549,7 +549,6 @@ int main (int argc, char **argv)
 	session_t			&session = app_session;
 	std::string			path = !log_arg.empty() ? log_arg : !cfg.log_path.empty() ? cfg.log_path : Session_FindLiveLog();
 	std::string			pets_path = Cfg_Dir() + "/pets.txt";
-	AutoCast_Load();
 	Spawns_Init(shot_dir.empty());		// before the backlog, which teaches it respawns
 	if (shot_dir.empty())
 		Setup_FirstRun();
