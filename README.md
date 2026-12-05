@@ -55,12 +55,17 @@ trigger packs your guild already shares, so you don't have to start over.
 - **Hits & deaths**: who died, what killed them and the 20 seconds before it.
 - **Casts**, and **NPCs** (each mob's avoidance, resists and who hurt it most).
 - **Fight replay**: play a fight back second by second at up to 10× speed. See the meter
-  as it was then (by player or by spell), who cast what and when, and what each player did
-  every second. You can jump to each death or boss cast.
+  as it was then (by player or by ability: "Punch (Melee)", "Arc of Storms (DD)"), who cast
+  what and when, and what each player did every second. You can jump to each death, boss
+  cast or one of your disciplines.
+- **Damage kinds**, grouped like EQLogParser: melee, direct damage, DoT, proc, bane, damage
+  shield, reverse damage shield. A player's breakdown shows each and can add them up by kind,
+  plus how much of the fight they spent swinging.
 - **Export replay**: save a replay as one web page anyone can open in a browser, offline,
   with nothing to install. Good for dropping in Discord.
 - **Search** the fight list by mob name, then "kills" to combine every kill of one boss.
 - A **log window** with chat by channel, a search of the whole log, loot and `/random` rolls.
+  Right-click any line to make a trigger from it.
 
 | Fight replay | An exported replay in a browser |
 |---|---|
@@ -77,10 +82,10 @@ trigger packs your guild already shares, so you don't have to start over.
   `{S}`, `{N>=50}` and `{TS}`, text on screen, speech, sounds, countdown timers with
   warnings, variables and conditions, even Discord webhooks.
 - **Import** EQLogParser packs (`.tgf`) and GINA packages (`.gtp`) as they are.
-- Named mobs' spells get announced and timed automatically, no triggers needed.
-- Buffs get a "fading" warning before they drop. The real length is learned from your
-  own log, per caster, so focus items and AAs are covered. Timers pause in the Nexus,
-  PoK and the Bazaar, just like the game's do.
+- Your own buffs and disciplines get timers from the game's spell file and a "fading"
+  warning before they drop. Buffs others put on you, and mob spells, are left to your
+  triggers. Timers pause in the Nexus, PoK and the Bazaar, just like the game's do.
+- A **melee range coach** says "too far" when your swings keep failing for range.
 - Your own spells on other people and mobs get bars, "worn off" alerts and recast timers.
 
 ![The trigger editor](docs/assets/img/triggers.png)
@@ -187,7 +192,7 @@ Press **Say hello** in Settings > Voice to try it.
 
 | What | Where |
 |---|---|
-| Settings, triggers, pets, classes, learned timers | `~/.config/eq-linux-parse/` |
+| Settings, triggers, pets, classes, spawn timers | `~/.config/eq-linux-parse/` |
 | Fight history (a file per day), log archives, Piper and voices | `~/.local/share/eq-linux-parse/` |
 
 It's all plain text, so it's easy to back up or share.

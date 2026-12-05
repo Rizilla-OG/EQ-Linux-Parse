@@ -116,8 +116,8 @@
         <p>EQLogParser <code>.tgf</code> packs and GINA <code>.gtp</code> packages load as they are. A 2,700-trigger
           raid pack runs with no slowdown.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">⏳</span><h3>Spell and buff timers</h3>
-        <p>Mob spells are spotted and timed on their own from the game's spell file. A warning comes before your buffs
-          fade, and "worn off" names the person you cast it on.</p></div>
+        <p>Your own buffs and disciplines are timed from the game's spell file, with a warning before they fade, and
+          "worn off" names the person you cast it on. A melee range coach says "too far" when you can't reach.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">📈</span><h3>Charts and timelines</h3>
         <p>Damage, healing and damage taken per second, plus hit sizes. Each player's spells, songs,
           disciplines and deaths are laid out along the fight.</p></div>
@@ -257,7 +257,7 @@
       <figure><img src="assets/img/alerts-raid-live.png" width="300" height="160" loading="lazy" alt="An alert window showing a countdown to the next Shadow Tempest">
         <figcaption>A named alert window ("Raid calls"). Each trigger picks the window it shows in.</figcaption></figure>
       <figure><img src="assets/img/alerts-live.png" width="380" height="260" loading="lazy" alt="Main alerts window with tells and deaths">
-        <figcaption>The main Alerts window: tells, deaths, buffs fading, mob spells, spawn and recast bars.</figcaption></figure>
+        <figcaption>The main Alerts window: tells, deaths, buffs fading, trigger timers, spawn and recast bars.</figcaption></figure>
       <figure><img src="assets/img/death-recap.png" width="372" height="217" loading="lazy" alt="Death recap: died to Captain Morvane, hits and heals of the last 10 seconds">
         <figcaption>The death recap, in the Alerts window for 20 seconds after you die.</figcaption></figure>
     </div>
@@ -298,8 +298,8 @@ Timer     30 s  "Next Shadow Tempest"
         <p class="note">Also on each trigger: a line that must come just before, a lockout, what to do when it fires again
           (restart or ignore the timer), the characters it's for, a variable to set or count, an "only if"
           condition such as <code>adds &gt;= 3</code>, and a webhook for Discord.</p>
-        <p class="note">Mob spells need no trigger: when a mob begins casting, its spell is looked up in the game's spell file
-          and timed on its own.</p>
+        <p class="note">Right-click any line in the Log window to make a trigger from it: your name and the numbers in it
+          are swapped for codes, so the same line with other numbers fires too.</p>
       </div>
     </div>
     <figure class="hero-shot" style="margin-top:32px">
@@ -346,7 +346,7 @@ cmake --build build -j
     <div class="table-scroll"><table>
       <thead><tr><th>What</th><th>Where</th></tr></thead>
       <tbody>
-        <tr><td>Settings, triggers, pets, classes, learned mob spells, buff choices</td><td>~/.config/eq-linux-parse/</td></tr>
+        <tr><td>Settings, triggers, pets, classes, buff choices</td><td>~/.config/eq-linux-parse/</td></tr>
         <tr><td>Fight history (a file per day), log archives, Piper and voices</td><td>~/.local/share/eq-linux-parse/</td></tr>
       </tbody>
     </table></div>

@@ -53,8 +53,7 @@
       </li>
       <li class="milestone done">
         <span class="id">M2</span><h3>Triggers and timers</h3><span class="status">DONE · 9 / 9</span>
-        <p>Spoken, shown and sounded alerts, timers, EQLogParser and GINA pack import, mob spells timed on their own, and
-          buffs fading.</p>
+        <p>Spoken, shown and sounded alerts, timers, EQLogParser and GINA pack import, and buffs fading.</p>
       </li>
       <li class="milestone done">
         <span class="id">M3</span><h3>EQLogParser's feature set</h3><span class="status">DONE · 14 / 15</span>
@@ -68,7 +67,7 @@
       </li>
       <li class="milestone done">
         <span class="id">P</span><h3>Polish from playing</h3><span class="status">DONE · 8 / 8</span>
-        <p>Fixes and settings that came out of real play: a settings window, buff lengths learned per caster, timers that
+        <p>Fixes and settings that came out of real play: a settings window, timers that
           pause in the Nexus and PoK, overlays that vanish when idle, a smoother meter.</p>
       </li>
       <li class="milestone next">
@@ -114,7 +113,7 @@
           <li class="done">Timers with warnings, cancel lines, restart or ignore when fired again</li>
           <li class="done">EQLogParser <code>.tgf</code> import (a 2,700-trigger raid pack)</li>
           <li class="done">GINA <code>.gtp</code> import</li>
-          <li class="done">Mob spells timed on their own from <code>spells_us.txt</code></li>
+          <li class="done">Mob spells timed on their own from <code>spells_us.txt</code> (removed in v0.2.1: triggers time them)</li>
           <li class="done">Buffs fading warnings; "worn off" names the person you cast it on</li>
           <li class="done">Line-before patterns, lockouts, <code>{COUNTER}</code></li>
           <li class="done">Alerts window with a placement preview</li>
@@ -175,13 +174,25 @@
         <h3>Polish from playing <span>8 / 8</span></h3>
         <ul class="tasks">
           <li class="done">Settings window: every setting in one place, saved at once</li>
-          <li class="done">Buff lengths learned per caster (their gear and AAs change them)</li>
-          <li class="done">Your spells on others learn their real length</li>
-          <li class="done">Reset buttons for learned lengths after a gear upgrade</li>
+          <li class="done">Buff lengths learned per caster (removed in v0.2.1: the spell file's lengths)</li>
+          <li class="done">Your spells on others learn their real length (removed in v0.2.1)</li>
+          <li class="done">Reset buttons for learned lengths (removed in v0.2.1)</li>
           <li class="done">Buff timers pause in the Nexus, PoK, the Bazaar and guild zones</li>
           <li class="done">Locked overlays invisible when idle; the meter hides between fights</li>
           <li class="done">Meter redraws 30 times a second in fights (10 to 60)</li>
           <li class="done">Combat text numbers no longer stack; voice volume in the Triggers menu</li>
+        </ul>
+      </div>
+
+      <div class="task-group">
+        <h3>v0.2.1 · Damage kinds and melee <span>6 / 6</span></h3>
+        <ul class="tasks">
+          <li class="done">Damage kinds like EQLogParser: melee, direct damage, DoT, proc, bane, damage shield, reverse DS</li>
+          <li class="done">Melee range coach ("too far") and melee uptime per fight</li>
+          <li class="done">Your disciplines marked on the replay</li>
+          <li class="done">Timers only from triggers and your own buffs; nothing learned</li>
+          <li class="done">Make a trigger from any log line</li>
+          <li class="done">Start hidden in the tray</li>
         </ul>
       </div>
 
