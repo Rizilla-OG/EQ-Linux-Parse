@@ -1114,3 +1114,32 @@ trigger_test_t Trig_Test (const trigger_t &trigger, const char *player, const ch
 	FreeMatch(previous);
 	return result;
 }
+
+std::string Trig_PatternFromLine (const std::string &body, const std::string &player)
+{
+	std::string	pattern;
+	int			numbers = 0;
+	for (size_t at = 0; at < body.size();)
+	{
+		bool	name_here = !player.empty() && !body.compare(at, player.size(), player)
+			&& (at == 0 || !isalnum((unsigned char)body[at - 1]))
+			&& (at + player.size() == body.size() || !isalnum((unsigned char)body[at + player.size()]));
+		if (name_here)
+		{
+			pattern += "{C}";
+			at += player.size();
+		}
+		else if (isdigit((unsigned char)body[at]))
+		{
+			numbers++;
+			pattern += numbers == 1 ? "{N}" : "{N" + std::to_string(numbers) + "}";
+			while (at < body.size() && isdigit((unsigned char)body[at]))
+				at++;
+		}
+		else if (body[at] == '{' || body[at] == '}')
+			at++;
+		else
+			pattern += body[at++];
+	}
+	return pattern;
+}

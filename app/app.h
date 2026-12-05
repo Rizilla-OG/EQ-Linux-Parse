@@ -473,6 +473,7 @@ struct spell_db_t;
 const spell_db_t	&Spells_Db ();		// EQ's spell data, loaded by Buffs_Init
 void	UI_TriggerEditor (bool *open);	// editor, a window inside the main window
 void	Triggers_Import (const char *path);	// adds a pack to the editor (unsaved)
+void	Triggers_NewFromLine (const std::string &line);	// a new trigger matching this log line, opened in the editor (unsaved)
 extern bool	trigger_editor_open;
 
 // file dialogs answer later, from another thread; each purpose has a slot

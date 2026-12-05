@@ -16,6 +16,7 @@ Each heading is a release, and matches its tag on GitHub
 - Melee uptime: a player's breakdown shows how much of the fight they spent swinging, and for you how many swings failed for range or sight. Kept in history.
 - Your disciplines are green marks on the Replay tab's scrub bar (and in exported replays).
 - "Start hidden" (Settings > General > Tray): the main window starts in the tray, or minimized when there is no tray icon. Off by default.
+- Make a trigger from a log line: right-click a line in the Log window (Search, or what was said in Chat) > "Make trigger from this line". Your name becomes {C} and numbers {N}, {N2}..., so the same line with other numbers matches too; it lands in a "From the log" folder, unsaved, for you to set what it shows or says.
 
 ## v0.2.0 (beta), 2026-11-29
 
