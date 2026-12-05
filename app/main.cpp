@@ -601,6 +601,15 @@ int main (int argc, char **argv)
 	}
 	if (shot_dir.empty())
 		Tray_Init();		// no AppIndicator library: no tray, nothing else changes
+	// eqlp: "Start hidden": in the tray when there is one, else minimized
+	// (the overlays and alerts still open as usual)
+	if (shot_dir.empty() && cfg.start_hidden && cfg.setup_done)
+	{
+		if (Tray_Active())
+			SDL_HideWindow(main_window.window);
+		else
+			SDL_MinimizeWindow(main_window.window);
+	}
 	overlay_view.pick = !shot_dir.empty() ? fight_arg : -1;
 
 	bool	quit = false;

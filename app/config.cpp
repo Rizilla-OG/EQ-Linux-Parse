@@ -35,6 +35,7 @@ config_t	cfg =
 	"SoW=Spirit of Wolf",
 	true,
 	true,
+	false,
 };
 
 namespace
@@ -95,6 +96,7 @@ const cfg_key_t	cfg_keys[] =
 	{ "buff_check", 's', &cfg.buff_check },
 	{ "close_to_tray", 'b', &cfg.close_to_tray },
 	{ "range_coach", 'b', &cfg.range_coach },
+	{ "start_hidden", 'b', &cfg.start_hidden },
 	{ "fct_on", 'b', &cfg.fct_on },
 	{ "fct_x", 'i', &cfg.fct_x },				{ "fct_y", 'i', &cfg.fct_y },
 	{ "fct_w", 'i', &cfg.fct_w },				{ "fct_h", 'i', &cfg.fct_h },

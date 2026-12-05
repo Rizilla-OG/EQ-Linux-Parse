@@ -15,6 +15,7 @@ Each heading is a release, and matches its tag on GitHub
 - Melee range coach: three "Your target is too far away" (or "You cannot see your target") in 6 s and it says "too far" (or "can't see"), at most every 15 s. On in Settings > Timers > Melee.
 - Melee uptime: a player's breakdown shows how much of the fight they spent swinging, and for you how many swings failed for range or sight. Kept in history.
 - Your disciplines are green marks on the Replay tab's scrub bar (and in exported replays).
+- "Start hidden" (Settings > General > Tray): the main window starts in the tray, or minimized when there is no tray icon. Off by default.
 
 ## v0.2.0 (beta), 2026-11-29
 

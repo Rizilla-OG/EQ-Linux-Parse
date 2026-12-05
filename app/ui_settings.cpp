@@ -78,6 +78,9 @@ void General ()
 	Help(cfg.log_path.empty() ? "Following the newest eqlog_*.txt in EverQuest's Logs folder." : "Staying on this log.");
 
 	ImGui::SeparatorText("Tray");
+	Check("Start hidden", &cfg.start_hidden, Tray_Active()
+		? "The main window starts in the tray; its icon's menu shows it. Overlays and alerts open as usual."
+		: "The main window starts minimized. Overlays and alerts open as usual.");
 	if (Tray_Active())
 		Check("Closing the window keeps it running in the tray", &cfg.close_to_tray,
 			"The tray icon's menu shows it again, locks the overlays, silences speech or quits.");

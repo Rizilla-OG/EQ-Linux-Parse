@@ -80,6 +80,7 @@ struct config_t
 	std::string	buff_check;			// key buffs: "Haste=Celerity,Swift Like the Wind;SoW=Spirit of Wolf"
 	bool		close_to_tray;		// closing the main window hides it to the tray (when there is one)
 	bool		range_coach;		// say "too far" / "can't see" when your swings keep failing
+	bool		start_hidden;		// main window starts in the tray (minimized without one)
 };
 
 extern config_t	cfg;
