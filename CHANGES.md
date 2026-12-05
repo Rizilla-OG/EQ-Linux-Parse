@@ -3,6 +3,14 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
+## v0.2.1 (beta)
+
+- Damage kinds, grouped the way EQLogParser groups them: Melee, Direct Damage, DoT Tick, Proc, Bane, Damage Shield, Reverse DS, Other. Replay's by-spell meter (now "Damage by ability") listed melee hits as spells; its rows now read "Punch (Melee)", "Arc of Storms (DD)". The fight breakdown and the NPCs tab show each row's kind, and the breakdown has a "By type" box that adds rows up per kind.
+- Procs: direct damage by a spell no class can cast (weapon, item and AA procs), from EQ's spells_us.txt.
+- A spell that lands as a nuke and as a DoT (Envenomed Bolt) shows as two rows instead of one.
+- New lines read: bane damage ("has taken an extra N points of non-melee damage from X's SPELL spell"), reverse damage shields ("was chilled to the bone"), and "was hit by non-melee".
+- `--replay-mode N` picks the Replay tab's view for screenshots.
+
 ## v0.2.0 (beta), 2026-11-29
 
 - Fight replay (a Replay tab in the main window): play or scrub any fight in the open log, 1x to 10x, a second at a time. At each second: the meter so far (damage, healing or damage taken), each player's rate over the last 10 s and how their place changed, the last 5 seconds of hits, heals, casts and deaths, and who was engaged (a hit or heal in the last 6 s). Marks under the scrub bar show deaths and the mob's casts; click one to jump there. Totals match the meter at the fight's end.

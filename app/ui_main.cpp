@@ -3,6 +3,7 @@
 // row picked in the meter.
 
 #include "app.h"
+#include "damage_kind.h"
 #include "files.h"
 #include "speech.h"
 #include "imgui.h"
@@ -484,14 +485,42 @@ void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 		return;
 	}
 
-	const auto	&abilities = mode == MODE_HEALING ? person.heals_by : person.damage_by;
-	std::vector<std::pair<std::string, ability_stats_t>>	sorted(abilities.begin(), abilities.end());
+	// eqlp: damage rows read "Punch (Melee)", "Envenomed Bolt (DoT Tick)"; "By type"
+	// folds them into one row per kind, the way EQLogParser groups damage
+	static bool	damage_by_type;
+	std::vector<std::pair<std::string, ability_stats_t>>	sorted;
+	if (mode == MODE_HEALING)
+		sorted.assign(person.heals_by.begin(), person.heals_by.end());
+	else
+	{
+		std::unordered_map<std::string, ability_stats_t>	rows;
+		for (auto &[key, ability] : person.damage_by)
+		{
+			std::string		name;
+			damage_kind_t	kind;
+			Damage_SplitKey(key, &name, &kind);
+			kind = Damage_Resolve(kind, name, !person.is_npc);
+			std::string		label = damage_by_type ? std::string(Damage_KindLabel(kind)) : Damage_RowLabel(name, kind);
+			ability_stats_t	&row = rows[label];
+			row.total += ability.total;
+			row.count += ability.count;
+			row.crits += ability.crits;
+			if (ability.max > row.max)
+				row.max = ability.max;
+		}
+		sorted.assign(rows.begin(), rows.end());
+	}
 	std::sort(sorted.begin(), sorted.end(), [](auto &a, auto &b) { return a.second.total > b.second.total; });
 	int64_t	sum = 0;
 	for (auto &a : sorted)
 		sum += a.second.total;
 
 	ImGui::Text("%s -- %s", view->person.c_str(), mode == MODE_HEALING ? "heals" : "damage");
+	if (mode != MODE_HEALING)
+	{
+		ImGui::SameLine();
+		ImGui::Checkbox("By type", &damage_by_type);
+	}
 	ImGuiTableFlags	flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV
 		| ImGuiTableFlags_SizingStretchProp;
 	if (!ImGui::BeginTable("abilities", 7, flags))

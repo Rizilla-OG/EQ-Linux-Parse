@@ -1,6 +1,7 @@
 // fight.cpp -- fight splitting and per-person totals, see fight.h.
 
 #include "fight.h"
+#include "damage_kind.h"
 #include "files.h"
 
 #include <algorithm>
@@ -16,9 +17,9 @@ bool IsDamage (event_type_t type)
 	return type == EV_MELEE || type == EV_NUKE || type == EV_DOT || type == EV_DS;
 }
 
-void AddAbility (std::unordered_map<std::string, ability_stats_t> &map, const char *what, int amount, bool crit)
+void AddAbility (std::unordered_map<std::string, ability_stats_t> &map, const std::string &what, int amount, bool crit)
 {
-	ability_stats_t	&ability = map[what[0] ? what : "unknown"];
+	ability_stats_t	&ability = map[what.empty() ? "unknown" : what];
 	ability.total += amount;
 	ability.count++;
 	if (crit)
@@ -126,7 +127,10 @@ void AddDamage (fight_t &fight, const log_event_t *event, const std::string &sou
 			s.max_hit = event->amount;
 			s.max_hit_with = event->spell;
 		}
-		AddAbility(s.damage_by, event->type == EV_DS ? "damage shield" : event->spell, event->amount, crit);
+		// eqlp: DS rows group as one "damage shield"; reverse DS keeps its own text
+		bool	plain_ds = event->type == EV_DS && event->miss == DMG_DS;
+		std::string	what = plain_ds ? "damage shield" : event->spell[0] ? event->spell : "unknown";
+		AddAbility(s.damage_by, Damage_AbilityKey(what, (damage_kind_t)event->miss), event->amount, crit);
 		MarkActive(s, event->when);
 	}
 

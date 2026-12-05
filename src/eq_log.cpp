@@ -11,6 +11,7 @@
 // source, so "You healed Rizilla" and "Rizilla healed itself" read the same.
 
 #include "eq_log.h"
+#include "damage_kind.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -221,6 +222,7 @@ bool ParseMelee (const char *body, int len, log_event_t *event)
 		return false;
 
 	event->type = EV_MELEE;
+	event->miss = DMG_MELEE;
 	event->amount = event->full = atoi(for_at + 5);
 	return true;
 }
@@ -238,6 +240,7 @@ bool ParseNuke (const char *body, int len, log_event_t *event)
 		return false;
 
 	event->type = EV_NUKE;
+	event->miss = DMG_DIRECT;
 	CopyName(event->source, body, (int)(hit - body));
 	CopyName(event->target, hit + 5, (int)(for_at - (hit + 5)));
 	event->amount = event->full = atoi(for_at + 5);
@@ -269,6 +272,7 @@ bool ParseDot (const char *body, int len, log_event_t *event)
 		return false;
 
 	event->type = EV_DOT;
+	event->miss = DMG_DOT;
 	CopyName(event->target, body, (int)(taken - body));
 	event->amount = event->full = atoi(num);
 
@@ -312,6 +316,7 @@ bool ParseDamageShield (const char *body, int len, log_event_t *event)
 		return false;
 
 	event->type = EV_DS;
+	event->miss = DMG_DS;
 	CopyName(event->target, body, (int)(is - body));
 	event->amount = event->full = atoi(for_at + 5);
 
@@ -332,6 +337,106 @@ bool ParseDamageShield (const char *body, int len, log_event_t *event)
 			CopyN(event->spell, LOG_SPELL_LEN, space + 1, (int)(for_at - (space + 1)));
 		}
 	}
+	return true;
+}
+
+// Bane: extra damage on top of a spell, against the creature type it banes.
+// "Y has taken an extra 625 points of non-melee damage from X's Greater Fetter spell."
+// "Y has taken an extra 1000 points of non-melee damage from your Color Cloud spell."
+// "X has harmed Y. It has taken an extra 1000 points of non-melee damage from your Color Cloud spell."
+// (that last "your" is not always ours: the caster named first wins)
+bool ParseBane (const char *body, int len, log_event_t *event)
+{
+	static const char	from_text[] = " points of non-melee damage from ";
+	const char	*extra = strstr(body, " taken an extra ");
+	if (!extra || !EndsWith(body, len, " spell."))
+		return false;
+	const char	*from = strstr(extra, from_text);
+	if (!from)
+		return false;
+
+	const char	*spell_start = from + sizeof(from_text) - 1;
+	const char	*spell_end = body + len - 7;	// before " spell."
+	if (spell_end <= spell_start)
+		return false;
+
+	event->type = EV_NUKE;
+	event->miss = DMG_BANE;
+	event->amount = event->full = atoi(extra + 16);
+
+	// who took it, and maybe who did it
+	const char	*harmed = strstr(body, " has harmed ");
+	const char	*it = harmed ? strstr(harmed, ". It has") : nullptr;
+	if (harmed && it && it < extra)
+	{
+		CopyName(event->source, body, (int)(harmed - body));
+		CopyName(event->target, harmed + 12, (int)(it - (harmed + 12)));
+	}
+	else
+	{
+		const char	*subject_end = strstr(body, " has taken an extra ");
+		if (!subject_end)
+			subject_end = strstr(body, " have taken an extra ");
+		if (!subject_end)
+			return false;
+		CopyName(event->target, body, (int)(subject_end - body));
+	}
+
+	// whose spell: "your SPELL" or "X's SPELL"
+	const char	*owner_end = StartsWith(spell_start, "your ") ? nullptr : strstr(spell_start, "'s ");
+	if (StartsWith(spell_start, "your "))
+	{
+		if (!event->source[0])
+			CopyName(event->source, "You", 3);
+		spell_start += 5;
+	}
+	else if (owner_end && owner_end < spell_end)
+	{
+		if (!event->source[0])
+			CopyName(event->source, spell_start, (int)(owner_end - spell_start));
+		spell_start = owner_end + 3;
+	}
+	CopyN(event->spell, LOG_SPELL_LEN, spell_start, (int)(spell_end - spell_start));
+	return true;
+}
+
+// Damage the log names no source for.
+// "Y was chilled to the bone for 410 points of non-melee damage."  (reverse damage shield)
+// "YOU are chilled to the bone for 2700 points of non-melee damage!"
+// "Y was hit by non-melee for 6734 points of damage."               (recourse, unknown)
+bool ParseSourceless (const char *body, int len, log_event_t *event)
+{
+	static const char	unknown_text[] = " was hit by non-melee for ";
+	const char	*unknown = strstr(body, unknown_text);
+	if (unknown && EndsWith(body, len, " points of damage."))
+	{
+		event->type = EV_NUKE;
+		event->miss = DMG_OTHER;
+		CopyName(event->target, body, (int)(unknown - body));
+		event->amount = event->full = atoi(unknown + sizeof(unknown_text) - 1);
+		CopyN(event->spell, LOG_SPELL_LEN, "non-melee", 9);
+		return true;
+	}
+
+	if (!EndsWith(body, len, " points of non-melee damage.") && !EndsWith(body, len, " points of non-melee damage!"))
+		return false;
+	const char	*verb = strstr(body, " was ");
+	if (!verb)
+		verb = strstr(body, " are ");
+	const int	verb_len = 5;		// " was " and " are "
+	const char	*for_at = FindLast(body, len, " for ");
+	if (!verb || !for_at || for_at < verb)
+		return false;
+	// a " by " means a damage shield with an owner (ParseDamageShield's)
+	const char	*by = strstr(verb, " by ");
+	if (by && by < for_at)
+		return false;
+
+	event->type = EV_DS;
+	event->miss = DMG_REVERSE_DS;
+	CopyName(event->target, body, (int)(verb - body));
+	event->amount = event->full = atoi(for_at + 5);
+	CopyN(event->spell, LOG_SPELL_LEN, verb + verb_len, (int)(for_at - (verb + verb_len)));
 	return true;
 }
 
@@ -740,6 +845,10 @@ bool Log_ParseLine (const char *line, int len, log_event_t *out)
 
 	if (ParseDamageShield(body, body_len, out))
 		return true;
+	if (ParseSourceless(body, body_len, out))
+		return true;
+	if (ParseBane(body, body_len, out))
+		return true;
 	if (ParseMelee(body, body_len, out))
 		return true;
 	if (ParseNuke(body, body_len, out))
@@ -800,4 +909,14 @@ bool Log_PlayerFromPath (const char *path, char *name, int name_size)
 		return false;
 	CopyN(name, name_size, start, (int)(end - start));
 	return true;
+}
+
+bool Log_IsMeleeVerb (const char *verb)
+{
+	for (int i = 0; i < num_melee_verbs; i++)
+	{
+		if (strcmp(verb, melee_verbs[i].first) == 0)
+			return true;
+	}
+	return false;
 }

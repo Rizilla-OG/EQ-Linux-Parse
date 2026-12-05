@@ -335,6 +335,11 @@ std::string EventText (const record_store_t &store, const event_record_t &record
 }
 }
 
+void UI_ReplaySetMode (int replay_mode)
+{
+	mode = replay_mode;
+}
+
 void UI_Replay (const session_t *session, const view_t *view)
 {
 	const fight_t	&fight = view->fight;
@@ -400,8 +405,8 @@ void UI_Replay (const session_t *session, const view_t *view)
 		ImGui::SameLine();
 	}
 	ImGui::SameLine(0, 16);
-	static const char	*const modes[] = { "Damage", "Healing", "Taken", "Damage by spell", "Healing by spell", "What each did", "Casts" };
-	ImGui::SetNextItemWidth(ImGui::CalcTextSize("Healing by spell").x + 34);
+	static const char	*const modes[] = { "Damage", "Healing", "Taken", "Damage by ability", "Healing by spell", "What each did", "Casts" };
+	ImGui::SetNextItemWidth(ImGui::CalcTextSize("Damage by ability").x + 34);
 	ImGui::Combo("##replaymode", &mode, modes, MODE_CASTS + 1);
 	ImGui::SameLine(0, 16);
 	ImGui::Text("%s / %s", Clock(replay_time).c_str(), Clock(replay.seconds - 1).c_str());

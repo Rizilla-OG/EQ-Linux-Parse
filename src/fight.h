@@ -60,7 +60,7 @@ struct combatant_t
 
 	int32_t		deaths;
 
-	std::unordered_map<std::string, ability_stats_t>	damage_by;	// spell/verb -> totals
+	std::unordered_map<std::string, ability_stats_t>	damage_by;	// Damage_AbilityKey(spell/verb, kind) -> totals
 	std::unordered_map<std::string, ability_stats_t>	heals_by;
 };
 

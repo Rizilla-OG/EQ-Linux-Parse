@@ -3,7 +3,7 @@
 // One fight is a block of tab separated lines:
 //   F  start  end  killed  name
 //   P  name  is_npc  first  last  <the combatant's numbers ...>
-//   D  name  ability  total  count  crits  max      (damage_by)
+//   D  name  ability  total  count  crits  max      (damage_by; newer files: ability is "name|kind")
 //   H  name  ability  total  count  crits  max      (heals_by)
 //   E                                                (end of fight)
 // Names never hold tabs, so no escaping is needed. A block cut short by a
