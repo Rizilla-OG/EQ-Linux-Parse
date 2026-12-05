@@ -38,6 +38,7 @@ struct chat_line_t
 	std::string	channel;		// "raid", "group", "Luclin:3"...
 	std::string	speaker;
 	std::string	text;
+	std::string	body;			// the whole line after the stamp, for "Make trigger"
 };
 
 std::deque<chat_line_t>		chat;
@@ -232,6 +233,21 @@ ImVec4 ChannelColor (const std::string &channel)
 	return ImVec4(0.75f, 0.75f, 0.55f, 1);
 }
 
+// right-click the row just drawn: make a trigger from its line
+void LineMenu (int row, const std::string &line)
+{
+	ImGui::PushID(row);
+	if (ImGui::BeginPopupContextItem("line_menu"))
+	{
+		if (ImGui::MenuItem("Make trigger from this line"))
+			Triggers_NewFromLine(line);
+		if (ImGui::MenuItem("Copy line"))
+			ImGui::SetClipboardText(line.c_str());
+		ImGui::EndPopup();
+	}
+	ImGui::PopID();
+}
+
 void ChatTab ()
 {
 	// channel boxes
@@ -246,7 +262,7 @@ void ChatTab ()
 	ImGui::SetNextItemWidth(280);
 	ImGui::InputTextWithHint("##chatfilter", "filter by speaker or words", &chat_filter);
 	ImGui::SameLine();
-	ImGui::TextDisabled("%zu lines", chat.size());
+	ImGui::TextDisabled("%zu lines   (right-click what was said to make a trigger from it)", chat.size());
 
 	std::string	wanted = Str_Lower(chat_filter);
 	static std::vector<int>	rows;
@@ -288,6 +304,7 @@ void ChatTab ()
 			ImGui::TableNextColumn();	ImGui::TextColored(ChannelColor(line.channel), "%s", line.channel.c_str());
 			ImGui::TableNextColumn();	ImGui::TextUnformatted(line.speaker.c_str());
 			ImGui::TableNextColumn();	ImGui::TextWrapped("%s", line.text.c_str());
+			LineMenu(row, line.body);
 		}
 	}
 	ImGui::EndTable();
@@ -312,7 +329,7 @@ void SearchTab ()
 	}
 	if (!search_error.empty())
 		ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1), "Pattern error: %s", search_error.c_str());
-	ImGui::TextDisabled("%d matches%s", (int)search_count, search_count > (int)SEARCH_KEEP ? ", newest 5000 shown" : "");
+	ImGui::TextDisabled("%d matches%s   (right-click a line to make a trigger from it)", (int)search_count, search_count > (int)SEARCH_KEEP ? ", newest 5000 shown" : "");
 
 	std::lock_guard<std::mutex>	hold(search_lock);
 	ImGui::BeginChild("hits", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
@@ -321,7 +338,11 @@ void SearchTab ()
 	while (clipper.Step())
 	{
 		for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++)
-			ImGui::TextUnformatted(search_hits[search_hits.size() - 1 - row].c_str());		// newest first
+		{
+			const std::string	&hit = search_hits[search_hits.size() - 1 - row];		// newest first
+			ImGui::TextUnformatted(hit.c_str());
+			LineMenu(row, hit);
+		}
 	}
 	ImGui::EndChild();
 }
@@ -337,6 +358,7 @@ void Chat_Line (const char *line, int len)
 	if (!ReadChat(std::string(line + 27, len - 27), &entry))
 		return;
 	entry.when = Log_ParseStamp(line, len);
+	entry.body.assign(line + 27, len - 27);
 	if (!channel_shown.count(entry.channel))
 		channel_shown[entry.channel] = true;
 	chat.push_back(std::move(entry));

@@ -831,6 +831,36 @@ void Triggers_Import (const char *path)
 	trigger_editor_open = true;
 }
 
+// eqlp: right-click a log line > "Make trigger from this line"
+// (pattern: Trig_PatternFromLine)
+void Triggers_NewFromLine (const std::string &line)
+{
+	if (!loaded)
+		Load();
+	std::string	body = line;
+	while (!body.empty() && (body.back() == '\n' || body.back() == '\r'))
+		body.pop_back();
+	if (body.size() > 27 && body[0] == '[' && body[25] == ']')		// "[Fri Dec 04 18:01:58 2026] "
+		body.erase(0, 27);
+	if (body.empty())
+		return;
+
+	std::string	pattern = Trig_PatternFromLine(body, Log_Player());
+
+	trigger_t	trigger;
+	trigger.name = body.size() > 40 ? body.substr(0, 40) + "..." : body;
+	trigger.group = "From the log";
+	trigger.pattern = pattern;
+	trigger.regex = false;
+	trigger.display = body.size() > 60 ? body.substr(0, 60) + "..." : body;
+	editing.push_back(trigger);
+	picked = (int)editing.size() - 1;
+	dirty = true;
+	tree_stale = true;
+	status = "New trigger from a log line, in \"From the log\". Set what it shows or says, then Save.";
+	trigger_editor_open = true;
+}
+
 void UI_TriggerEditor (bool *open)
 {
 	if (!loaded)

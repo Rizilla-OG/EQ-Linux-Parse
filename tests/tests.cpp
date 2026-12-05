@@ -793,6 +793,20 @@ void TestTriggers ()
 		delete paired;
 	}
 
+	// a trigger made from a log line matches it, and the same line with other numbers
+	{
+		std::string	pattern = Trig_PatternFromLine("Tester is stunned for 12 seconds by Lord Test (3).", "Tester");
+		CHECK_EQ(pattern, "{C} is stunned for {N} seconds by Lord Test ({N2}).");
+		CHECK_EQ(Trig_PatternFromLine("Testers wave at Tester2.", "Tester"), "Testers wave at Tester{N}.");	// only the whole name
+		trigger_t	made;
+		made.pattern = pattern;
+		CHECK(Trig_Test(made, "Tester", "Tester is stunned for 12 seconds by Lord Test (3).").matched);
+		CHECK(Trig_Test(made, "Tester", "Tester is stunned for 9 seconds by Lord Test (1).").matched);
+		CHECK(!Trig_Test(made, "Tester", "Bob is stunned for 9 seconds by Lord Test (1).").matched);
+		made.pattern = Trig_PatternFromLine("Long flowing robes take form and begin to attack you.", "Tester");
+		CHECK(Trig_Test(made, "Tester", "Long flowing robes take form and begin to attack you.").matched);
+	}
+
 	// characters, variables, conditions, webhooks
 	{
 		trigger_t	add;

@@ -203,6 +203,11 @@ struct trigger_test_t
 // previous_line: the line before, for triggers with a previous_pattern
 trigger_test_t	Trig_Test (const trigger_t &trigger, const char *player, const char *line, const char *previous_line = "");
 
+// a plain (not regex) pattern matching a log line's text: the player's name
+// becomes {C} and each number {N}, {N2}..., so the same line with other
+// numbers matches too. "{" and "}" are left out (they'd read as codes).
+std::string	Trig_PatternFromLine (const std::string &body, const std::string &player);
+
 // every line of a log file the trigger matches: the newest `keep` are kept
 // (line, what it would show and say), *matches counts them all
 struct trigger_hit_t
