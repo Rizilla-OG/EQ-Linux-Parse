@@ -3,7 +3,7 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
-## v0.2.1 (beta)
+## v0.2.1 (beta), 2026-12-04
 
 - Damage kinds, grouped the way EQLogParser groups them: Melee, Direct Damage, DoT Tick, Proc, Bane, Damage Shield, Reverse DS, Other. Replay's by-spell meter (now "Damage by ability") listed melee hits as spells; its rows now read "Punch (Melee)", "Arc of Storms (DD)". The fight breakdown and the NPCs tab show each row's kind, and the breakdown has a "By type" box that adds rows up per kind.
 - Procs: direct damage by a spell no class can cast (weapon, item and AA procs), from EQ's spells_us.txt.
