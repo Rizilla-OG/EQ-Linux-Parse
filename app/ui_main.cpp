@@ -117,6 +117,15 @@ bool FightRow (const char *label, const fight_t &fight, bool selected, bool live
 
 const session_t	*clicked_session;		// set by FightList for ClickFight
 char			fight_search[64];		// the search box over the fight list
+std::string		fight_zone;				// the zone picker over the fight list ("" = every zone)
+const char		*const UNKNOWN_ZONE = "(zone not in the log)";
+
+// the zone a fight was in, from "You have entered" lines in the open log
+std::string FightZone (const fight_t &fight)
+{
+	std::string	zone = Zone_At(fight.start);
+	return zone.empty() ? UNKNOWN_ZONE : zone;
+}
 std::string		fight_search_lower;		// what it says, lowercased (empty: show all)
 
 // a fight the search box lets through: its NPC's name holds the text, any case
@@ -204,6 +213,42 @@ void FightList (session_t *session, view_t *view)
 			fight_search[0] = 0;
 	}
 	fight_search_lower = Str_Lower(fight_search);
+
+	// eqlp: pick a zone, then "all" or "kills" combines just that zone's fights (a night's DPS there)
+	const std::vector<fight_t>	&zone_list = View_Fights(view, session);
+	static std::vector<std::string>	zones;
+	static size_t		zones_for_size;
+	static std::string	zones_for_key;
+	std::string	zones_key = view->day + " " + std::to_string(session->opens) + " " + std::to_string(History_DayVersion(view->day));
+	if (zones_for_key != zones_key || zones_for_size != zone_list.size())
+	{
+		zones_for_key = zones_key;
+		zones_for_size = zone_list.size();
+		zones.clear();
+		for (const fight_t &fight : zone_list)
+		{
+			std::string	zone = FightZone(fight);
+			if (std::find(zones.begin(), zones.end(), zone) == zones.end())
+				zones.push_back(zone);
+		}
+		if (!fight_zone.empty() && std::find(zones.begin(), zones.end(), fight_zone) == zones.end())
+			fight_zone.clear();		// a day without that zone
+	}
+	if (zones.size() > 1 || (zones.size() == 1 && zones[0] != UNKNOWN_ZONE) || !fight_zone.empty())
+	{
+		ImGui::SetNextItemWidth(-1);
+		if (ImGui::BeginCombo("##fightzone", fight_zone.empty() ? "Every zone" : fight_zone.c_str()))
+		{
+			if (ImGui::Selectable("Every zone", fight_zone.empty()))
+				fight_zone.clear();
+			for (const std::string &zone : zones)
+			{
+				if (ImGui::Selectable(zone.c_str(), zone == fight_zone))
+					fight_zone = zone;
+			}
+			ImGui::EndCombo();
+		}
+	}
 	if (view->picks.size() > 1)
 	{
 		ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "%zu fights picked", view->picks.size());
@@ -287,7 +332,8 @@ void FightList (session_t *session, view_t *view)
 	for (int i = (int)list.size() - 1; i >= 0; i--)
 	{
 		bool	picked = view->picks.empty() ? view->pick == i : picked_set.count(i) > 0;
-		bool	wanted = (!cfg.hide_small_fights || totals[i] >= SMALL_FIGHT_DAMAGE) && SearchMatches(list[i]);
+		bool	wanted = (!cfg.hide_small_fights || totals[i] >= SMALL_FIGHT_DAMAGE) && SearchMatches(list[i])
+			&& (fight_zone.empty() || FightZone(list[i]) == fight_zone);
 		if (wanted || picked)
 			shown.push_back(i);
 	}
@@ -600,6 +646,12 @@ std::string ParsePostText (const view_t &view, meter_mode_t mode)
 			name += ch;
 	}
 	std::string	text = "**" + name + "**" + (view.fight.killed ? " (killed)" : "") + " " + length + " | ";
+	if (view.combined > 1)
+	{
+		// eqlp: a combined night: the zone picked (if any) and how many fights
+		std::string	where = fight_zone.empty() ? std::string() : fight_zone + ", ";
+		text = "**" + where + std::to_string(view.combined) + " fights** " + length + " fighting | ";
+	}
 	text += Fmt_Num((double)total);
 	text += std::string(" ") + words[mode][0] + " | ";
 	text += Fmt_Num((double)total / std::max(1, view.fight.Seconds()));
@@ -622,7 +674,13 @@ void ShareButtons (view_t *view)
 	float		width = ImGui::CalcTextSize(chat_label).x + ImGui::CalcTextSize(format_label).x + ImGui::CalcTextSize(table_label).x
 		+ ImGui::CalcTextSize(image_label).x + ImGui::CalcTextSize(post_label).x + ImGui::GetStyle().FramePadding.x * 10
 		+ ImGui::GetStyle().ItemSpacing.x * 4;
-	ImGui::SameLine(ImGui::GetContentRegionMax().x - width);
+	// eqlp: at the right of the fight line, or under it when a long line would run into them
+	float	line_end = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + ImGui::GetStyle().ItemSpacing.x;
+	float	buttons_at = ImGui::GetContentRegionMax().x - width;
+	if (line_end <= buttons_at)
+		ImGui::SameLine(buttons_at);
+	else
+		ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), buttons_at));
 
 	if (ImGui::SmallButton(chat_label))
 	{
@@ -709,7 +767,10 @@ float MeterPicture (view_t *view, meter_mode_t mode)
 	const fight_t	&fight = view->fight;
 	char			length[16];
 	FormatLength(fight.Seconds(), length, sizeof(length));
-	ImGui::Text("%s", fight.name.c_str());
+	if (view->combined > 1)
+		ImGui::Text("%s%d fights", fight_zone.empty() ? "" : (fight_zone + ", ").c_str(), view->combined);
+	else
+		ImGui::Text("%s", fight.name.c_str());
 	ImGui::SameLine();
 	ImGui::TextColored(color_dim, "  %s   %s damage   %s raid DPS", length, Fmt_Num((double)PlayerTotal(fight)),
 		Fmt_Num((double)PlayerTotal(fight) / fight.Seconds()));
@@ -947,4 +1008,9 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 float UI_MeterPicture (view_t *view, meter_mode_t mode)
 {
 	return MeterPicture(view, mode);
+}
+
+void UI_SetFightZone (const std::string &zone)
+{
+	fight_zone = zone;
 }

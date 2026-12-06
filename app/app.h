@@ -527,5 +527,6 @@ void		App_ShowSaveDialog (SDL_Window *parent, pick_t purpose, const std::string 
 // clipboard as a PNG once this frame is on screen
 void		App_RequestImageCopy (int x, int y, int w, int h);
 void		App_RequestParsePost (view_t *view, meter_mode_t mode, const std::string &text);	// Post to Discord, next frame
-float		UI_MeterPicture (view_t *view, meter_mode_t mode);		// draws the whole table; its bottom edge
+float		UI_MeterPicture (view_t *view, meter_mode_t mode);
+void		UI_SetFightZone (const std::string &zone);		// the fight list's zone picker ("" = every zone)		// draws the whole table; its bottom edge
 std::string	App_TakePicked (pick_t purpose);		// "" until something was picked

@@ -16,6 +16,7 @@
 //   --replay N runs the log's last N lines through the triggers at start.
 //   --import FILE adds a trigger pack in the editor (unsaved), as Import... does.
 //   --fights 3,7,9 picks those fights combined (for screenshots); --day 2026-11-28 shows a history day.
+//   --zone "Sanctus Seru" sets the fight list's zone picker.
 
 #include "app.h"
 #include "imgui.h"
@@ -617,6 +618,7 @@ int main (int argc, char **argv)
 		else if (!strcmp(option, "--player"))		player_arg = value;
 		else if (!strcmp(option, "--fights"))		fights_arg = value;
 		else if (!strcmp(option, "--day"))			day_arg = value;
+		else if (!strcmp(option, "--zone"))			UI_SetFightZone(value);
 		else if (!strcmp(option, "--import"))		import_arg = value;
 		else if (!strcmp(option, "--replay"))		replay_lines = atoi(value);
 		else
