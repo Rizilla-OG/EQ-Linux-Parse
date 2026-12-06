@@ -259,6 +259,26 @@ bool OpenFct (ui_window_t *win)
 	return true;
 }
 
+bool OpenVoice (ui_window_t *win)
+{
+	SDL_WindowFlags	flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT
+		| SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
+	if (!OpenWindow(win, "EQ Discord voice", cfg.voice_x, cfg.voice_y, cfg.voice_w, cfg.voice_h, flags, true))
+		return false;
+	win->kind = WINDOW_VOICE;
+	SDL_SetWindowHitTest(win->window, OverlayHitTest, (void *)1);
+	return true;
+}
+
+void CloseVoice (ui_window_t *win)
+{
+	if (!win->window)
+		return;
+	ImGui::SetCurrentContext(win->imgui);
+	UI_VoiceClose();
+	CloseWindow(win);
+}
+
 bool OpenAlerts (ui_window_t *win)
 {
 	SDL_WindowFlags	flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT
@@ -332,6 +352,8 @@ void DrawWindow (ui_window_t *win, session_t *session, view_t *view, bool *quit,
 		UI_Alerts(win->name);
 	else if (win->kind == WINDOW_FCT)
 		UI_Fct();
+	else if (win->kind == WINDOW_VOICE)
+		UI_Voice(win->renderer);
 	else if (win->kind == WINDOW_METER)
 		UI_Overlay(session, view);
 	else
@@ -573,7 +595,7 @@ int main (int argc, char **argv)
 	if (replay_lines > 0 && !session.path.empty())
 		Alerts_Replay(session.path.c_str(), replay_lines);
 
-	ui_window_t	main_window = {}, overlay = {}, alerts = {}, fct = {};
+	ui_window_t	main_window = {}, overlay = {}, alerts = {}, fct = {}, voice = {};
 	std::vector<ui_window_t>	extra_alerts;		// named alert windows
 	if (!OpenWindow(&main_window, "EQ-Linux-Parse", cfg.main_x, cfg.main_y, cfg.main_w, cfg.main_h, SDL_WINDOW_RESIZABLE, false))
 		return 1;
@@ -583,6 +605,10 @@ int main (int argc, char **argv)
 		OpenAlerts(&alerts);
 	if (cfg.fct_on || !shot_dir.empty())
 		OpenFct(&fct);
+	if (!shot_dir.empty())
+		Voice_Demo();		// eqlp: screenshots show made-up talkers, never a real channel
+	if (cfg.voice_on || !shot_dir.empty())
+		OpenVoice(&voice);
 
 	static view_t	main_view, overlay_view;
 	main_view.pick = fight_arg;
@@ -634,6 +660,8 @@ int main (int argc, char **argv)
 					cfg.alerts_on = false;
 				else if (fct.window && ev.window.windowID == SDL_GetWindowID(fct.window))
 					cfg.fct_on = false;
+				else if (voice.window && ev.window.windowID == SDL_GetWindowID(voice.window))
+					cfg.voice_on = false;
 				else if (std::any_of(extra_alerts.begin(), extra_alerts.end(),
 					[&](const ui_window_t &win) { return ev.window.windowID == SDL_GetWindowID(win.window); }))
 				{
@@ -644,7 +672,7 @@ int main (int argc, char **argv)
 				else
 					quit = true;
 			}
-			for (ui_window_t *win : { &main_window, &overlay, &alerts, &fct })
+			for (ui_window_t *win : { &main_window, &overlay, &alerts, &fct, &voice })
 			{
 				if (!win->window)
 					continue;
@@ -678,6 +706,8 @@ int main (int argc, char **argv)
 		Bests_Frame(&session);
 		Recast_Frame();
 		Alerts_Frame(SDL_GetTicks());
+		if (shot_dir.empty())
+			Voice_Frame(SDL_GetTicks());
 
 		// overlay turned on or off from the menu
 		if (cfg.overlay_on && !overlay.window && shot_dir.empty())
@@ -696,6 +726,14 @@ int main (int argc, char **argv)
 			SDL_GetWindowSize(fct.window, &cfg.fct_w, &cfg.fct_h);
 			CloseWindow(&fct);
 		}
+		if (cfg.voice_on && !voice.window && shot_dir.empty())
+			OpenVoice(&voice);
+		else if (!cfg.voice_on && voice.window && shot_dir.empty())
+		{
+			SDL_GetWindowPosition(voice.window, &cfg.voice_x, &cfg.voice_y);
+			SDL_GetWindowSize(voice.window, &cfg.voice_w, &cfg.voice_h);
+			CloseVoice(&voice);
+		}
 		if (cfg.alerts_on && !alerts.window && shot_dir.empty())
 			OpenAlerts(&alerts);
 		else if (!cfg.alerts_on && alerts.window && shot_dir.empty())
@@ -710,7 +748,7 @@ int main (int argc, char **argv)
 		if (!extras_shown && !extra_alerts.empty())
 			SaveExtraPlaces(extra_alerts);		// keep their places before they close
 		SyncExtraAlerts(extra_alerts, extras_shown);
-		std::vector<ui_window_t *>	overlays = { &overlay, &alerts, &fct };
+		std::vector<ui_window_t *>	overlays = { &overlay, &alerts, &fct, &voice };
 		for (ui_window_t &win : extra_alerts)
 			overlays.push_back(&win);
 		for (ui_window_t *win : overlays)
@@ -738,6 +776,8 @@ int main (int argc, char **argv)
 			DrawWindow(&alerts, &session, nullptr, &quit, shoot ? shot_dir + "/alerts.png" : "");
 		if (fct.window)
 			DrawWindow(&fct, &session, nullptr, &quit, shoot ? shot_dir + "/fct.png" : "");
+		if (voice.window)
+			DrawWindow(&voice, &session, nullptr, &quit, shoot ? shot_dir + "/voice.png" : "");
 		for (ui_window_t &win : extra_alerts)
 			DrawWindow(&win, &session, nullptr, &quit, shoot ? shot_dir + "/alerts-" + win.name + ".png" : "");
 		if (shoot || quit_requested)
@@ -764,6 +804,11 @@ int main (int argc, char **argv)
 			SDL_GetWindowPosition(fct.window, &cfg.fct_x, &cfg.fct_y);
 			SDL_GetWindowSize(fct.window, &cfg.fct_w, &cfg.fct_h);
 		}
+		if (voice.window)
+		{
+			SDL_GetWindowPosition(voice.window, &cfg.voice_x, &cfg.voice_y);
+			SDL_GetWindowSize(voice.window, &cfg.voice_w, &cfg.voice_h);
+		}
 		SaveExtraPlaces(extra_alerts);
 		Cfg_Save();
 	}
@@ -777,9 +822,11 @@ int main (int argc, char **argv)
 	Setup_Shutdown();
 	Triggers_Shutdown();
 	Tray_Shutdown();
+	Voice_Shutdown();
 	Single_Release();
 	for (ui_window_t &win : extra_alerts)
 		CloseWindow(&win);
+	CloseVoice(&voice);
 	CloseWindow(&fct);
 	CloseWindow(&alerts);
 	CloseWindow(&overlay);

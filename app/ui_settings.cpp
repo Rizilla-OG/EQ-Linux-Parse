@@ -120,6 +120,14 @@ void Overlay ()
 	Check("Exp and AA line", &cfg.exp_overlay, "\"AA 6.0/h  next ~4m  81 kills/h\" under the title.");
 	ImGui::SeparatorText("Floating combat text");
 	Check("Show combat text", &cfg.fct_on, "Your hits rise in the middle, damage taken on the left, heals on the right.");
+	ImGui::SeparatorText("Discord voice");
+	Check("Show who's talking", &cfg.voice_on, "Avatar and name pop up while someone talks in your Discord voice channel. "
+		"Needs the Discord desktop app; the first time, Discord asks you to Authorize.");
+	Check("Show everyone in the channel", &cfg.voice_everyone, "Everyone listed, dimmed; whoever talks lights up.");
+	ImGui::TextDisabled("Discord: %s", Voice_Status().c_str());
+	ImGui::SameLine();
+	if (ImGui::SmallButton("Sign out"))
+		Voice_SignOut();
 }
 
 void Alerts ()

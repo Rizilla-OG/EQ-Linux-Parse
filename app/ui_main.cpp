@@ -683,6 +683,7 @@ void MenuBar (bool *quit)
 	{
 		ImGui::MenuItem("Show overlay", nullptr, &cfg.overlay_on);
 		ImGui::MenuItem("Floating combat text", nullptr, &cfg.fct_on);
+		ImGui::MenuItem("Discord voice", nullptr, &cfg.voice_on);
 		ImGui::MenuItem("Class colors", nullptr, &cfg.class_colors);
 		ImGui::MenuItem("Class tags (SHM, WIZ...)", nullptr, &cfg.class_tags);
 		ImGui::MenuItem("Lock in place", nullptr, &cfg.overlay_locked);

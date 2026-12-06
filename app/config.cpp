@@ -36,6 +36,7 @@ config_t	cfg =
 	true,
 	true,
 	false,
+	false, false, 60, 330, 240, 170,
 };
 
 namespace
@@ -97,6 +98,10 @@ const cfg_key_t	cfg_keys[] =
 	{ "close_to_tray", 'b', &cfg.close_to_tray },
 	{ "range_coach", 'b', &cfg.range_coach },
 	{ "start_hidden", 'b', &cfg.start_hidden },
+	{ "voice_on", 'b', &cfg.voice_on },
+	{ "voice_everyone", 'b', &cfg.voice_everyone },
+	{ "voice_x", 'i', &cfg.voice_x },			{ "voice_y", 'i', &cfg.voice_y },
+	{ "voice_w", 'i', &cfg.voice_w },			{ "voice_h", 'i', &cfg.voice_h },
 	{ "fct_on", 'b', &cfg.fct_on },
 	{ "fct_x", 'i', &cfg.fct_x },				{ "fct_y", 'i', &cfg.fct_y },
 	{ "fct_w", 'i', &cfg.fct_w },				{ "fct_h", 'i', &cfg.fct_h },

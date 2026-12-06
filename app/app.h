@@ -81,6 +81,9 @@ struct config_t
 	bool		close_to_tray;		// closing the main window hides it to the tray (when there is one)
 	bool		range_coach;		// say "too far" / "can't see" when your swings keep failing
 	bool		start_hidden;		// main window starts in the tray (minimized without one)
+	bool		voice_on;			// Discord voice window: who is talking
+	bool		voice_everyone;		// list the whole channel, not just talkers
+	int			voice_x, voice_y, voice_w, voice_h;
 };
 
 extern config_t	cfg;
@@ -96,6 +99,7 @@ enum window_kind_t
 	WINDOW_METER,		// the damage/heal/tank overlay
 	WINDOW_ALERTS,		// trigger text and timer bars
 	WINDOW_FCT,			// floating combat text
+	WINDOW_VOICE,		// Discord voice: who is talking
 };
 
 // one SDL window with its own renderer and ImGui context
@@ -316,6 +320,26 @@ void	Webhook_Post (const std::string &url, const std::string &text);	// https on
 bool	Webhook_PostInOrder (const std::string &url, const std::vector<std::string> &parts);	// one after another, none dropped
 size_t	Webhook_Waiting ();										// parts still to go out
 void	Webhook_Tick ();										// reaps finished posts
+
+// --- Discord voice (app/discord_voice.cpp, app/ui_voice.cpp)
+struct voice_member_t
+{
+	std::string	id;				// Discord user id
+	std::string	name;			// server nickname, else display name
+	std::string	avatar;			// avatar hash ("" = none)
+	std::string	avatar_path;	// the downloaded PNG, once it's here
+	bool		speaking = false;
+	bool		muted = false, deafened = false;
+	uint64_t	last_spoke_ms = 0;
+};
+void		Voice_Frame (uint64_t now_ms);		// connects, reads Discord, reaps downloads
+void		Voice_Shutdown ();
+void		Voice_SignOut ();					// forgets the Discord sign-in
+void		Voice_Demo ();						// made-up people for screenshots
+const std::vector<voice_member_t>	&Voice_Members ();
+const std::string	&Voice_Status ();			// "In Raid", "Discord isn't running", ...
+void		UI_Voice (SDL_Renderer *renderer);
+void		UI_VoiceClose ();					// frees avatar textures before the window goes
 
 // --- floating combat text (app/ui_fct.cpp)
 void	Fct_Event (const log_event_t &event, uint64_t now_ms);	// live events only

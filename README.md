@@ -217,6 +217,8 @@ screenshots are made). `eqlp_dump LOG` prints every fight in a log as text. The
   was the bar to reach, and its trigger format and GINA mapping are what this follows.
 - [GINA](https://eq.gimasoft.com/gina/) by Gimasoft, for the `.gtp` trigger format and
   the timers, spoken alerts and shared packs raiders have relied on for years.
+- [Discover](https://github.com/trigg/Discover) by trigg, for showing how a Linux overlay
+  signs in to Discord's voice RPC.
 - [Dear ImGui](https://github.com/ocornut/imgui), [SDL](https://libsdl.org),
   [PCRE2](https://www.pcre.org) and [Piper](https://github.com/rhasspy/piper).
 
