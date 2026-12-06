@@ -89,6 +89,10 @@ struct config_t
 	bool report_deaths = false;  // raid night report: the deaths part
 	int report_loot = 0;  // raid night report: LOOT_ bits shown
 	bool report_randoms = false;  // raid night report: /random rolls
+	bool presence_on = false;  // Discord Rich Presence
+	std::string presence_app_id;  // the Discord developer app it shows as
+	bool presence_zone = true;  // show the zone
+	bool presence_fight = true;  // show the fight and your DPS while fighting
 };
 
 extern config_t cfg;
@@ -361,6 +365,11 @@ struct voice_member_t
 };
 void Voice_Frame (uint64_t now_ms);  // connects, reads Discord, reaps downloads
 void Voice_Shutdown ();
+
+// --- Discord Rich Presence (app/discord_presence.cpp)
+void Presence_Frame (const session_t *session, uint64_t now_ms);  // connects, keeps the profile current
+void Presence_Shutdown ();  // clears it
+const std::string &Presence_Status ();
 void Voice_SignOut ();  // forgets the Discord sign-in
 void Voice_Demo ();  // made-up people for screenshots
 const std::vector<voice_member_t> &Voice_Members ();

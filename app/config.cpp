@@ -91,6 +91,10 @@ config_t cfg = {
 	false,
 	3,
 	true,
+	false,
+	"",
+	true,
+	true,
 };
 
 namespace
@@ -168,6 +172,10 @@ const cfg_key_t cfg_keys[] = {
 	{ "report_deaths", 'b', &cfg.report_deaths },
 	{ "report_loot", 'i', &cfg.report_loot },
 	{ "report_randoms", 'b', &cfg.report_randoms },
+	{ "presence_on", 'b', &cfg.presence_on },
+	{ "presence_app_id", 's', &cfg.presence_app_id },
+	{ "presence_zone", 'b', &cfg.presence_zone },
+	{ "presence_fight", 'b', &cfg.presence_fight },
 	{ "voice_on", 'b', &cfg.voice_on },
 	{ "voice_everyone", 'b', &cfg.voice_everyone },
 	{ "voice_x", 'i', &cfg.voice_x },

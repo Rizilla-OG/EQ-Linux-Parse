@@ -126,6 +126,19 @@ void Overlay ()
 	ImGui::SameLine();
 	if (ImGui::SmallButton("Sign out"))
 		Voice_SignOut();
+	ImGui::SeparatorText("Discord Rich Presence");
+	Check("Show what I'm doing on my Discord profile", &cfg.presence_on,
+		"\"Playing <your app>: Rizilla, Monk, In Vex Thal\" (or the fight and your DPS). Needs the Discord desktop app.");
+	Check("Zone", &cfg.presence_zone, "Where you are.");
+	ImGui::SameLine();
+	Check("Fight and DPS", &cfg.presence_fight, "While fighting: the mob's name and your DPS, instead of the zone.");
+	ImGui::SetNextItemWidth(220);
+	ImGui::InputTextWithHint("##presence_app_id", "Application ID (numbers)", &cfg.presence_app_id);
+	SaveWhenDone();
+	Help("Discord shows a game by its app. Make one, free: discord.com/developers/applications > New Application. "
+		 "Its name is what Discord shows after \"Playing\" (say, EverQuest), its icon the picture. Copy the "
+		 "Application ID from its General Information page and paste it here.");
+	ImGui::TextDisabled("Rich Presence: %s", Presence_Status().c_str());
 }
 
 void Alerts ()

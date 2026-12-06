@@ -819,6 +819,7 @@ int main (int argc, char **argv)
 		Alerts_Frame(SDL_GetTicks());
 		if (shot_dir.empty())
 			Voice_Frame(SDL_GetTicks());
+		Presence_Frame(&app_session, SDL_GetTicks());
 
 		// overlay turned on or off from the menu
 		if (cfg.overlay_on && !overlay.window && shot_dir.empty())
@@ -939,6 +940,7 @@ int main (int argc, char **argv)
 	Triggers_Shutdown();
 	Tray_Shutdown();
 	Voice_Shutdown();
+	Presence_Shutdown();
 	Single_Release();
 	for (ui_window_t &win : extra_alerts)
 		CloseWindow(&win);

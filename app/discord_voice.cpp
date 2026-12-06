@@ -1,9 +1,7 @@
 // discord_voice.cpp -- who is talking in your Discord voice channel.
 //
 // Talks to the Discord desktop app over its local RPC socket
-// ($XDG_RUNTIME_DIR/discord-ipc-N, also the Flatpak and Snap places). Each
-// frame there is an 8-byte header (opcode, length, little-endian) and JSON.
-// It signs in as Discord's own StreamKit overlay app, the way the Discover
+// (discord_ipc.cpp). It signs in as Discord's own StreamKit overlay app, the way the Discover
 // overlay does: the first time, Discord asks "Authorize?" once; the code it
 // gives is traded for a token at streamkit.discord.com (curl), and the token
 // is kept in ~/.local/state/eq-linux-parse/discord_token (owner-only, and out
@@ -17,6 +15,7 @@
 // again every 10 s and costs nothing in between.
 
 #include "app.h"
+#include "discord_ipc.h"
 #include "json.h"
 
 #include <algorithm>
@@ -27,9 +26,7 @@
 #include <filesystem>
 #include <iterator>
 #include <spawn.h>
-#include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -43,18 +40,8 @@ namespace
 const char *const STREAMKIT_CLIENT_ID = "207646673902501888";
 const uint64_t RETRY_MS = 10000;
 
-enum
-{
-	OP_HANDSHAKE = 0,
-	OP_FRAME = 1,
-	OP_CLOSE = 2,
-	OP_PING = 3,
-	OP_PONG = 4,
-};
-
-int socket_fd = -1;
+discord_ipc_t ipc;
 uint64_t next_try_ms;
-std::string read_buffer;
 std::string status = "Off";
 std::string channel_id;  // the voice channel we follow ("" = none)
 std::string channel_name;
@@ -117,19 +104,6 @@ void SaveToken (const std::string &token)
 	close(fd);
 }
 
-std::string Quote (const std::string &text)
-{
-	std::string out = "\"";
-	for (char ch : text)
-	{
-		if (ch == '"' || ch == '\\')
-			out += '\\';
-		if ((unsigned char)ch >= 0x20)
-			out += ch;
-	}
-	return out + "\"";
-}
-
 // ids, hashes and tokens only: letters, digits, '_' '-' '.'
 bool SafeWord (const std::string &text)
 {
@@ -140,10 +114,7 @@ bool SafeWord (const std::string &text)
 
 void Disconnect (const char *why)
 {
-	if (socket_fd >= 0)
-		close(socket_fd);
-	socket_fd = -1;
-	read_buffer.clear();
+	Ipc_Close(&ipc);
 	channel_id.clear();
 	channel_name.clear();
 	members.clear();
@@ -151,61 +122,18 @@ void Disconnect (const char *why)
 	next_try_ms = SDL_GetTicks() + RETRY_MS;
 }
 
-void SendFrame (int opcode, const std::string &json)
-{
-	if (socket_fd < 0)
-		return;
-	std::string frame(8, '\0');
-	const uint32_t header[2] = { (uint32_t)opcode, (uint32_t)json.size() };  // little-endian on x86/ARM
-	memcpy(&frame[0], header, 8);
-	frame += json;
-	// small frames into a local socket: a full buffer here means Discord is stuck
-	if (send(socket_fd, frame.data(), frame.size(), MSG_NOSIGNAL) != (ssize_t)frame.size())
-		Disconnect("Lost Discord");
-}
-
 void Command (const char *cmd, const std::string &args, const char *evt = nullptr)
 {
-	static unsigned nonce;
-	std::string json = std::string("{\"cmd\":\"") + cmd + "\",\"args\":" + args;
-	if (evt)
-		json += std::string(",\"evt\":\"") + evt + "\"";
-	json += ",\"nonce\":\"" + std::to_string(++nonce) + "\"}";
-	SendFrame(OP_FRAME, json);
+	if (!Ipc_Command(&ipc, cmd, args, evt))
+		Disconnect("Lost Discord");
 }
 
 bool TryConnect ()
 {
-	std::vector<std::string> dirs;
-	const char *runtime = getenv("XDG_RUNTIME_DIR");
-	std::string base = runtime && *runtime ? runtime : "/tmp";
-	for (const char *sub : { "", "/app/com.discordapp.Discord", "/app/com.discordapp.DiscordCanary", "/snap.discord" })
-		dirs.push_back(base + sub);
-	for (const std::string &dir : dirs)
-	{
-		for (int index = 0; index < 10; index++)
-		{
-			std::string path = dir + "/discord-ipc-" + std::to_string(index);
-			sockaddr_un address = {};
-			if (path.size() >= sizeof(address.sun_path))
-				continue;
-			address.sun_family = AF_UNIX;
-			memcpy(address.sun_path, path.c_str(), path.size() + 1);
-			int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-			if (fd < 0)
-				return false;
-			if (connect(fd, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == 0)
-			{
-				fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
-				socket_fd = fd;
-				SendFrame(OP_HANDSHAKE, std::string("{\"v\":1,\"client_id\":\"") + STREAMKIT_CLIENT_ID + "\"}");
-				status = "Signing in to Discord";
-				return true;
-			}
-			close(fd);
-		}
-	}
-	return false;
+	if (!Ipc_Connect(&ipc, STREAMKIT_CLIENT_ID))
+		return false;
+	status = "Signing in to Discord";
+	return true;
 }
 
 // curl with an argument list (never a shell); stdout kept when out_fd is wanted
@@ -262,7 +190,7 @@ void TradeCode (const std::string &code)
 {
 	fetch_t fetch = StartCurl({ "-X", "POST", "-H", "Content-Type: application/json", "--data-binary", "@-", "--",
 								  "https://streamkit.discord.com/overlay/token" },
-		"{\"code\":" + Quote(code) + "}", true);
+		"{\"code\":" + Ipc_Quote(code) + "}", true);
 	if (fetch.pid > 0)
 		fetches.push_back(fetch);
 	else
@@ -451,51 +379,17 @@ void HandleMessage (const json_t &message)
 
 void ReadSocket ()
 {
-	char chunk[16384];
-	for (;;)
+	std::vector<std::string> payloads;
+	bool open = Ipc_Read(&ipc, &payloads);
+	for (const std::string &payload : payloads)
 	{
-		ssize_t got = recv(socket_fd, chunk, sizeof(chunk), 0);
-		if (got > 0)
-		{
-			read_buffer.append(chunk, (size_t)got);
-			continue;
-		}
-		if (got == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
-		{
-			Disconnect("Discord closed");
-			return;
-		}
-		if (errno != EINTR)
-			break;
+		json_t message;
+		std::string error;
+		if (ipc.fd >= 0 && Json_Parse(payload.data(), payload.size(), &message, &error))
+			HandleMessage(message);
 	}
-	while (socket_fd >= 0 && read_buffer.size() >= 8)
-	{
-		uint32_t header[2];
-		memcpy(header, read_buffer.data(), 8);
-		if (header[1] > (16u << 20))
-		{
-			Disconnect("Discord sent nonsense");
-			return;
-		}
-		if (read_buffer.size() < 8 + (size_t)header[1])
-			break;
-		std::string payload = read_buffer.substr(8, header[1]);
-		read_buffer.erase(0, 8 + (size_t)header[1]);
-		if (header[0] == OP_PING)
-			SendFrame(OP_PONG, payload);
-		else if (header[0] == OP_CLOSE)
-		{
-			Disconnect("Discord closed");
-			return;
-		}
-		else if (header[0] == OP_FRAME)
-		{
-			json_t message;
-			std::string error;
-			if (Json_Parse(payload.data(), payload.size(), &message, &error))
-				HandleMessage(message);
-		}
-	}
+	if (!open)
+		Disconnect("Discord closed");
 }
 
 void ReapFetches ()
@@ -533,12 +427,12 @@ void ReapFetches ()
 			std::string token;
 			if (ok && Json_Parse(fetch.output.data(), fetch.output.size(), &reply, &error))
 				token = reply.Get("access_token").Str();
-			if (!token.empty() && socket_fd >= 0)
+			if (!token.empty() && ipc.fd >= 0)
 			{
 				SaveToken(token);
 				Authenticate(token);
 			}
-			else if (socket_fd >= 0)
+			else if (ipc.fd >= 0)
 				Disconnect("Discord sign-in failed (no token)");
 		}
 		else
@@ -563,13 +457,13 @@ void Voice_Frame (uint64_t now_ms)
 	ReapFetches();
 	if (!cfg.voice_on)
 	{
-		if (socket_fd >= 0)
+		if (ipc.fd >= 0)
 			Disconnect("Off");
 		status = "Off";
 		next_try_ms = 0;  // turned back on: try at once
 		return;
 	}
-	if (socket_fd < 0)
+	if (ipc.fd < 0)
 	{
 		if (now_ms < next_try_ms)
 			return;
@@ -585,9 +479,7 @@ void Voice_Frame (uint64_t now_ms)
 
 void Voice_Shutdown ()
 {
-	if (socket_fd >= 0)
-		close(socket_fd);
-	socket_fd = -1;
+	Ipc_Close(&ipc);
 	for (const fetch_t &fetch : fetches)
 	{
 		if (fetch.out_fd >= 0)
@@ -610,7 +502,7 @@ const std::string &Voice_Status ()
 void Voice_SignOut ()
 {
 	unlink(TokenPath().c_str());
-	if (socket_fd >= 0)
+	if (ipc.fd >= 0)
 		Disconnect("Signed out");
 	next_try_ms = 0;
 }
