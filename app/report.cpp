@@ -6,7 +6,7 @@
 // back, linkdeads). Two more parts, off unless ticked: every named mob
 // killed (zone, time, length, raid DPS, top three, deaths), and every player
 // death and what killed them. Copy it as text for Discord, as a picture, or
-// post it to a webhook.
+// post it to a webhook (one message with a .txt file per part).
 
 #include "app.h"
 #include "files.h"
@@ -15,6 +15,9 @@
 #include "raid_roster.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <iterator>
 #include <map>
 #include <set>
@@ -297,82 +300,118 @@ void Build (const session_t *session, const std::string &night, report_t *report
 	}
 }
 
-// the report as Discord-ready text (markdown); kills and deaths only when ticked
-std::string AsText (const report_t &report)
+// the first line: night, raid window, counts
+std::string Summary (const report_t &report)
 {
 	std::string text = "**Raid night " + report.night + "**" + (report.by_hand ? " (" + Clock(report.from) + "-" + Clock(report.to) + ")" : std::string()) + ": " + std::to_string(report.roster.size()) + " in the raid, " + std::to_string(report.loot.size()) + " loot";
 	if (cfg.report_kills)
 		text += ", " + std::to_string(report.bosses.size()) + " kills, " + Fmt_Num((double)report.damage) + " damage";
 	if (cfg.report_deaths)
 		text += ", " + std::to_string(report.deaths.size()) + " deaths";
-	text += "\n";
-	if (cfg.report_kills && !report.bosses.empty())
-	{
-		text += "\n__Kills__\n";
-		for (const boss_t &boss : report.bosses)
-		{
-			text += "- " + Clock(boss.start) + " **" + boss.name + "**" + (boss.zone.empty() ? "" : " (" + boss.zone + ")") + "  " + Length(boss.seconds) + ", " + Fmt_Num((double)boss.total / std::max(1, boss.seconds)) + " DPS";
-			if (boss.deaths)
-				text += ", " + std::to_string(boss.deaths) + (boss.deaths == 1 ? " death" : " deaths");
-			text += "\n  top: " + boss.top + "\n";
-		}
-	}
-	if (cfg.report_deaths && !report.deaths.empty())
-	{
-		text += "\n__Deaths__\n";
-		for (const death_t &death : report.deaths)
-			text += "- " + Clock(death.when) + " " + death.who + " (" + death.killer + ")\n";
-	}
-	if (!report.loot.empty())
-	{
-		text += "\n__Loot__\n";
-		for (const std::string &item : report.loot)
-			text += "- " + item + "\n";
-	}
-	if (cfg.report_randoms && !report.randoms.empty())
-	{
-		text += "\n__Randoms__\n";
-		for (const std::string &line : report.randoms)
-			text += "- " + line + "\n";
-	}
-	if (!report.roster.empty())
-	{
-		text += "\n__Attendance__ (in-out, time in the raid)\n";
-		for (const attendee_t &person : report.roster)
-		{
-			text += "- " + person.name + " " + Spans(person) + " (" + Hours(person.seconds) + ")";
-			std::string linkdead = Linkdeads(person);
-			if (!linkdead.empty())
-				text += ", " + linkdead;
-			if (cfg.report_kills)
-			{
-				auto kills = report.kills_attended.find(person.name);
-				text += ", " + std::to_string(kills == report.kills_attended.end() ? 0 : kills->second) + " kills";
-			}
-			text += "\n";
-		}
-	}
 	return text;
 }
 
-// webhook posts take 2000 characters: split at line ends, sent in order
-void PostInParts (const std::string &url, const std::string &text)
+struct section_t
 {
-	std::vector<std::string> parts;
-	size_t start = 0;
-	while (start < text.size())
+	std::string file;  // "loot" -> raid-<night>-loot.txt
+	std::string title;  // its heading in the text
+	std::string body;  // one "- " line each
+};
+
+// the report's parts, in order; kills, deaths and randoms only when ticked,
+// empty parts left out. `markdown` bolds boss names (Discord text); the
+// .txt files stay plain.
+std::vector<section_t> Sections (const report_t &report, bool markdown)
+{
+	std::vector<section_t> sections;
+	std::string bold = markdown ? "**" : "";
+	if (cfg.report_kills && !report.bosses.empty())
 	{
-		size_t end = std::min(text.size(), start + 1900);
-		if (end < text.size())
+		section_t kills = { "kills", "Kills", "" };
+		for (const boss_t &boss : report.bosses)
 		{
-			size_t line_end = text.rfind('\n', end);
-			if (line_end != std::string::npos && line_end > start)
-				end = line_end + 1;
+			kills.body += "- " + Clock(boss.start) + " " + bold + boss.name + bold + (boss.zone.empty() ? "" : " (" + boss.zone + ")") + "  " + Length(boss.seconds) + ", " + Fmt_Num((double)boss.total / std::max(1, boss.seconds)) + " DPS";
+			if (boss.deaths)
+				kills.body += ", " + std::to_string(boss.deaths) + (boss.deaths == 1 ? " death" : " deaths");
+			kills.body += "\n  top: " + boss.top + "\n";
 		}
-		parts.push_back(text.substr(start, end - start));
-		start = end;
+		sections.push_back(kills);
 	}
-	Webhook_PostInOrder(url, parts);
+	if (cfg.report_deaths && !report.deaths.empty())
+	{
+		section_t deaths = { "deaths", "Deaths", "" };
+		for (const death_t &death : report.deaths)
+			deaths.body += "- " + Clock(death.when) + " " + death.who + " (" + death.killer + ")\n";
+		sections.push_back(deaths);
+	}
+	if (!report.loot.empty())
+	{
+		section_t loot = { "loot", "Loot", "" };
+		for (const std::string &item : report.loot)
+			loot.body += "- " + item + "\n";
+		sections.push_back(loot);
+	}
+	if (cfg.report_randoms && !report.randoms.empty())
+	{
+		section_t randoms = { "randoms", "Randoms", "" };
+		for (const std::string &line : report.randoms)
+			randoms.body += "- " + line + "\n";
+		sections.push_back(randoms);
+	}
+	if (!report.roster.empty())
+	{
+		section_t attendance = { "attendance", "Attendance (in-out, time in the raid)", "" };
+		for (const attendee_t &person : report.roster)
+		{
+			attendance.body += "- " + person.name + " " + Spans(person) + " (" + Hours(person.seconds) + ")";
+			std::string linkdead = Linkdeads(person);
+			if (!linkdead.empty())
+				attendance.body += ", " + linkdead;
+			if (cfg.report_kills)
+			{
+				auto kills = report.kills_attended.find(person.name);
+				attendance.body += ", " + std::to_string(kills == report.kills_attended.end() ? 0 : kills->second) + " kills";
+			}
+			attendance.body += "\n";
+		}
+		sections.push_back(attendance);
+	}
+	return sections;
+}
+
+// the report as Discord-ready text (markdown), for the clipboard
+std::string AsText (const report_t &report)
+{
+	std::string text = Summary(report) + "\n";
+	for (const section_t &section : Sections(report, true))
+		text += "\n__" + section.title + "__\n" + section.body;
+	return text;
+}
+
+// eqlp: one post, not a wall of messages: the summary line as the message,
+// each part as its own .txt file (raid-2026-12-05-loot.txt, ...). Files sit
+// in ~/.cache/eq-linux-parse until curl has sent them.
+void PostAsFiles (const std::string &url, const report_t &report)
+{
+	const char *xdg = getenv("XDG_CACHE_HOME");
+	const char *home = getenv("HOME");
+	std::string dir = (xdg && *xdg ? std::string(xdg) : std::string(home ? home : ".") + "/.cache") + "/eq-linux-parse";
+	std::error_code error;
+	std::filesystem::create_directories(dir, error);
+	std::vector<webhook_file_t> files;
+	for (const section_t &section : Sections(report, false))
+	{
+		std::string name = "raid-" + report.night + "-" + section.file + ".txt";
+		std::string path = dir + "/" + std::to_string(SDL_GetTicks()) + "-" + name;
+		FILE *file = fopen(path.c_str(), "w");
+		if (!file)
+			continue;
+		std::string text = "Raid night " + report.night + ": " + section.title + "\n\n" + section.body;
+		fwrite(text.data(), 1, text.size(), file);
+		fclose(file);
+		files.push_back({ path, name, "text/plain" });
+	}
+	Webhook_PostFiles(url, Summary(report), files);
 }
 }
 
@@ -487,9 +526,9 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	ImGui::BeginDisabled(cfg.report_webhook.empty());
 	if (ImGui::Button("Post"))
 	{
-		PostInParts(cfg.report_webhook, AsText(report));
+		PostAsFiles(cfg.report_webhook, report);
 		copied_until = SDL_GetTicks() + 2500;
-		copied_what = "Posting to the webhook, part by part";
+		copied_what = "Posting to the webhook: one message, a .txt file per part";
 	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
@@ -497,8 +536,8 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	ImGui::InputTextWithHint("##webhook", "Discord webhook to post to (https://...)", &cfg.report_webhook);
 	if (SDL_GetTicks() < copied_until)
 		ImGui::TextColored(ImVec4(0.5f, 1.0f, 0.5f, 1.0f), "%s", copied_what.c_str());
-	if (Webhook_Waiting())
-		ImGui::TextDisabled("Posting: %zu parts to go", Webhook_Waiting());
+	if (Webhook_Busy())
+		ImGui::TextDisabled("Posting...");
 
 	// eqlp: what the report shows (and copies and posts): pick the parts
 	ImGui::TextDisabled("Show:");

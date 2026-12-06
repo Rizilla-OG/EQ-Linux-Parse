@@ -339,9 +339,13 @@ std::vector<std::string> Rolls_Between (time_t from, time_t to);  // "21:04 0-10
 
 // --- webhooks (app/webhook.cpp)
 void Webhook_Post (const std::string &url, const std::string &text);  // https only, via curl
-bool Webhook_PostInOrder (const std::string &url, const std::vector<std::string> &parts);  // one after another, none dropped
-size_t Webhook_Waiting ();  // parts still to go out
+struct webhook_file_t
+{
+	std::string path, name, type;  // on disk; as Discord shows it; MIME type
+};
+void Webhook_PostFiles (const std::string &url, const std::string &text, const std::vector<webhook_file_t> &files);  // deletes the files after
 void Webhook_PostImage (const std::string &url, const std::string &text, const std::string &png_path);  // deletes the PNG after
+bool Webhook_Busy ();  // a post with files is still going out
 void Webhook_Tick ();  // reaps finished posts
 
 // --- Discord voice (app/discord_voice.cpp, app/ui_voice.cpp)

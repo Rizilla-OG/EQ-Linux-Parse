@@ -4,12 +4,12 @@
 // body on its stdin, so neither the URL nor the text can run anything. curl
 // runs in the background; finished ones are reaped each frame. Discord
 // takes at most 2000 characters, so longer text is cut. At most 5 posts go
-// out in 10 s, so a trigger on a busy line can't flood a channel.
+// out in 10 s, so a trigger on a busy line can't flood a channel. A post can
+// carry files instead (the parse picture, the raid report as .txt files).
 
 #include "app.h"
 
 #include <algorithm>
-#include <deque>
 #include <cerrno>
 #include <csignal>
 #include <fcntl.h>
@@ -83,36 +83,51 @@ pid_t Send (const std::string &url, const std::string &text)
 	return pid;
 }
 
-// a picture with a line of text: multipart, the PNG from disk; the text goes
-// as a plain form value (--form-string), so nothing in it reads as a file
-pid_t SendImage (const std::string &url, const std::string &text, const std::string &png_path)
+// a message with files attached (a picture, the raid report's .txt parts):
+// multipart, each file read from disk by curl; the text goes as a plain form
+// value (--form-string), so nothing in it reads as a file. Discord takes up
+// to 10 files a message.
+pid_t SendFiles (const std::string &url, const std::string &text, const std::vector<webhook_file_t> &files)
 {
-	std::string payload = "{\"content\":" + Json(text.substr(0, 2000)) + "}";
-	std::string payload_arg = "payload_json=" + payload;
-	std::string file_arg = "files[0]=@" + png_path + ";type=image/png;filename=parse.png";
+	std::string payload_arg = "payload_json={\"content\":" + Json(text.substr(0, 2000)) + "}";
+	std::vector<std::string> file_args;
+	for (size_t index = 0; index < files.size() && index < 10; index++)
+	{
+		const webhook_file_t &file = files[index];
+		file_args.push_back("files[" + std::to_string(index) + "]=@" + file.path + ";type=" + file.type + ";filename=" + file.name);
+	}
+	std::vector<const char *> argv = { "curl", "-q", "-s", "-m", "30", "--form-string", payload_arg.c_str() };
+	for (const std::string &file_arg : file_args)
+	{
+		argv.push_back("-F");
+		argv.push_back(file_arg.c_str());
+	}
+	argv.insert(argv.end(), { "--", url.c_str(), nullptr });
 	posix_spawn_file_actions_t actions;
 	posix_spawn_file_actions_init(&actions);
 	posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
 	posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
 	posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
-	const char *argv[] = { "curl", "-q", "-s", "-m", "30", "--form-string", payload_arg.c_str(), "-F", file_arg.c_str(),
-		"--", url.c_str(), nullptr };
 	pid_t pid = -1;
-	if (posix_spawnp(&pid, "curl", &actions, nullptr, const_cast<char *const *>(argv), environ) != 0)
+	if (posix_spawnp(&pid, "curl", &actions, nullptr, const_cast<char *const *>(argv.data()), environ) != 0)
 		pid = -1;
 	posix_spawn_file_actions_destroy(&actions);
 	return pid;
 }
-std::vector<std::pair<pid_t, std::string>> posting_images;  // curl, and the PNG to delete after
 
-// a message in parts (the raid report): sent one at a time, in order, each
-// after the last has gone, and never dropped by the trigger limit
-struct queued_t
+// a post with files: its curl, and the files to delete once it's done
+struct file_post_t
 {
-	std::string url, text;
+	pid_t pid = -1;
+	std::vector<webhook_file_t> files;
 };
-std::deque<queued_t> in_order;
-pid_t in_order_pid = -1;
+std::vector<file_post_t> posting_files;
+
+void DeleteFiles (const std::vector<webhook_file_t> &files)
+{
+	for (const webhook_file_t &file : files)
+		unlink(file.path.c_str());
+}
 }
 
 void Webhook_Post (const std::string &url, const std::string &text)
@@ -134,28 +149,23 @@ void Webhook_Post (const std::string &url, const std::string &text)
 		posting.push_back(pid);
 }
 
-bool Webhook_PostInOrder (const std::string &url, const std::vector<std::string> &parts)
+void Webhook_PostFiles (const std::string &url, const std::string &text, const std::vector<webhook_file_t> &files)
 {
-	if (url.compare(0, 8, "https://") != 0)
-		return false;
-	std::transform(parts.begin(), parts.end(), std::back_inserter(in_order),
-		[&url] (const std::string &part)
-		{ return queued_t{ url, part }; });
-	return true;
+	pid_t pid = url.compare(0, 8, "https://") == 0 ? SendFiles(url, text, files) : -1;
+	if (pid > 0)
+		posting_files.push_back({ pid, files });
+	else
+		DeleteFiles(files);
 }
 
 void Webhook_PostImage (const std::string &url, const std::string &text, const std::string &png_path)
 {
-	pid_t pid = url.compare(0, 8, "https://") == 0 ? SendImage(url, text, png_path) : -1;
-	if (pid > 0)
-		posting_images.push_back({ pid, png_path });
-	else
-		unlink(png_path.c_str());
+	Webhook_PostFiles(url, text, { { png_path, "parse.png", "image/png" } });
 }
 
-size_t Webhook_Waiting ()
+bool Webhook_Busy ()
 {
-	return in_order.size() + (in_order_pid > 0 ? 1 : 0);
+	return !posting_files.empty();
 }
 
 void Webhook_Tick ()
@@ -164,22 +174,14 @@ void Webhook_Tick ()
 					  [] (pid_t pid)
 					  { return waitpid(pid, nullptr, WNOHANG) != 0; }),
 		posting.end());
-	for (size_t index = 0; index < posting_images.size();)
+	for (size_t index = 0; index < posting_files.size();)
 	{
-		if (waitpid(posting_images[index].first, nullptr, WNOHANG) == 0)
+		if (waitpid(posting_files[index].pid, nullptr, WNOHANG) == 0)
 		{
 			index++;
 			continue;
 		}
-		unlink(posting_images[index].second.c_str());
-		posting_images.erase(posting_images.begin() + index);
-	}
-	// the in-order queue: the next part once the last one's curl is done
-	if (in_order_pid > 0 && waitpid(in_order_pid, nullptr, WNOHANG) != 0)
-		in_order_pid = -1;
-	if (in_order_pid <= 0 && !in_order.empty())
-	{
-		in_order_pid = Send(in_order.front().url, in_order.front().text);
-		in_order.pop_front();
+		DeleteFiles(posting_files[index].files);
+		posting_files.erase(posting_files.begin() + index);
 	}
 }
