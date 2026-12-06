@@ -48,6 +48,10 @@ struct report_t
 	std::vector<boss_t>			bosses;
 	std::vector<death_t>		deaths;
 	std::vector<std::string>	loot;		// "Brakka: Shadowed Blade (Overlord Vexxa)"
+	std::vector<std::string>	randoms;	// "21:04 0-100: Brakka 97, Velka 85"
+	time_t						from = 0, to = 0;		// the window the report covers
+	bool						by_hand = false;		// raid start or end set by hand
+	time_t						auto_from = 0, auto_to = 0;	// you in the raid, first join to last leave
 	std::vector<attendee_t>		roster;		// in the raid when, by first join
 	std::map<std::string, int>	kills_attended;		// name -> boss kills they were in
 	int64_t						damage;
@@ -125,6 +129,54 @@ std::vector<std::string> Nights (const session_t *session)
 	return std::vector<std::string>(nights.rbegin(), nights.rend());		// newest first
 }
 
+// eqlp: raid start and end set by hand per night (an XP group before or after
+// the raid stays out); 0 = automatic. Kept in raid_times.txt: night, from, to
+std::map<std::string, std::pair<time_t, time_t>>	raid_times;
+bool	raid_times_loaded;
+
+std::string RaidTimesPath ()	{ return Cfg_Dir() + "/raid_times.txt"; }
+
+void LoadRaidTimes ()
+{
+	raid_times_loaded = true;
+	FILE	*file = fopen(RaidTimesPath().c_str(), "r");
+	if (!file)
+		return;
+	char		night[32];
+	long long	from, to;
+	while (fscanf(file, "%31s %lld %lld", night, &from, &to) == 3)
+		raid_times[night] = { (time_t)from, (time_t)to };
+	fclose(file);
+}
+
+void SaveRaidTimes ()
+{
+	File_WriteAtomic(RaidTimesPath(), [](FILE *file)
+	{
+		for (const auto &[night, times] : raid_times)
+		{
+			if (times.first || times.second)
+				fprintf(file, "%s %lld %lld\n", night.c_str(), (long long)times.first, (long long)times.second);
+		}
+	});
+}
+
+time_t NightStart (const std::string &night)
+{
+	tm	date = {};
+	return strptime(night.c_str(), "%Y-%m-%d", &date) ? timegm(&date) + NIGHT_STARTS : 0;
+}
+
+// "19:30" on that night (before 6 am is after midnight); 0 when it isn't a time
+time_t ParseClock (const std::string &night, const std::string &text)
+{
+	int	hours, minutes;
+	if (sscanf(text.c_str(), "%d:%d", &hours, &minutes) != 2 || hours < 0 || hours > 23 || minutes < 0 || minutes > 59)
+		return 0;
+	time_t	when = NightStart(night) - NIGHT_STARTS + hours * 3600 + minutes * 60;
+	return hours * 3600 + minutes * 60 < NIGHT_STARTS ? when + 24 * 3600 : when;
+}
+
 void Build (const session_t *session, const std::string &night, report_t *report)
 {
 	*report = report_t();
@@ -133,9 +185,24 @@ void Build (const session_t *session, const std::string &night, report_t *report
 	std::map<std::string, int>	&attended = report->kills_attended;
 	time_t	first = 0, last = 0;
 
+	// the window: the whole night, or the raid times set by hand
+	if (!raid_times_loaded)
+		LoadRaidTimes();
+	time_t	night_start = NightStart(night);
+	time_t	from = night_start, to = night_start + 24 * 3600;
+	auto	set = raid_times.find(night);
+	bool	by_hand = set != raid_times.end() && (set->second.first || set->second.second);
+	if (by_hand && set->second.first)
+		from = set->second.first;
+	if (by_hand && set->second.second)
+		to = set->second.second;
+	report->from = from;
+	report->to = to;
+	report->by_hand = by_hand;
+
 	for (const fight_t &raw : session->log.done)
 	{
-		if (!raw.killed || NightOf(raw.start) != night || !Npc_IsNamed(raw.name))
+		if (!raw.killed || raw.start < from || raw.start >= to || !Npc_IsNamed(raw.name))
 			continue;
 		fight_t	fight = Fight_FoldPets(raw, session->log.pets);		// pets count for their owners, as on the meter
 		if (!first || fight.start < first)
@@ -163,28 +230,22 @@ void Build (const session_t *session, const std::string &night, report_t *report
 		report->bosses.push_back(boss);
 	}
 
-	// every player death that night (with a boss or not)
-	time_t	night_start = 0;
-	{
-		tm	date = {};
-		if (strptime(night.c_str(), "%Y-%m-%d", &date))
-			night_start = timegm(&date) + NIGHT_STARTS;
-	}
+	// every player death in the window (with a boss or not)
 	if (night_start)
 	{
-		for (size_t index = store.First(night_start); index < store.events.size(); index++)
+		for (size_t index = store.First(from); index < store.events.size(); index++)
 		{
 			const event_record_t	&record = store.events[index];
-			if (record_store_t::Past(record, night_start + 24 * 3600))
+			if (record_store_t::Past(record, to))
 				break;
-			if (record.type != EV_DEATH || record.when < night_start || record.when >= night_start + 24 * 3600)
+			if (record.type != EV_DEATH || record.when < from || record.when >= to)
 				continue;
 			std::string	who = store.Name(record.target);
 			if (!Fight_IsPlayerName(who.c_str()))
 				continue;
 			report->deaths.push_back({ record.when, who, record.source ? store.Name(record.source) : "?" });
 		}
-		report->roster = Roster_Attendance(Raid_Events(), night_start, night_start + 24 * 3600, session->last_log_time);
+		report->roster = Roster_Attendance(Raid_Events(), from, to, session->last_log_time);
 		// eqlp: raid loot only: what dropped while you were in the raid (the rest of the day is group loot)
 		const attendee_t	*you = nullptr;
 		for (const attendee_t &person : report->roster)
@@ -194,14 +255,25 @@ void Build (const session_t *session, const std::string &night, report_t *report
 		}
 		if (you)
 		{
-			for (const auto &[from, to] : you->spans)
+			report->auto_from = you->spans.front().first;
+			report->auto_to = you->spans.back().second;
+		}
+		// times set by hand: everything in them; else while you were in the raid (else the whole night)
+		if (you && !by_hand)
+		{
+			for (const auto &[span_from, span_to] : you->spans)
 			{
-				std::vector<std::string>	part = Loot_Between(from, to + 1, cfg.report_loot);
+				std::vector<std::string>	part = Loot_Between(span_from, span_to + 1, cfg.report_loot);
 				report->loot.insert(report->loot.end(), part.begin(), part.end());
+				std::vector<std::string>	rolled = Rolls_Between(span_from, span_to + 1);
+				report->randoms.insert(report->randoms.end(), rolled.begin(), rolled.end());
 			}
 		}
 		else
-			report->loot = Loot_Between(night_start, night_start + 24 * 3600, cfg.report_loot);
+		{
+			report->loot = Loot_Between(from, to, cfg.report_loot);
+			report->randoms = Rolls_Between(from, to);
+		}
 	}
 
 	// each death goes to one kill: the biggest one going on then (pulls overlap)
@@ -222,7 +294,8 @@ void Build (const session_t *session, const std::string &night, report_t *report
 // the report as Discord-ready text (markdown); kills and deaths only when ticked
 std::string AsText (const report_t &report)
 {
-	std::string	text = "**Raid night " + report.night + "**: " + std::to_string(report.roster.size()) + " in the raid, "
+	std::string	text = "**Raid night " + report.night + "**" + (report.by_hand ? " (" + Clock(report.from) + "-" + Clock(report.to) + ")" : std::string())
+		+ ": " + std::to_string(report.roster.size()) + " in the raid, "
 		+ std::to_string(report.loot.size()) + " loot";
 	if (cfg.report_kills)
 		text += ", " + std::to_string(report.bosses.size()) + " kills, " + Fmt_Num((double)report.damage) + " damage";
@@ -252,6 +325,12 @@ std::string AsText (const report_t &report)
 		text += "\n__Loot__\n";
 		for (const std::string &item : report.loot)
 			text += "- " + item + "\n";
+	}
+	if (cfg.report_randoms && !report.randoms.empty())
+	{
+		text += "\n__Randoms__\n";
+		for (const std::string &line : report.randoms)
+			text += "- " + line + "\n";
 	}
 	if (!report.roster.empty())
 	{
@@ -323,6 +402,55 @@ void UI_ReportWindow (const session_t *session, bool *open)
 		}
 		ImGui::EndCombo();
 	}
+	// eqlp: raid start and end by hand: type a time, Enter; empty = automatic
+	{
+		if (!raid_times_loaded)
+			LoadRaidTimes();
+		static std::string	from_text, to_text, texts_for;
+		auto	&times = raid_times[night];
+		if (texts_for != night)
+		{
+			texts_for = night;
+			from_text = times.first ? Clock(times.first) : "";
+			to_text = times.second ? Clock(times.second) : "";
+		}
+		std::string	from_hint = report.auto_from ? Clock(report.auto_from) + " (auto)" : "start";
+		std::string	to_hint = report.auto_to ? Clock(report.auto_to) + " (auto)" : "end";
+		bool	changed = false;
+		ImGui::SameLine();
+		ImGui::TextDisabled("Raid from");
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(95);
+		ImGui::InputTextWithHint("##raidfrom", from_hint.c_str(), &from_text);
+		changed |= ImGui::IsItemDeactivatedAfterEdit();
+		ImGui::SameLine();
+		ImGui::TextDisabled("to");
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(95);
+		ImGui::InputTextWithHint("##raidto", to_hint.c_str(), &to_text);
+		changed |= ImGui::IsItemDeactivatedAfterEdit();
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Times like 19:30 or 1:15 (after midnight counts as this night).\nEmpty: from the raid's own join and leave lines.");
+		if (times.first || times.second)
+		{
+			ImGui::SameLine();
+			if (ImGui::SmallButton("auto"))
+			{
+				from_text.clear();
+				to_text.clear();
+				changed = true;
+			}
+		}
+		if (changed)
+		{
+			times = { ParseClock(night, from_text), ParseClock(night, to_text) };
+			from_text = times.first ? Clock(times.first) : "";
+			to_text = times.second ? Clock(times.second) : "";
+			SaveRaidTimes();
+			built_at = 0;		// rebuild now
+		}
+	}
+
 	// rebuilt when the night or the log changes, at most every 5 s while it grows
 	if (night != built_for || built_opens != session->opens || SDL_GetTicks() - built_at > 5000)
 	{
@@ -338,7 +466,6 @@ void UI_ReportWindow (const session_t *session, bool *open)
 		built_at = SDL_GetTicks();
 	}
 
-	ImGui::SameLine();
 	if (ImGui::Button("Copy text"))
 	{
 		SDL_SetClipboardText(AsText(report).c_str());
@@ -370,22 +497,39 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	if (Webhook_Waiting())
 		ImGui::TextDisabled("Posting: %zu parts to go", Webhook_Waiting());
 
-	// eqlp: kills and deaths are extra parts; loot and attendance are the report
+	// eqlp: what the report shows (and copies and posts): pick the parts
+	ImGui::TextDisabled("Show:");
+	ImGui::SameLine();
 	ImGui::Checkbox("Kills", &cfg.report_kills);
 	ImGui::SameLine();
 	ImGui::Checkbox("Deaths", &cfg.report_deaths);
 	ImGui::SameLine();
-	static const char *const	loot_kinds[] = { "Loot: given only", "Loot: given + named mobs", "Loot: everything" };
-	ImGui::SetNextItemWidth(200);
-	if (ImGui::Combo("##loot", &cfg.report_loot, loot_kinds, 3))
-		built_at = 0;		// rebuild now
+	ImGui::Checkbox("Randoms", &cfg.report_randoms);
 	if (ImGui::IsItemHovered())
-		ImGui::SetTooltip("Given: handed out by the master looter. Named mobs: looted off a named mob's corpse.\n"
-			"Everything: all loot while you were in the raid, trash too.");
-	ImGui::SameLine();
-	ImGui::TextDisabled("(also in the copied and posted text)");
+		ImGui::SetTooltip("/random rolls, grouped by range, best first");
+	ImGui::TextDisabled("Loot:");
+	static const struct { const char *label; int bit; const char *help; } loot_kinds[] =
+	{
+		{ "Given", LOOT_GIVEN, "Handed out by the master looter" },
+		{ "Named mobs", LOOT_NAMED, "Looted off a named mob's corpse" },
+		{ "Need/greed rolls", LOOT_ROLLED, "Won on an advanced loot roll (often trash)" },
+		{ "Other", LOOT_OTHER, "Looted off anything else (trash)" },
+	};
+	for (const auto &kind : loot_kinds)
+	{
+		ImGui::SameLine();
+		if (ImGui::CheckboxFlags(kind.label, &cfg.report_loot, kind.bit))
+			built_at = 0;		// rebuild now
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("%s", kind.help);
+	}
 	ImGui::Separator();
 	ImGui::Text("%zu in the raid   %zu loot", report.roster.size(), report.loot.size());
+	if (cfg.report_randoms)
+	{
+		ImGui::SameLine();
+		ImGui::Text("  %zu randoms", report.randoms.size());
+	}
 	if (cfg.report_kills)
 	{
 		ImGui::SameLine();
@@ -437,6 +581,12 @@ void UI_ReportWindow (const session_t *session, bool *open)
 		for (const std::string &item : report.loot)
 			ImGui::BulletText("%s", item.c_str());
 	}
+	if (cfg.report_randoms && !report.randoms.empty())
+	{
+		ImGui::SeparatorText("Randoms");
+		for (const std::string &line : report.randoms)
+			ImGui::BulletText("%s", line.c_str());
+	}
 	if (!report.roster.empty())
 	{
 		ImGui::SeparatorText("Attendance");
@@ -474,7 +624,7 @@ void UI_ReportWindow (const session_t *session, bool *open)
 			ImGui::EndTable();
 		}
 	}
-	if (report.roster.empty() && report.loot.empty())
+	if (report.roster.empty() && report.loot.empty() && report.randoms.empty())
 		ImGui::TextDisabled("No raid or loot lines that night in the open log.");
 	ImGui::EndChild();
 	ImGui::End();

@@ -30,6 +30,7 @@ struct loot_t
 	std::string	item;
 	std::string	from;			// "Vyzh`dra the Exiled" ("" when given)
 	bool		given = false;	// handed out by the master looter
+	bool		rolled = false;	// won a need or greed roll (advanced loot)
 };
 
 struct roll_t
@@ -133,6 +134,28 @@ void Loot_Line (const char *line, int len, time_t when)
 		return;
 	}
 
+	// Fennick won the need roll on 1 item(s): Glowing Orb with a roll of 871.   (or "greed")
+	for (const char *won : { " won the need roll on ", " won the greed roll on " })
+	{
+		size_t	at = body.find(won);
+		size_t	colon = body.find(" item(s): ");
+		size_t	with = body.rfind(" with a roll of ");
+		if (at == std::string::npos || colon == std::string::npos || with == std::string::npos || with < colon)
+			continue;
+		loot_t	entry;
+		entry.when = when;
+		entry.who = body.substr(0, at);
+		entry.rolled = true;
+		entry.count = atoi(body.c_str() + at + strlen(won));
+		entry.item = body.substr(colon + 10, with - colon - 10);
+		if (entry.who.empty() || entry.item.empty())
+			return;
+		loot.push_back(entry);
+		if (loot.size() > 20000)
+			loot.pop_front();
+		return;
+	}
+
 	// **A Magic Die is rolled by Fennick.
 	static const char	rolled[] = "**A Magic Die is rolled by ";
 	if (body.compare(0, sizeof(rolled) - 1, rolled) == 0)
@@ -162,7 +185,7 @@ void Loot_Line (const char *line, int len, time_t when)
 	}
 }
 
-std::vector<std::string> Loot_Between (time_t from, time_t to, int which)
+std::vector<std::string> Loot_Between (time_t from, time_t to, int kinds)
 {
 	std::vector<std::string>	out;
 	for (const loot_t &entry : loot)
@@ -170,15 +193,58 @@ std::vector<std::string> Loot_Between (time_t from, time_t to, int which)
 		if (entry.when < from || entry.when >= to)
 			continue;
 		// eqlp: raid loot = handed out by the master looter, or off a named mob
-		if (which == 0 && !entry.given)
-			continue;
-		if (which == 1 && !entry.given && !Npc_IsNamed(entry.from))
+		int	kind = entry.given ? LOOT_GIVEN : entry.rolled ? LOOT_ROLLED : Npc_IsNamed(entry.from) ? LOOT_NAMED : LOOT_OTHER;
+		if (!(kinds & kind))
 			continue;
 		std::string	item = (entry.count > 1 ? std::to_string(entry.count) + " " : "") + entry.item;
-		std::string	source = entry.given ? std::string("given") : entry.from;
+		std::string	source = entry.given ? std::string("given") : entry.rolled ? std::string("roll") : entry.from;
 		while (!source.empty() && source.back() == ' ')		// "Emperor Ssraeshza 's corpse"
 			source.pop_back();
 		out.push_back(entry.who + ": " + item + (source.empty() ? "" : " (" + source + ")"));
+	}
+	return out;
+}
+
+// eqlp: /random results grouped like the Rolls tab: same range, within the
+// ranking window of the group's first roll; best first
+std::vector<std::string> Rolls_Between (time_t from, time_t to)
+{
+	struct group_t
+	{
+		time_t				first;
+		int					low, high;
+		std::vector<const roll_t *>	rolls;
+	};
+	std::vector<group_t>	groups;
+	for (const roll_t &roll : rolls)
+	{
+		if (roll.when < from || roll.when >= to)
+			continue;
+		group_t	*into = nullptr;
+		for (group_t &group : groups)
+		{
+			if (group.low == roll.low && group.high == roll.high && roll.when - group.first <= roll_window * 60)
+				into = &group;
+		}
+		if (!into)
+		{
+			groups.push_back({ roll.when, roll.low, roll.high, {} });
+			into = &groups.back();
+		}
+		into->rolls.push_back(&roll);
+	}
+	std::vector<std::string>	out;
+	for (group_t &group : groups)
+	{
+		std::stable_sort(group.rolls.begin(), group.rolls.end(), [](const roll_t *a, const roll_t *b) { return a->result > b->result; });
+		tm		date;
+		char	clock[16];
+		gmtime_r(&group.first, &date);
+		strftime(clock, sizeof(clock), "%H:%M", &date);
+		std::string	line = std::string(clock) + " " + std::to_string(group.low) + "-" + std::to_string(group.high) + ": ";
+		for (size_t i = 0; i < group.rolls.size(); i++)
+			line += (i ? ", " : "") + group.rolls[i]->who + " " + std::to_string(group.rolls[i]->result);
+		out.push_back(line);
 	}
 	return out;
 }
