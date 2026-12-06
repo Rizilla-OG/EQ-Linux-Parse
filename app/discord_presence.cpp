@@ -10,7 +10,8 @@
 //
 // Its own socket to the desktop app (discord_ipc.cpp), apart from the voice
 // window's. Discord takes at most 5 updates in 20 s, so a change goes out at
-// most every 15 s. Turned off, or on quit, the presence is cleared.
+// most every 15 s; it's sent again each minute anyway, so it comes back if
+// something replaced it. Turned off, or on quit, the presence is cleared.
 
 #include "app.h"
 #include "discord_ipc.h"
@@ -25,6 +26,7 @@ namespace
 {
 const uint64_t RETRY_MS = 10000;
 const uint64_t UPDATE_MS = 15000;  // Discord's limit is 5 in 20 s
+const uint64_t REFRESH_MS = 60000;  // sent again unchanged: back after anything replaced it
 const time_t LIVE_FIGHT_SECONDS = 15;  // a fight with no lines this long isn't "now"
 
 discord_ipc_t ipc;
@@ -151,7 +153,8 @@ void Presence_Frame (const session_t *session, uint64_t now_ms)
 	if (!ready)
 		return;
 	std::string activity = Activity(session);
-	if (activity != sent && (sent.empty() || now_ms - sent_at_ms >= UPDATE_MS))
+	bool due = activity != sent ? now_ms - sent_at_ms >= UPDATE_MS : now_ms - sent_at_ms >= REFRESH_MS;
+	if (sent.empty() || due)
 	{
 		SetActivity(activity);
 		sent = activity;

@@ -130,7 +130,6 @@ void Overlay ()
 	Check("Show what I'm doing on my Discord profile", &cfg.presence_on,
 		"\"Playing <your app>: Rizilla, Monk, In Vex Thal\" (or the fight and your DPS). Needs the Discord desktop app.");
 	Check("Zone", &cfg.presence_zone, "Where you are.");
-	ImGui::SameLine();
 	Check("Fight and DPS", &cfg.presence_fight, "While fighting: the mob's name and your DPS, instead of the zone.");
 	ImGui::SetNextItemWidth(220);
 	ImGui::InputTextWithHint("##presence_app_id", "Application ID (numbers)", &cfg.presence_app_id);
