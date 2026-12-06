@@ -11,6 +11,7 @@
 #include "app.h"
 #include "damage_kind.h"
 #include "bests.h"
+#include "raid_records.h"
 #include "exp_track.h"
 #include "fight_io.h"
 #include "json.h"
@@ -1039,6 +1040,35 @@ void TestTriggers ()
 		CHECK(Best_Load(&loaded, path));
 		const best_t	*back = Best_Find(loaded, "Emperor Ssraeshza");
 		CHECK(back && back->name == "Emperor Ssraeshza" && back->best == 312 && back->kills == 3 && back->last_when == 3000);
+		remove(path);
+	}
+
+	// raid records: fastest kill and top DPS per named mob
+	{
+		raid_record_table_t	records;
+		raid_record_t		before;
+		CHECK(Record_Kill(&records, "Overlord Vexxa", 200, 1000, "Brakka", 800, &before) == 0);		// first kill: no "beaten"
+		CHECK(Record_Kill(&records, "Overlord Vexxa", 180, 2000, "Velka", 750, &before) == RECORD_FASTEST && before.fastest == 200);
+		CHECK(Record_Kill(&records, "Overlord Vexxa", 170, 3000, "Velka", 900, &before) == (RECORD_FASTEST | RECORD_TOP_DPS)
+			&& before.top_who == "Brakka" && before.top_dps == 800);
+		CHECK(Record_Kill(&records, "Overlord Vexxa", 10, 4000, "Velka", 5000, &before) == 0);		// too short to count
+		CHECK(Record_Kill(&records, "Overlord Vexxa", 100, 2500, "Velka", 5000, &before) == 0);		// read again
+		CHECK(Record_Kill(&records, "Overlord Vexxa", 190, 5000, "", 0, &before) == 0);			// nobody's damage: kill counts
+		const raid_record_t	*vexxa = Record_Find(records, "overlord vexxa");
+		CHECK(vexxa && vexxa->kills == 4 && vexxa->fastest == 170 && vexxa->fastest_when == 3000 && vexxa->top_who == "Velka"
+			&& vexxa->top_dps == 900 && vexxa->last_when == 5000);
+		Record_Kill(&records, "Captain Morvane", 40, 6000, "", 0, &before);		// empty top who saves and loads
+		char	path[] = "/tmp/eqlp_records_XXXXXX";
+		int		handle = mkstemp(path);
+		close(handle);
+		CHECK(Record_Save(&records, path));
+		raid_record_table_t	loaded;
+		CHECK(Record_Load(&loaded, path));
+		const raid_record_t	*back = Record_Find(loaded, "Overlord Vexxa");
+		CHECK(back && back->name == "Overlord Vexxa" && back->kills == 4 && back->fastest == 170 && back->top_who == "Velka"
+			&& back->top_dps == 900 && back->top_when == 3000 && back->last_when == 5000);
+		const raid_record_t	*captain = Record_Find(loaded, "captain morvane");
+		CHECK(captain && captain->kills == 1 && captain->top_who.empty() && captain->fastest == 40);
 		remove(path);
 	}
 

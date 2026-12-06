@@ -253,6 +253,12 @@ void		Bests_Frame (const session_t *session);		// counts newly closed fights
 void		Bests_Save ();
 std::string	Bests_OverlayLine (const view_t *view);		// "" when no best for this fight
 extern bool	bests_window_open;
+// raid records (app/ui_records.cpp): fastest kill and top DPS per named mob
+void		Records_Init (bool may_save);
+void		Records_Frame (const session_t *session);	// fills from history once, then counts new kills
+void		Records_Save ();
+void		UI_RecordsWindow (bool *open);
+extern bool	records_window_open;
 void		UI_BestsWindow (bool *open);
 
 // --- your recasts (app/recast.cpp)

@@ -826,6 +826,7 @@ void MenuBar (bool *quit)
 		ImGui::MenuItem("Spawn timers...", nullptr, &spawns_window_open);
 		ImGui::MenuItem("Experience...", nullptr, &exp_window_open);
 		ImGui::MenuItem("Personal bests...", nullptr, &bests_window_open);
+		ImGui::MenuItem("Raid records...", nullptr, &records_window_open);
 		ImGui::MenuItem("Buff check...", nullptr, &buff_check_open);
 		ImGui::MenuItem("Loot helper...", nullptr, &loot_helper_open);
 		ImGui::EndMenu();
@@ -994,6 +995,8 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 		UI_ReportWindow(session, &report_window_open);
 	if (bests_window_open)
 		UI_BestsWindow(&bests_window_open);
+	if (records_window_open)
+		UI_RecordsWindow(&records_window_open);
 	if (settings_window_open)
 		UI_SettingsWindow(&settings_window_open);
 	if (setup_window_open)

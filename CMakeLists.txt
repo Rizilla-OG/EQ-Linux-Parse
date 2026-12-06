@@ -17,7 +17,7 @@ pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11 xext)
 
 # parser + fight core, shared by the app and the tools
 add_library(eqlp_core STATIC src/eq_log.cpp src/fight.cpp src/session.cpp src/trigger.cpp
-	src/trigger_import.cpp src/json.cpp src/spells.cpp src/fight_io.cpp src/files.cpp src/xml.cpp src/records.cpp src/spawns.cpp src/exp_track.cpp src/bests.cpp src/piper_voice.cpp src/settings_backup.cpp src/trigger_export.cpp src/replay.cpp src/replay_export.cpp src/damage_kind.cpp)
+	src/trigger_import.cpp src/json.cpp src/spells.cpp src/fight_io.cpp src/files.cpp src/xml.cpp src/records.cpp src/spawns.cpp src/exp_track.cpp src/bests.cpp src/piper_voice.cpp src/settings_backup.cpp src/trigger_export.cpp src/replay.cpp src/replay_export.cpp src/damage_kind.cpp src/raid_records.cpp)
 target_include_directories(eqlp_core PUBLIC src)
 target_link_libraries(eqlp_core PUBLIC PkgConfig::PCRE2 ZLIB::ZLIB PkgConfig::LIBZIP)
 target_compile_options(eqlp_core PRIVATE -Wall -Wextra)
@@ -36,7 +36,7 @@ add_executable(eq-linux-parse app/main.cpp app/config.cpp app/meter.cpp app/ui_m
 	app/ui_npcs.cpp app/ui_who.cpp app/ui_logview.cpp
 	app/ui_loot.cpp app/logarchive.cpp app/multichar.cpp
 	app/ui_fct.cpp app/webhook.cpp app/ui_spawns.cpp app/ui_exp.cpp app/report.cpp app/death_recap.cpp app/ui_bests.cpp app/recast.cpp app/ui_settings.cpp app/setup.cpp app/backup.cpp app/buffcheck.cpp app/tray.cpp app/single.cpp app/loot_helper.cpp app/ui_replay.cpp
-	app/discord_voice.cpp app/ui_voice.cpp)
+	app/discord_voice.cpp app/ui_voice.cpp app/ui_records.cpp)
 target_link_libraries(eq-linux-parse eqlp_core imgui PkgConfig::X11)
 target_compile_options(eq-linux-parse PRIVATE -Wall -Wextra)
 

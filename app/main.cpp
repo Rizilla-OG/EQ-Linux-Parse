@@ -598,6 +598,11 @@ int main (int argc, char **argv)
 			bests_window_open = true;
 			continue;
 		}
+		if (!strcmp(option, "--records"))
+		{
+			records_window_open = true;
+			continue;
+		}
 		if (!strcmp(option, "--last-death"))
 		{
 			show_last_death = true;
@@ -661,6 +666,7 @@ int main (int argc, char **argv)
 	if (shot_dir.empty())
 		Setup_FirstRun();
 	Bests_Init(shot_dir.empty());
+	Records_Init(shot_dir.empty());
 	LootLog_Init(shot_dir.empty());
 	Class_Load();
 	session.on_new_line = Alerts_OnLine;
@@ -790,6 +796,7 @@ int main (int argc, char **argv)
 		Multi_Poll(SDL_GetTicks());
 		Spawns_Frame();
 		Bests_Frame(&session);
+		Records_Frame(&session);
 		Recast_Frame();
 		Alerts_Frame(SDL_GetTicks());
 		if (shot_dir.empty())
@@ -909,6 +916,7 @@ int main (int argc, char **argv)
 	Alerts_Shutdown();
 	Spawns_Save();
 	Bests_Save();
+	Records_Save();
 	Setup_Shutdown();
 	Triggers_Shutdown();
 	Tray_Shutdown();
