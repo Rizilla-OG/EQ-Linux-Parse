@@ -3,6 +3,8 @@
 #include "raid_roster.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cstdio>
 #include <cstring>
 #include <map>
 
@@ -131,4 +133,87 @@ std::vector<attendee_t> Roster_Attendance (const std::vector<roster_event_t> &ev
 	std::sort(out.begin(), out.end(), [] (const attendee_t &a, const attendee_t &b)
 		{ return a.spans[0].first != b.spans[0].first ? a.spans[0].first < b.spans[0].first : a.name < b.name; });
 	return out;
+}
+
+bool Roster_ParseDump (const std::string &file_name, const std::string &text, time_t *when, std::vector<std::string> *names)
+{
+	// eqlp: the time is in the name: RaidRoster_<server>-YYYYMMDD-HHMMSS.txt
+	int year, month, day, hour, minute, second;
+	size_t dash = file_name.find('-');
+	bool dated = false;
+	while (dash != std::string::npos && !dated)
+	{
+		dated = sscanf(file_name.c_str() + dash, "-%4d%2d%2d-%2d%2d%2d", &year, &month, &day, &hour, &minute, &second) == 6;
+		dash = file_name.find('-', dash + 1);
+	}
+	if (!dated)
+		return false;
+	tm date = {};
+	date.tm_year = year - 1900;
+	date.tm_mon = month - 1;
+	date.tm_mday = day;
+	date.tm_hour = hour;
+	date.tm_min = minute;
+	date.tm_sec = second;
+	*when = timegm(&date);  // the log's clock: local time read as UTC
+
+	// one member a line, tab-separated: group, name, level, class, ...
+	names->clear();
+	size_t start = 0;
+	while (start < text.size())
+	{
+		size_t end = text.find('\n', start);
+		if (end == std::string::npos)
+			end = text.size();
+		std::string line = text.substr(start, end - start);
+		start = end + 1;
+		size_t first_tab = line.find('\t');
+		if (first_tab == std::string::npos)
+			continue;
+		size_t second_tab = line.find('\t', first_tab + 1);
+		std::string name = line.substr(first_tab + 1, second_tab == std::string::npos ? std::string::npos : second_tab - first_tab - 1);
+		bool letters = name.size() >= 3 && std::all_of(name.begin(), name.end(), [] (unsigned char ch)
+											   { return isalpha(ch); });
+		if (letters && isupper((unsigned char)name[0]))
+			names->push_back(name);
+	}
+	return !names->empty();
+}
+
+void Roster_AddDump (std::vector<roster_event_t> *events, const std::string &you, time_t when, const std::vector<std::string> &names)
+{
+	// who the log has in the raid at the dump, and when your own time in it began
+	std::map<std::string, bool> in_raid;
+	time_t stint_start = when;
+	for (const roster_event_t &event : *events)
+	{
+		if (event.when > when)
+			break;
+		if (event.kind == ROSTER_JOIN)
+		{
+			in_raid[event.name] = true;
+			if (event.name == you)
+				stint_start = event.when;
+		}
+		else if (event.kind == ROSTER_LEAVE)
+			in_raid[event.name] = false;
+		else if (event.kind == ROSTER_YOU_OUT)
+		{
+			in_raid.clear();
+			stint_start = when;
+		}
+	}
+	for (const std::string &name : names)
+	{
+		auto found = in_raid.find(name);
+		if (found != in_raid.end() && found->second)
+			continue;
+		// eqlp: never seen joining since you did: they were in before you (EQ
+		// doesn't always list everyone when you join). Seen leaving: back
+		// without a line, so from the dump on.
+		time_t since = found == in_raid.end() ? stint_start : when;
+		events->push_back({ since, ROSTER_JOIN, name });
+	}
+	std::stable_sort(events->begin(), events->end(), [] (const roster_event_t &a, const roster_event_t &b)
+		{ return a.when < b.when; });
 }

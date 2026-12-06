@@ -29,3 +29,17 @@ bool File_WriteAtomic (const std::string &path, const std::function<void(FILE *f
 	}
 	return true;
 }
+
+std::string File_ReadAll (const std::string &path)
+{
+	std::string text;
+	FILE *file = fopen(path.c_str(), "rb");
+	if (!file)
+		return text;
+	char buffer[16384];
+	size_t got;
+	while ((got = fread(buffer, 1, sizeof(buffer), file)) > 0)
+		text.append(buffer, got);
+	fclose(file);
+	return text;
+}

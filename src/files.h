@@ -1,4 +1,4 @@
-// files.h -- small helpers shared by every part: text case and safe saves.
+// files.h -- small helpers shared by every part: text case, reading and safe saves.
 
 #pragma once
 
@@ -13,3 +13,6 @@ std::string Str_Lower (std::string text);
 // text goes to path.tmp, is flushed to disk, then renamed over path.
 // false (and path untouched) when anything fails.
 bool File_WriteAtomic (const std::string &path, const std::function<void(FILE *file)> &write);
+
+// a whole (small) file as text; "" when it can't be read
+std::string File_ReadAll (const std::string &path);

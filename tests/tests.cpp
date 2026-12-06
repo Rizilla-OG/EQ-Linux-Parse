@@ -1145,6 +1145,34 @@ void TestTriggers ()
 		CHECK(late.size() == 4 && late[0].seconds == 100);  // Brakka: 2400..2500
 	}
 
+	// raid roster dumps fill in who the log never saw join
+	{
+		time_t when = 0;
+		std::vector<std::string> names;
+		CHECK(Roster_ParseDump("RaidRoster_demoserver-20261205-191500.txt", "1\tBrakka\t60\tWarrior\tGroup Leader\t\t\t\n1\tOrrin\t60\tCleric\t\t\t\t\n2\tSelveth\t59\tWizard\tRaid Leader\t\t\t\n", &when, &names));
+		CHECK(when == 1796498100 && names.size() == 3 && names[1] == "Orrin");
+		CHECK(!Roster_ParseDump("notes.txt", "1\tBrakka\t60\tWarrior\n", &when, &names));
+
+		std::vector<roster_event_t> events = {
+			{ 1000, ROSTER_JOIN, "Tester" },
+			{ 1000, ROSTER_JOIN, "Brakka" },
+			{ 1200, ROSTER_JOIN, "Selveth" },
+			{ 1300, ROSTER_LEAVE, "Selveth" },
+		};
+		Roster_AddDump(&events, "Tester", 1500, { "Brakka", "Orrin", "Selveth" });
+		std::vector<attendee_t> people = Roster_Attendance(events, 0, 100000, 2000);
+		auto find = [&] (const char *name) -> const attendee_t *
+		{
+			auto found = std::find_if(people.begin(), people.end(), [&] (const attendee_t &person)
+				{ return person.name == name; });
+			return found != people.end() ? &*found : nullptr;
+		};
+		const attendee_t *orrin = find("Orrin"), *selveth = find("Selveth"), *brakka = find("Brakka");
+		CHECK(orrin && orrin->spans.size() == 1 && orrin->spans[0].first == 1000);  // in before you: from your join
+		CHECK(selveth && selveth->spans.size() == 2 && selveth->spans[1].first == 1500);  // left, back without a line: from the dump
+		CHECK(brakka && brakka->spans.size() == 1);  // already in: unchanged
+	}
+
 	// experience and AA rates
 	{
 		exp_tracker_t exp;
