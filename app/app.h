@@ -85,6 +85,8 @@ struct config_t
 	bool		voice_everyone;		// list the whole channel, not just talkers
 	int			voice_x, voice_y, voice_w, voice_h;
 	std::string	parse_webhook;		// Post to Discord sends fight pictures here
+	bool		report_kills;		// raid night report: the kills part
+	bool		report_deaths;		// raid night report: the deaths part
 };
 
 extern config_t	cfg;
@@ -317,9 +319,12 @@ bool	DeathRecap_Draw (const session_t *session, float width);
 
 // --- raid night report (app/report.cpp)
 extern bool	report_window_open;
+extern bool	report_print_text;
 void		UI_ReportWindow (const session_t *session, bool *open);
 std::string	Zone_At (time_t when);					// the zone you were in then ("" = not known)
-void		Zone_Clear ();
+void		Zone_Clear ();							// also forgets raid lines
+struct roster_event_t;
+const std::vector<roster_event_t>	&Raid_Events ();	// raid joins/leaves/linkdeads in the open log (alerts.cpp)
 std::vector<std::string>	Loot_Between (time_t from, time_t to);	// "Brakka: Shadowed Blade (Overlord Vexxa)"
 
 // --- webhooks (app/webhook.cpp)

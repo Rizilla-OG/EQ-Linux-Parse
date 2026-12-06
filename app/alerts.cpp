@@ -8,6 +8,7 @@
 #include "app.h"
 #include "imgui.h"
 #include "imgui_stdlib.h"
+#include "raid_roster.h"
 #include "speech.h"
 #include "trigger.h"
 
@@ -17,6 +18,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string_view>
 
 trigger_engine_t			trigger_engine;
 std::string					current_zone;
@@ -136,9 +138,17 @@ std::string Zone_At (time_t when)
 	return after == zone_history.begin() ? std::string() : std::prev(after)->second;
 }
 
+// raid joins, leaves and linkdeads, in log order, for the night report
+std::vector<roster_event_t>	raid_events;
+time_t						raid_last_line;		// the line before, to see you were away
+
+const std::vector<roster_event_t> &Raid_Events ()	{ return raid_events; }
+
 void Zone_Clear ()
 {
 	zone_history.clear();
+	raid_events.clear();
+	raid_last_line = 0;
 }
 
 void Alerts_OnLine (const char *line, int len, bool live, const log_event_t *event, void *)
@@ -159,6 +169,25 @@ void Alerts_OnLine (const char *line, int len, bool live, const log_event_t *eve
 			Buffs_SetZone(current_zone);
 			zone_history.push_back({ event->when, current_zone });
 		}
+	}
+
+	// eqlp: you were away (logged off, a crash): 15 min with no lines, or a fresh login, ends
+	// every raid span there; the log can't see the raid while you're gone
+	std::string_view	login(line, len);
+	bool	logged_in = len > 27 && login.substr(27).rfind("Welcome to EverQuest!", 0) == 0;
+	if (raid_last_line && (event->when - raid_last_line > 15 * 60 || logged_in) && !raid_events.empty()
+		&& raid_events.back().kind != ROSTER_YOU_OUT)
+		raid_events.push_back({ raid_last_line, ROSTER_YOU_OUT, "" });
+	if (event->when > 0)
+		raid_last_line = event->when;
+
+	// eqlp: only lines that end in "raid." or "Linkdead." can be raid lines; skips the parse for the rest
+	std::string_view	text(line, len);		// eqlp: the line may not end in a NUL
+	if (len > 40 && (text.find(" raid.", 27) != std::string_view::npos || text.find(" Linkdead.", 27) != std::string_view::npos))
+	{
+		roster_event_t	raid;
+		if (Roster_ParseLine(line + 27, len - 27, Log_Player(), event->when, &raid))
+			raid_events.push_back(raid);
 	}
 
 	uint64_t	now = SDL_GetTicks();

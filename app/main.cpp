@@ -568,6 +568,12 @@ int main (int argc, char **argv)
 			report_window_open = true;
 			continue;
 		}
+		if (!strcmp(option, "--report-text"))
+		{
+			report_window_open = true;
+			report_print_text = true;
+			continue;
+		}
 		if (!strcmp(option, "--fetch-voice"))
 		{
 			Cfg_Load();

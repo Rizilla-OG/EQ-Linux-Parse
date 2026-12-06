@@ -37,7 +37,7 @@ config_t	cfg =
 	true,
 	false,
 	false, false, 60, 330, 240, 170,
-	"",
+	"", false, false,
 };
 
 namespace
@@ -100,6 +100,8 @@ const cfg_key_t	cfg_keys[] =
 	{ "range_coach", 'b', &cfg.range_coach },
 	{ "start_hidden", 'b', &cfg.start_hidden },
 	{ "parse_webhook", 's', &cfg.parse_webhook },
+	{ "report_kills", 'b', &cfg.report_kills },
+	{ "report_deaths", 'b', &cfg.report_deaths },
 	{ "voice_on", 'b', &cfg.voice_on },
 	{ "voice_everyone", 'b', &cfg.voice_everyone },
 	{ "voice_x", 'i', &cfg.voice_x },			{ "voice_y", 'i', &cfg.voice_y },

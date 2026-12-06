@@ -12,6 +12,7 @@
 #include "damage_kind.h"
 #include "bests.h"
 #include "raid_records.h"
+#include "raid_roster.h"
 #include "exp_track.h"
 #include "fight_io.h"
 #include "json.h"
@@ -1070,6 +1071,48 @@ void TestTriggers ()
 		const raid_record_t	*captain = Record_Find(loaded, "captain morvane");
 		CHECK(captain && captain->kills == 1 && captain->top_who.empty() && captain->fastest == 40);
 		remove(path);
+	}
+
+	// raid attendance: join, leave, linkdead, you leaving
+	{
+		std::vector<roster_event_t>	events;
+		auto	line = [&](const char *text, time_t when)
+		{
+			roster_event_t	event;
+			if (Roster_ParseLine(text, (int)strlen(text), "Tester", when, &event))
+				events.push_back(event);
+		};
+		line("You have joined the raid.", 1000);
+		line("Brakka joined the raid.", 1000);
+		line("Velka joined the raid.", 1000);
+		line("Velka has gone Linkdead.", 1500);
+		line("Velka has left the raid.", 1600);
+		line("Velka joined the raid.", 1900);		// back after the disconnect
+		line("Quill joined the raid.", 2000);
+		line("Brakka tells the raid, 'Velka joined the raid.'", 2050);		// chat isn't a raid line
+		line("Brakka has left the raid.", 2500);
+		line("You were removed from the raid.", 3000);
+		line("Quill joined the raid.", 3100);		// after you're out: a new raid
+		CHECK(events.size() == 10);
+		std::vector<attendee_t>	people = Roster_Attendance(events, 0, 100000, 3500);
+		auto	find = [&](const char *name) -> const attendee_t *
+		{
+			for (const attendee_t &person : people)
+			{
+				if (person.name == name)
+					return &person;
+			}
+			return nullptr;
+		};
+		const attendee_t	*velka = find("Velka"), *brakka = find("Brakka"), *quill = find("Quill"), *you = find("Tester");
+		CHECK(velka && velka->spans.size() == 2 && velka->seconds == 600 + 1100 && velka->linkdead.size() == 1 && !velka->still_in);
+		CHECK(brakka && brakka->spans.size() == 1 && brakka->seconds == 1500);
+		CHECK(quill && quill->spans.size() == 2 && quill->seconds == 1000 + 400 && quill->still_in);
+		CHECK(you && you->seconds == 2000);
+		CHECK(people.size() == 4 && people.back().name == "Quill");		// by first join
+		// a window cuts the spans
+		std::vector<attendee_t>	late = Roster_Attendance(events, 2400, 2800, 3500);
+		CHECK(late.size() == 4 && late[0].seconds == 100);		// Brakka: 2400..2500
 	}
 
 	// experience and AA rates
