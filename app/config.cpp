@@ -37,7 +37,7 @@ config_t	cfg =
 	true,
 	false,
 	false, false, 60, 330, 240, 170,
-	"", false, false,
+	"", false, false, 1,
 };
 
 namespace
@@ -102,6 +102,7 @@ const cfg_key_t	cfg_keys[] =
 	{ "parse_webhook", 's', &cfg.parse_webhook },
 	{ "report_kills", 'b', &cfg.report_kills },
 	{ "report_deaths", 'b', &cfg.report_deaths },
+	{ "report_loot", 'i', &cfg.report_loot },
 	{ "voice_on", 'b', &cfg.voice_on },
 	{ "voice_everyone", 'b', &cfg.voice_everyone },
 	{ "voice_x", 'i', &cfg.voice_x },			{ "voice_y", 'i', &cfg.voice_y },

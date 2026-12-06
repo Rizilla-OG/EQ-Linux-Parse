@@ -196,12 +196,12 @@ void Build (const session_t *session, const std::string &night, report_t *report
 		{
 			for (const auto &[from, to] : you->spans)
 			{
-				std::vector<std::string>	part = Loot_Between(from, to + 1);
+				std::vector<std::string>	part = Loot_Between(from, to + 1, cfg.report_loot);
 				report->loot.insert(report->loot.end(), part.begin(), part.end());
 			}
 		}
 		else
-			report->loot = Loot_Between(night_start, night_start + 24 * 3600);
+			report->loot = Loot_Between(night_start, night_start + 24 * 3600, cfg.report_loot);
 	}
 
 	// each death goes to one kill: the biggest one going on then (pulls overlap)
@@ -374,6 +374,14 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	ImGui::Checkbox("Kills", &cfg.report_kills);
 	ImGui::SameLine();
 	ImGui::Checkbox("Deaths", &cfg.report_deaths);
+	ImGui::SameLine();
+	static const char *const	loot_kinds[] = { "Loot: given only", "Loot: given + named mobs", "Loot: everything" };
+	ImGui::SetNextItemWidth(200);
+	if (ImGui::Combo("##loot", &cfg.report_loot, loot_kinds, 3))
+		built_at = 0;		// rebuild now
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("Given: handed out by the master looter. Named mobs: looted off a named mob's corpse.\n"
+			"Everything: all loot while you were in the raid, trash too.");
 	ImGui::SameLine();
 	ImGui::TextDisabled("(also in the copied and posted text)");
 	ImGui::Separator();

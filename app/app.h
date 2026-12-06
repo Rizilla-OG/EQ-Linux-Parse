@@ -87,6 +87,7 @@ struct config_t
 	std::string	parse_webhook;		// Post to Discord sends fight pictures here
 	bool		report_kills;		// raid night report: the kills part
 	bool		report_deaths;		// raid night report: the deaths part
+	int			report_loot;		// raid night report loot: 0 given only, 1 given + named mobs, 2 everything
 };
 
 extern config_t	cfg;
@@ -325,7 +326,7 @@ std::string	Zone_At (time_t when);					// the zone you were in then ("" = not kn
 void		Zone_Clear ();							// also forgets raid lines
 struct roster_event_t;
 const std::vector<roster_event_t>	&Raid_Events ();	// raid joins/leaves/linkdeads in the open log (alerts.cpp)
-std::vector<std::string>	Loot_Between (time_t from, time_t to);	// "Brakka: Shadowed Blade (Overlord Vexxa)"
+std::vector<std::string>	Loot_Between (time_t from, time_t to, int which);	// "Brakka: Shadowed Blade (Overlord Vexxa)"; which: 0 given, 1 + named mobs, 2 all
 
 // --- webhooks (app/webhook.cpp)
 void	Webhook_Post (const std::string &url, const std::string &text);	// https only, via curl

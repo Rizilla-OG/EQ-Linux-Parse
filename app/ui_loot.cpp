@@ -2,7 +2,8 @@
 //
 // Loot: "--Fennick has looted a Glowing Orb from Vyzh`dra's corpse.--" (and
 // "--You have looted 2 ...--"): who got what from which corpse, newest
-// first, searchable.
+// first, searchable. Raid loot handed out by the master looter ("A Glowing
+// Orb was given to Fennick.") counts too, marked as given.
 //
 // Rolls: /random answers come in two lines, "**A Magic Die is rolled by
 // Fennick." then "**It could have been any number from 0 to 100, but this
@@ -27,7 +28,8 @@ struct loot_t
 	std::string	who;
 	int			count;
 	std::string	item;
-	std::string	from;			// "Vyzh`dra the Exiled"
+	std::string	from;			// "Vyzh`dra the Exiled" ("" when given)
+	bool		given = false;	// handed out by the master looter
 };
 
 struct roll_t
@@ -99,6 +101,38 @@ void Loot_Line (const char *line, int len, time_t when)
 		return;
 	}
 
+	// A Glowing Orb was given to Fennick.   /   2 Spell: Shadow Ward were given to Fennick.
+	for (const char *tail : { " was given to ", " were given to " })
+	{
+		size_t	at = body.rfind(tail);
+		if (at == std::string::npos || body.back() != '.')
+			continue;
+		std::string	who = body.substr(at + strlen(tail), body.size() - at - strlen(tail) - 1);
+		bool		name_ok = who.size() >= 3 && std::all_of(who.begin(), who.end(), [](char ch) { return isalpha((unsigned char)ch); });
+		if (!name_ok)
+			return;
+		loot_t	entry;
+		entry.when = when;
+		entry.who = who;
+		entry.given = true;
+		std::string	what = body.substr(0, at);
+		entry.count = 1;
+		if (what.compare(0, 2, "A ") == 0)
+			what = what.substr(2);
+		else if (what.compare(0, 3, "An ") == 0)
+			what = what.substr(3);
+		else if (isdigit((unsigned char)what[0]))
+		{
+			entry.count = atoi(what.c_str());
+			what = what.substr(what.find(' ') + 1);
+		}
+		entry.item = what;
+		loot.push_back(entry);
+		if (loot.size() > 20000)
+			loot.pop_front();
+		return;
+	}
+
 	// **A Magic Die is rolled by Fennick.
 	static const char	rolled[] = "**A Magic Die is rolled by ";
 	if (body.compare(0, sizeof(rolled) - 1, rolled) == 0)
@@ -128,15 +162,23 @@ void Loot_Line (const char *line, int len, time_t when)
 	}
 }
 
-std::vector<std::string> Loot_Between (time_t from, time_t to)
+std::vector<std::string> Loot_Between (time_t from, time_t to, int which)
 {
 	std::vector<std::string>	out;
 	for (const loot_t &entry : loot)
 	{
 		if (entry.when < from || entry.when >= to)
 			continue;
+		// eqlp: raid loot = handed out by the master looter, or off a named mob
+		if (which == 0 && !entry.given)
+			continue;
+		if (which == 1 && !entry.given && !Npc_IsNamed(entry.from))
+			continue;
 		std::string	item = (entry.count > 1 ? std::to_string(entry.count) + " " : "") + entry.item;
-		out.push_back(entry.who + ": " + item + (entry.from.empty() ? "" : " (" + entry.from + ")"));
+		std::string	source = entry.given ? std::string("given") : entry.from;
+		while (!source.empty() && source.back() == ' ')		// "Emperor Ssraeshza 's corpse"
+			source.pop_back();
+		out.push_back(entry.who + ": " + item + (source.empty() ? "" : " (" + source + ")"));
 	}
 	return out;
 }
