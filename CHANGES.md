@@ -3,6 +3,10 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
+## v0.2.2 (beta)
+
+- Discord voice window: while someone talks in your Discord voice channel, their avatar (with a green ring) and name pop up over the game, and fade a second after they stop. "Show everyone in the channel" lists the whole channel instead, dimmed, with talkers lit. Muted and deafened people are marked. Turn it on in the Overlay menu or Settings > Overlay > Discord voice. It needs the Discord desktop app; the first time, Discord asks you to Authorize. The sign-in is kept in ~/.local/state/eq-linux-parse (not in settings backups), avatars in ~/.cache/eq-linux-parse/avatars. Settings has a Sign out button.
+
 ## v0.2.1 (beta), 2026-12-04
 
 - Damage kinds, grouped the way EQLogParser groups them: Melee, Direct Damage, DoT Tick, Proc, Bane, Damage Shield, Reverse DS, Other. Replay's by-spell meter (now "Damage by ability") listed melee hits as spells; its rows now read "Punch (Melee)", "Arc of Storms (DD)". The fight breakdown and the NPCs tab show each row's kind, and the breakdown has a "By type" box that adds rows up per kind.

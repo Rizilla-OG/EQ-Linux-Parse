@@ -76,6 +76,8 @@ trigger packs your guild already shares, so you don't have to start over.
   straight through to EverQuest. It disappears between fights.
 - An Alerts window for trigger text and timer bars, extra named alert windows ("Raid
   calls"), and floating combat text.
+- A Discord voice window: the avatar and name of whoever is talking in your voice
+  channel pop up over the game. Needs the Discord desktop app.
 
 **Triggers and timers**
 - Triggers in the same style as GINA and EQLogParser: plain text or regex, codes like

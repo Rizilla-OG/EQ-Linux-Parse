@@ -108,7 +108,7 @@
           saved for good: a pet's name never changes.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">🪟</span><h3>See-through overlay</h3>
         <p>A DPS meter over the game in class colors, with you outlined. Click through it once it's locked. You can add more alert
-          windows and floating combat text.</p></div>
+          windows, floating combat text, and a Discord window that shows who's talking in voice.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">🗣️</span><h3>Triggers that talk</h3>
         <p>Regex or plain-text patterns, compiled with the PCRE2 JIT. Text on screen, a natural Piper voice or espeak-ng,
           sounds, countdown bars with warnings, and a cancel line.</p></div>
@@ -260,6 +260,8 @@
         <figcaption>The main Alerts window: tells, deaths, buffs fading, trigger timers, spawn and recast bars.</figcaption></figure>
       <figure><img src="assets/img/death-recap.png" width="372" height="217" loading="lazy" alt="Death recap: died to Captain Morvane, hits and heals of the last 10 seconds">
         <figcaption>The death recap, in the Alerts window for 20 seconds after you die.</figcaption></figure>
+      <figure><img src="assets/img/voice.png" width="240" height="170" loading="lazy" alt="Discord voice window: two made-up names talking, with green rings around their pictures">
+        <figcaption>Discord voice (unlocked here): whoever talks pops up, then fades out.</figcaption></figure>
     </div>
   </div>
 </section>
@@ -386,7 +388,8 @@ cmake --build build -j
     <p class="lead"><a href="https://github.com/kauffman12/EQLogParser">EQLogParser</a> by kauffman12, whose feature set, trigger
       format and GINA mapping this follows; <a href="https://eq.gimasoft.com/gina/">GINA</a> by Gimasoft, for its trigger
       package format and the trigger ideas raiders know it for; <a href="https://github.com/ocornut/imgui">Dear ImGui</a>, <a href="https://libsdl.org">SDL</a>,
-      <a href="https://www.pcre.org">PCRE2</a> and <a href="https://github.com/rhasspy/piper">Piper</a>.
+      <a href="https://www.pcre.org">PCRE2</a> and <a href="https://github.com/rhasspy/piper">Piper</a>;
+      <a href="https://github.com/trigg/Discover">Discover</a> by trigg, for showing how a Linux overlay signs in to Discord's voice RPC.
       EverQuest is a trademark of Daybreak Game Company. This project isn't made or endorsed by Daybreak.</p>
   </div>
 </section>
