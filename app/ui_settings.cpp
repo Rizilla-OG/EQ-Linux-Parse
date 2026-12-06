@@ -253,7 +253,7 @@ void Sharing ()
 	ImGui::InputTextWithHint("##parse_webhook", "https://discord.com/api/webhooks/...", &cfg.parse_webhook);
 	SaveWhenDone();
 	Help("Your parse channel's webhook (channel settings > Integrations > Webhooks). The fight's Post to Discord button "
-		 "sends a picture of the whole table there. Empty: no button.");
+		 "sends a picture of the whole table there. Empty: the button is greyed out.");
 	ImGui::SeparatorText("Raid night report");
 	ImGui::SetNextItemWidth(-1);
 	ImGui::InputTextWithHint("##webhook", "https://discord.com/api/webhooks/...", &cfg.report_webhook);
