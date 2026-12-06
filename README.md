@@ -221,6 +221,9 @@ screenshots are made). `eqlp_dump LOG` prints every fight in a log as text. The
   the timers, spoken alerts and shared packs raiders have relied on for years.
 - [Discover](https://github.com/trigg/Discover) by trigg, for showing how a Linux overlay
   signs in to Discord's voice RPC.
+- [EQProgression](https://www.eqprogression.com), whose raid guides gave the list of raid
+  targets, Classic through Seeds of Destruction ([Allakhazam](https://everquest.allakhazam.com)
+  for Legacy of Ykesha).
 - [Dear ImGui](https://github.com/ocornut/imgui), [SDL](https://libsdl.org),
   [PCRE2](https://www.pcre.org) and [Piper](https://github.com/rhasspy/piper).
 

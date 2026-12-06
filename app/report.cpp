@@ -518,7 +518,7 @@ void UI_ReportWindow (const session_t *session, bool *open)
 		const char *help;
 	} loot_kinds[] = {
 		{ "Given", LOOT_GIVEN, "Handed out by the master looter" },
-		{ "Named mobs", LOOT_NAMED, "Looted off a named mob's corpse" },
+		{ "Raid targets", LOOT_NAMED, "Looted off a raid target's corpse (the built-in list, Classic through SoD)" },
 		{ "Need/greed rolls", LOOT_ROLLED, "Won on an advanced loot roll (often trash)" },
 		{ "Other", LOOT_OTHER, "Looted off anything else (trash)" },
 	};

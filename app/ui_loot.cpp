@@ -12,6 +12,7 @@
 // a loot roll is on top.
 
 #include "app.h"
+#include "raid_targets.h"
 #include "files.h"
 #include "imgui.h"
 #include "imgui_stdlib.h"
@@ -193,10 +194,10 @@ std::vector<std::string> Loot_Between (time_t from, time_t to, int kinds)
 	{
 		if (entry.when < from || entry.when >= to)
 			continue;
-		// eqlp: raid loot = handed out by the master looter, or off a named mob
-		int kind = entry.given ? LOOT_GIVEN : entry.rolled          ? LOOT_ROLLED
-										  : Npc_IsNamed(entry.from) ? LOOT_NAMED
-																	: LOOT_OTHER;
+		// eqlp: raid loot = handed out by the master looter, or off a raid target
+		int kind = entry.given ? LOOT_GIVEN : entry.rolled              ? LOOT_ROLLED
+										  : RaidTarget_Find(entry.from) ? LOOT_NAMED
+																		: LOOT_OTHER;
 		if (!(kinds & kind))
 			continue;
 		std::string item = (entry.count > 1 ? std::to_string(entry.count) + " " : "") + entry.item;

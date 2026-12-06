@@ -13,6 +13,7 @@
 #include "bests.h"
 #include "raid_records.h"
 #include "raid_roster.h"
+#include "raid_targets.h"
 #include "exp_track.h"
 #include "fight_io.h"
 #include "json.h"
@@ -1068,6 +1069,15 @@ void TestTriggers ()
 		const best_t *back = Best_Find(loaded, "Emperor Ssraeshza");
 		CHECK(back && back->name == "Emperor Ssraeshza" && back->best == 312 && back->kills == 3 && back->last_when == 3000);
 		remove(path);
+	}
+
+	// raid targets: case, ' vs ` and a corpse's trailing space don't matter
+	{
+		const raid_target_t *emperor = RaidTarget_Find("emperor ssraeshza ");
+		CHECK(emperor && std::string(emperor->expansion) == "Luclin" && std::string(emperor->zone) == "Ssraeshza Temple");
+		CHECK(RaidTarget_Find("Arch Lich Rhag'Zadune") != nullptr);
+		CHECK(RaidTarget_Find("a decaying skeleton") == nullptr);
+		CHECK(RaidTarget_Count() > 400);
 	}
 
 	// raid records: fastest kill and top DPS per named mob

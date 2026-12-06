@@ -1,12 +1,13 @@
 // ui_records.cpp -- raid records (src/raid_records.cpp): the fastest kill
-// and the top DPS by anyone on each named mob, an alert when one falls, and
-// Log > Raid records.
+// and the top DPS by anyone on each raid target (src/raid_targets.cpp), an
+// alert when one falls, and Log > Raid records.
 //
 // The first run (no records.txt yet) fills them from the fight history,
 // oldest day first; then from the open log's named kills, its backlog
 // quietly, new kills with an alert. Same-time kills are only counted once.
 
 #include "app.h"
+#include "raid_targets.h"
 #include "files.h"
 #include "imgui.h"
 #include "imgui_stdlib.h"
@@ -45,7 +46,8 @@ void TopDps (const fight_t &fight, std::string *who, double *dps)
 
 bool Counts (const fight_t &fight)
 {
-	return fight.killed && Npc_IsNamed(fight.name) && !Fight_IsKnownPlayer(fight.name);
+	// eqlp: raid targets only (raid_targets.cpp), so a group named never sets a raid record
+	return fight.killed && RaidTarget_Find(fight.name);
 }
 
 // one kill; an alert for each record it broke when `say` is set
