@@ -10,6 +10,7 @@
 #include "imgui_stdlib.h"
 
 #include <algorithm>
+#include <numeric>
 #include <unordered_set>
 #include <cstdio>
 #include <cstring>
@@ -30,7 +31,9 @@ bool IsSelf (const std::string &name)
 
 void FormatClock (time_t t, char *buf, int size)
 {
-	strftime(buf, size, "%H:%M:%S", gmtime(&t));
+	tm	parts;
+	gmtime_r(&t, &parts);
+	strftime(buf, size, "%H:%M:%S", &parts);
 }
 
 void FormatLength (int seconds, char *buf, int size)
@@ -137,7 +140,7 @@ bool SearchMatches (const fight_t &fight)
 // clicking a fight row: plain picks one, Ctrl adds or removes, Shift picks a range
 void ClickFight (view_t *view, int i)
 {
-	ImGuiIO	&io = ImGui::GetIO();
+	const ImGuiIO	&io = ImGui::GetIO();
 	std::vector<int>	&picks = view->picks;
 	if (io.KeyCtrl)
 	{
@@ -196,7 +199,7 @@ void DayPicker (view_t *view)
 	ImGui::EndCombo();
 }
 
-void FightList (session_t *session, view_t *view)
+void FightList (const session_t *session, view_t *view)
 {
 	clicked_session = session;
 	DayPicker(view);
@@ -425,10 +428,10 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 		if (ImGui::BeginPopupContextItem())
 		{
 			ImGui::TextDisabled("%s is a...", row.name.c_str());
-			for (int person = 0; person < NUM_CLASSES; person++)
+			for (int class_id = 0; class_id < NUM_CLASSES; class_id++)
 			{
-				if (ImGui::MenuItem(Class_Long(person), nullptr, Class_Of(row.name) == person))
-					Class_Set(row.name, person);
+				if (ImGui::MenuItem(Class_Long(class_id), nullptr, Class_Of(row.name) == class_id))
+					Class_Set(row.name, class_id);
 			}
 			ImGui::Separator();
 			if (ImGui::MenuItem("Don't know (guess again)"))
@@ -561,10 +564,9 @@ void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 		}
 		sorted.assign(rows.begin(), rows.end());
 	}
-	std::sort(sorted.begin(), sorted.end(), [](auto &a, auto &b) { return a.second.total > b.second.total; });
-	int64_t	sum = 0;
-	for (auto &a : sorted)
-		sum += a.second.total;
+	std::sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) { return a.second.total > b.second.total; });
+	int64_t	sum = std::accumulate(sorted.begin(), sorted.end(), int64_t(0),
+		[](int64_t subtotal, const auto &ability) { return subtotal + ability.second.total; });
 
 	ImGui::Text("%s -- %s", view->person.c_str(), mode == MODE_HEALING ? "heals" : "damage");
 	if (mode != MODE_HEALING)
@@ -633,9 +635,8 @@ std::string ParsePostText (const view_t &view, meter_mode_t mode)
 	static const char *const	words[NUM_MODES][2] = { { "damage", "raid DPS" }, { "healed", "raid HPS" }, { "taken", "DPS taken" } };
 	std::vector<meter_row_t>	rows;
 	Meter_Rows(view.fight, mode, &rows);
-	int64_t	total = 0;
-	for (const meter_row_t &row : rows)
-		total += row.total;
+	int64_t	total = std::accumulate(rows.begin(), rows.end(), int64_t(0),
+		[](int64_t sum, const meter_row_t &row) { return sum + row.total; });
 	char	length[16];
 	FormatLength(view.fight.Seconds(), length, sizeof(length));
 	// eqlp: Discord reads * _ ~ ` | as formatting; a mob name never has them, but keep it plain

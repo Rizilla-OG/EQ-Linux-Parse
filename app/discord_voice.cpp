@@ -25,6 +25,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <filesystem>
+#include <iterator>
 #include <spawn.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -58,7 +59,6 @@ std::string					status = "Off";
 std::string					channel_id;		// the voice channel we follow ("" = none)
 std::string					channel_name;
 std::vector<voice_member_t>	members;
-bool						asked_authorize;	// the "Authorize?" popup is up in Discord
 
 // a curl in the background: the token trade or an avatar download
 struct fetch_t
@@ -143,7 +143,6 @@ void Disconnect (const char *why)
 	channel_id.clear();
 	channel_name.clear();
 	members.clear();
-	asked_authorize = false;
 	status = why;
 	next_try_ms = SDL_GetTicks() + RETRY_MS;
 }
@@ -153,7 +152,7 @@ void SendFrame (int opcode, const std::string &json)
 	if (socket_fd < 0)
 		return;
 	std::string	frame(8, '\0');
-	uint32_t	header[2] = { (uint32_t)opcode, (uint32_t)json.size() };		// little-endian on x86/ARM
+	const uint32_t	header[2] = { (uint32_t)opcode, (uint32_t)json.size() };		// little-endian on x86/ARM
 	memcpy(&frame[0], header, 8);
 	frame += json;
 	// small frames into a local socket: a full buffer here means Discord is stuck
@@ -191,7 +190,7 @@ bool TryConnect ()
 			int	fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
 			if (fd < 0)
 				return false;
-			if (connect(fd, (sockaddr *)&address, sizeof(address)) == 0)
+			if (connect(fd, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == 0)
 			{
 				fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
 				socket_fd = fd;
@@ -227,10 +226,9 @@ fetch_t StartCurl (const std::vector<std::string> &args, const std::string &body
 		posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
 	posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
 	std::vector<const char *>	argv = { "curl", "-q", "-s", "-f", "-m", "15" };
-	for (const std::string &arg : args)
-		argv.push_back(arg.c_str());
+	std::transform(args.begin(), args.end(), std::back_inserter(argv), [](const std::string &arg) { return arg.c_str(); });
 	argv.push_back(nullptr);
-	if (posix_spawnp(&fetch.pid, "curl", &actions, nullptr, (char *const *)argv.data(), environ) != 0)
+	if (posix_spawnp(&fetch.pid, "curl", &actions, nullptr, const_cast<char *const *>(argv.data()), environ) != 0)
 		fetch.pid = -1;
 	posix_spawn_file_actions_destroy(&actions);
 	close(in[0]);
@@ -276,11 +274,8 @@ void FetchAvatar (voice_member_t *member)
 		member->avatar_path = path;
 		return;
 	}
-	for (const fetch_t &fetch : fetches)
-	{
-		if (fetch.avatar_path == path)
-			return;		// already on its way
-	}
+	if (std::any_of(fetches.begin(), fetches.end(), [&path](const fetch_t &fetch) { return fetch.avatar_path == path; }))
+		return;		// already on its way
 	fs::create_directories(AvatarDir(), ec);
 	std::string	part = path + ".part";
 	fetch_t	fetch = StartCurl({ "-o", part, "--", "https://cdn.discordapp.com/avatars/" + member->id + "/" + member->avatar
@@ -293,12 +288,8 @@ void FetchAvatar (voice_member_t *member)
 
 voice_member_t *FindMember (const std::string &id)
 {
-	for (voice_member_t &member : members)
-	{
-		if (member.id == id)
-			return &member;
-	}
-	return nullptr;
+	auto	found = std::find_if(members.begin(), members.end(), [&id](const voice_member_t &member) { return member.id == id; });
+	return found == members.end() ? nullptr : &*found;
 }
 
 // a voice state (from GET_SELECTED_VOICE_CHANNEL or VOICE_STATE_*) into the list
@@ -354,7 +345,6 @@ void FollowChannel (const std::string &id)
 
 void Authorize ()
 {
-	asked_authorize = true;
 	status = "Click Authorize in Discord";
 	Command("AUTHORIZE", std::string("{\"client_id\":\"") + STREAMKIT_CLIENT_ID
 		+ "\",\"scopes\":[\"rpc\",\"messages.read\",\"rpc.notifications.read\"],\"prompt\":\"none\"}");
@@ -396,7 +386,6 @@ void HandleMessage (const json_t &message)
 	}
 	else if (cmd == "AUTHORIZE")
 	{
-		asked_authorize = false;
 		const std::string	&code = data.Get("code").Str();
 		if (code.empty())
 			Disconnect("Discord sign-in was refused");
@@ -590,7 +579,7 @@ void Voice_Shutdown ()
 	if (socket_fd >= 0)
 		close(socket_fd);
 	socket_fd = -1;
-	for (fetch_t &fetch : fetches)
+	for (const fetch_t &fetch : fetches)
 	{
 		if (fetch.out_fd >= 0)
 			close(fetch.out_fd);

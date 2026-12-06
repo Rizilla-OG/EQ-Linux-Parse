@@ -27,12 +27,7 @@ void FeedLine (session_t *session, const char *line, int len)
 
 bool IsBoxed (const session_t *session, const char *name)
 {
-	for (const std::string &box : session->boxed)
-	{
-		if (box == name)
-			return true;
-	}
-	return false;
+	return std::any_of(session->boxed.begin(), session->boxed.end(), [&](const std::string &box) { return box == name; });
 }
 
 // pets.txt is written when a pet was added or got a new owner
@@ -61,7 +56,7 @@ bool ReadNew (session_t *session)
 		const char	*end = buf + got;
 		while (p < end)
 		{
-			const char	*nl = (const char *)memchr(p, '\n', end - p);
+			const char	*nl = static_cast<const char *>(memchr(p, '\n', end - p));
 			if (!nl)
 			{
 				session->partial.append(p, end - p);

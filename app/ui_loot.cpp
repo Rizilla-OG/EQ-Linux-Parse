@@ -24,9 +24,9 @@ namespace
 {
 struct loot_t
 {
-	time_t		when;
+	time_t		when = 0;
 	std::string	who;
-	int			count;
+	int			count = 0;
 	std::string	item;
 	std::string	from;			// "Vyzh`dra the Exiled" ("" when given)
 	bool		given = false;	// handed out by the master looter
@@ -35,10 +35,10 @@ struct loot_t
 
 struct roll_t
 {
-	time_t		when;
+	time_t		when = 0;
 	std::string	who;
-	int			low, high;
-	int			result;
+	int			low = 0, high = 0;
+	int			result = 0;
 };
 
 std::deque<loot_t>	loot;
@@ -211,8 +211,8 @@ std::vector<std::string> Rolls_Between (time_t from, time_t to)
 {
 	struct group_t
 	{
-		time_t				first;
-		int					low, high;
+		time_t				first = 0;
+		int					low = 0, high = 0;
 		std::vector<const roll_t *>	rolls;
 	};
 	std::vector<group_t>	groups;

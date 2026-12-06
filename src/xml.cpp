@@ -2,6 +2,7 @@
 
 #include "xml.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <strings.h>
@@ -12,10 +13,11 @@ const xml_node_t	xml_none;
 
 struct reader_t
 {
+	// cppcheck-suppress uninitMemberVarNoCtor ; false positive: a reference member, always bound by the aggregate init
 	const std::string	&text;
-	size_t				at;
+	size_t				at = 0;
 	std::string			error;
-	int					depth;
+	int					depth = 0;
 };
 
 bool Fail (reader_t *reader, const char *why)
@@ -176,12 +178,8 @@ bool ReadElement (reader_t *reader, xml_node_t *node)
 
 const xml_node_t &xml_node_t::Child (const char *child_name) const
 {
-	for (const xml_node_t &child : children)
-	{
-		if (child.name == child_name)
-			return child;
-	}
-	return xml_none;
+	auto	found = std::find_if(children.begin(), children.end(), [&](const xml_node_t &child) { return child.name == child_name; });
+	return found != children.end() ? *found : xml_none;
 }
 
 bool xml_node_t::Flag (const char *child_name) const

@@ -2,13 +2,13 @@
 
 #include "files.h"
 
+#include <algorithm>
 #include <cctype>
 #include <unistd.h>
 
 std::string Str_Lower (std::string text)
 {
-	for (char &ch : text)
-		ch = (char)tolower((unsigned char)ch);
+	std::transform(text.begin(), text.end(), text.begin(), [](unsigned char ch) { return (char)tolower(ch); });
 	return text;
 }
 

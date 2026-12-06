@@ -33,7 +33,7 @@ bool IsRegexMeta (char c)
 // one capture code: {C} {S} {S1} {N} {N2} {N>=50} {10<=N<=20} {TS}
 struct code_t
 {
-	char		kind;		// 'C', 'S', 'N' or 'T' (TS)
+	char		kind = 0;	// 'C', 'S', 'N' or 'T' (TS)
 	std::string	group;		// "s1", "n", "ts"
 	std::vector<number_check_t>	checks;
 };
@@ -301,7 +301,7 @@ trigger_match_t Compile (const std::string &pattern, bool regex, const std::stri
 		{
 			PCRE2_UCHAR	msg[256];
 			pcre2_get_error_message(err, msg, sizeof(msg));
-			*error = std::string((const char *)msg) + " at " + std::to_string(err_at);
+			*error = std::string(reinterpret_cast<const char *>(msg)) + " at " + std::to_string(err_at);
 		}
 		return match;
 	}
@@ -320,7 +320,7 @@ trigger_match_t Compile (const std::string &pattern, bool regex, const std::stri
 		int					group = (entry[0] << 8) | entry[1];
 		if ((int)match.group_names.size() <= group)
 			match.group_names.resize(group + 1);
-		match.group_names[group] = Str_Lower((const char *)entry + 2);
+		match.group_names[group] = Str_Lower(reinterpret_cast<const char *>(entry) + 2);
 	}
 	return match;
 }
@@ -423,7 +423,7 @@ values_t Values (const trigger_match_t &match, const char *body, int len, pcre2_
 			continue;
 		// with duplicate names the first group that took part wins
 		bool	have = false;
-		for (auto &v : values)
+		for (const auto &v : values)
 			have |= v.first == match.group_names[g];
 		if (!have)
 			values.push_back({ match.group_names[g], std::string(body + ov[2 * g], ov[2 * g + 1] - ov[2 * g]) });
@@ -444,18 +444,10 @@ std::string Expand (const std::string &text, const values_t &values)
 		if (close != std::string::npos)
 		{
 			std::string	key = Str_Lower(text.substr(open + 1, close - open - 1));
-			bool		found = false;
-			for (auto &v : values)
+			auto		found = std::find_if(values.begin(), values.end(), [&](const auto &v) { return v.first == key; });
+			if (found != values.end())
 			{
-				if (v.first == key)
-				{
-					out += v.second;
-					found = true;
-					break;
-				}
-			}
-			if (found)
-			{
+				out += found->second;
 				i = close + 1;
 				continue;
 			}
@@ -758,7 +750,7 @@ bool ConditionHolds (const std::string &condition, const std::unordered_map<std:
 		size_t	at = condition.find(op);
 		if (at == std::string::npos)
 			continue;
-		auto	trim = [](std::string text)
+		auto	trim = [](const std::string &text)
 		{
 			size_t	first = text.find_first_not_of(' '), last = text.find_last_not_of(' ');
 			return first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
@@ -821,7 +813,7 @@ void StartTimer (trigger_engine_t *engine, int i, const values_t &values, double
 	timer.end_ms = now_ms + (uint64_t)(seconds * 1000);
 	timer.warned = false;
 	timer.loops_done = 0;
-	for (auto &v : values)
+	for (const auto &v : values)
 	{
 		timer.captures.push_back(v.first);
 		timer.captures.push_back(v.second);
@@ -831,12 +823,8 @@ void StartTimer (trigger_engine_t *engine, int i, const values_t &values, double
 
 const std::string *Find (const values_t &values, const char *key)
 {
-	for (auto &v : values)
-	{
-		if (v.first == key)
-			return &v.second;
-	}
-	return nullptr;
+	auto	found = std::find_if(values.begin(), values.end(), [&](const auto &v) { return v.first == key; });
+	return found != values.end() ? &found->second : nullptr;
 }
 }
 
@@ -849,8 +837,7 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 	const char	*body = Body(line, &len);
 	static std::string	lower_line;		// kept between calls: no allocation per line
 	lower_line.assign(body, len);
-	for (char &ch : lower_line)
-		ch = (char)tolower((unsigned char)ch);
+	std::transform(lower_line.begin(), lower_line.end(), lower_line.begin(), [](unsigned char ch) { return (char)tolower(ch); });
 	const char	*lower = lower_line.c_str();
 
 	// early enders first, so a line that restarts a timer can't also kill it
@@ -906,6 +893,7 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 				double	now_value = atof(engine->variables[name].c_str()) + step;
 				char	text[32];
 				snprintf(text, sizeof(text), "%g", now_value);
+				// cppcheck-suppress autoVariables ; false positive: the std::string copies the buffer, no address is kept
 				engine->variables[name] = text;
 			}
 			else
@@ -915,7 +903,7 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 				if (value.first == "var:" + name)
 					value.second = engine->variables.count(name) ? engine->variables[name] : "";
 			}
-			if (!std::any_of(values.begin(), values.end(), [&](auto &value) { return value.first == "var:" + name; })
+			if (!std::any_of(values.begin(), values.end(), [&](const auto &value) { return value.first == "var:" + name; })
 				&& engine->variables.count(name))
 				values.push_back({ "var:" + name, engine->variables[name] });
 		}
@@ -1028,8 +1016,7 @@ bool Trig_TestLog (const trigger_t &trigger, const char *player, const char *pat
 		int			len = (int)whole.size();
 		const char	*body = Body(buf, &len);
 		lower.assign(body, len);
-		for (char &ch : lower)
-			ch = (char)tolower((unsigned char)ch);
+		std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char ch) { return (char)tolower(ch); });
 		bool		hit = Match(match, body, len, lower.c_str(), md);
 		values_t	values;
 		if (hit)

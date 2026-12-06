@@ -24,8 +24,8 @@ enum roster_kind_t
 
 struct roster_event_t
 {
-	time_t		when;
-	int			kind;		// roster_kind_t
+	time_t		when = 0;
+	int			kind = 0;		// roster_kind_t
 	std::string	name;		// "" for ROSTER_YOU_OUT
 };
 

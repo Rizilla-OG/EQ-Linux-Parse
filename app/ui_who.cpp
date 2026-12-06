@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <map>
+#include <numeric>
 #include <unordered_set>
 
 namespace
@@ -17,10 +18,10 @@ namespace
 struct who_row_t
 {
 	std::string	name;
-	int64_t		amount;			// healed, or damage dealt to the person
-	int			count;			// heals, or hits
-	int64_t		extra;			// overheal, or biggest hit
-	int			avoided;		// tanking: swings that missed or were avoided
+	int64_t		amount = 0;		// healed, or damage dealt to the person
+	int			count = 0;		// heals, or hits
+	int64_t		extra = 0;		// overheal, or biggest hit
+	int			avoided = 0;	// tanking: swings that missed or were avoided
 };
 
 bool IsDamage (uint8_t type)
@@ -91,9 +92,8 @@ void UI_WhoTable (const session_t *session, const view_t *view, meter_mode_t mod
 		std::sort(rows.begin(), rows.end(), [](const who_row_t &a, const who_row_t &b) { return a.amount > b.amount; });
 	}
 
-	int64_t	total = 0;
-	for (const who_row_t &row : rows)
-		total += row.amount;
+	int64_t	total = std::accumulate(rows.begin(), rows.end(), int64_t(0),
+		[](int64_t sum, const who_row_t &row) { return sum + row.amount; });
 	ImGui::Text(mode == MODE_HEALING ? "%s healed" : "%s was hit by", view->person.c_str());
 
 	ImGuiTableFlags	flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV

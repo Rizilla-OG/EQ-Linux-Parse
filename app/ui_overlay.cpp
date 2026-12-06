@@ -22,7 +22,7 @@ const ImU32	bar_color_self = IM_COL32(215, 160, 40, 220);
 const int	OVERLAY_IDLE_SECONDS = 30;		// locked meter hides this long after the last fight
 }
 
-void UI_Overlay (session_t *session, view_t *view)
+void UI_Overlay (const session_t *session, view_t *view)
 {
 	View_Update(view, session);
 

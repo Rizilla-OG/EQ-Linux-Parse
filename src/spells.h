@@ -16,13 +16,13 @@
 
 struct spell_info_t
 {
-	int			id;
+	int			id = 0;
 	std::string	name;
-	int			seconds;		// 0 = instant, -1 = lasts until removed
-	bool		beneficial;		// a buff; false for debuffs (Malo, roots, mob DoTs)
-	bool		self_only;		// target type self ([30] == 6): disciplines, self buffs
-	int			recast_ms;		// time before it can be cast again (0 = none past the global)
-	uint16_t	class_mask;		// bit per class (WAR CLR PAL ... BER) that can cast it
+	int			seconds = 0;		// 0 = instant, -1 = lasts until removed
+	bool		beneficial = false;		// a buff; false for debuffs (Malo, roots, mob DoTs)
+	bool		self_only = false;		// target type self ([30] == 6): disciplines, self buffs
+	int			recast_ms = 0;		// time before it can be cast again (0 = none past the global)
+	uint16_t	class_mask = 0;		// bit per class (WAR CLR PAL ... BER) that can cast it
 	std::string	land_you;		// "You feel an aura of vigorous protection surrounding you."
 	std::string	land_other;		// " has been mesmerized." (follows the target's name)
 	std::string	fade;			// "The aura fades."

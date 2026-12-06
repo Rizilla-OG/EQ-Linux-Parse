@@ -34,10 +34,10 @@ const int	DEATH_RECAP_SECONDS = 20;
 
 struct death_t
 {
-	time_t		when;
+	time_t		when = 0;
 	std::string	who;
 	std::string	killer;			// last thing that damaged them
-	size_t		record;			// index of the death record
+	size_t		record = 0;		// index of the death record
 };
 
 bool IsDamage (uint8_t type)
@@ -149,7 +149,7 @@ void UI_Logs (const session_t *session, view_t *view)
 	static std::vector<size_t>	hits;
 	static view_cache_t			cache;
 	static int					picked_death = -1;
-	static bool					taken = false;		// hits on the person instead of by them
+	static bool					taken = false;	// hits on the person instead of by them
 	static bool					show_misses = true;
 	std::string	who = view->person.empty() ? std::string(Log_Player()) : view->person;
 
@@ -216,9 +216,9 @@ void UI_Logs (const session_t *session, view_t *view)
 		char	clock[16];
 		Clock(death.when, view->fight.start, clock, sizeof(clock));
 		auto		owner = pets.find(death.who);
-		std::string	who = owner == pets.end() ? death.who : death.who + " (" + owner->second + "'s pet)";
+		std::string	dead_name = owner == pets.end() ? death.who : death.who + " (" + owner->second + "'s pet)";
 		char	label[200];
-		snprintf(label, sizeof(label), "%s  %s, killed by %s##death%zu", clock, who.c_str(), death.killer.c_str(), index);
+		snprintf(label, sizeof(label), "%s  %s, killed by %s##death%zu", clock, dead_name.c_str(), death.killer.c_str(), index);
 		// as many to a line as fit
 		float	width = ImGui::CalcTextSize(label, nullptr, true).x + 8;
 		if (index && ImGui::GetItemRectMax().x + 24 + width < ImGui::GetWindowPos().x + ImGui::GetContentRegionMax().x)

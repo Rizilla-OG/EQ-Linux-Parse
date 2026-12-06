@@ -61,15 +61,15 @@ std::string Clock (double seconds)
 
 // one record as a line of the feed, and its color
 // one player's second in words: "slash x2 1680, casts Glacial Lance, heals Tester 2489"
-std::string DoingText (const replay_t &replay, const record_store_t &store, int player, int second)
+std::string DoingText (const replay_t &shown_replay, const record_store_t &store, int player, int second)
 {
 	std::vector<std::pair<std::string, std::pair<int, int64_t>>>	swings;		// verb: count, damage (in order)
 	std::string	rest;
 	int			misses = 0;
 	auto	add = [&](const std::string &part) { rest += (rest.empty() ? "" : ", ") + part; };
-	auto	first = std::lower_bound(replay.acts.begin(), replay.acts.end(), second,
+	auto	first = std::lower_bound(shown_replay.acts.begin(), shown_replay.acts.end(), second,
 		[](const replay_act_t &act, int at) { return act.second < at; });
-	for (auto it = first; it != replay.acts.end() && it->second == second; ++it)
+	for (auto it = first; it != shown_replay.acts.end() && it->second == second; ++it)
 	{
 		if (it->player != player || it->record >= store.events.size())
 			continue;
@@ -79,7 +79,7 @@ std::string DoingText (const replay_t &replay, const record_store_t &store, int 
 		{
 		case ACT_MELEE:
 		{
-			auto	found = std::find_if(swings.begin(), swings.end(), [&](auto &swing) { return swing.first == spell; });
+			auto	found = std::find_if(swings.begin(), swings.end(), [&](const auto &swing) { return swing.first == spell; });
 			if (found == swings.end())
 				swings.push_back({ spell, { 1, record.amount } });
 			else
@@ -112,15 +112,15 @@ std::string DoingText (const replay_t &replay, const record_store_t &store, int 
 
 // "What each did": each player's last seconds as a strip (melee, spell, heal
 // bands) and this second in words, or how long they've done nothing
-void DrawDoing (const replay_t &replay, const record_store_t &store, int second)
+void DrawDoing (const replay_t &shown_replay, const record_store_t &store, int second)
 {
 	const int	STRIP_SECONDS = 20;
 	const ImU32	band_colors[] = { IM_COL32(224, 137, 74, 255), IM_COL32(90, 155, 232, 255), IM_COL32(111, 208, 122, 255) };
 	const uint8_t	band_bits[] = { DID_MELEE, DID_SPELL, DID_HEAL };
 	std::vector<int>	order;
-	for (int player = 0; player < (int)replay.players.size(); player++)
+	for (int player = 0; player < (int)shown_replay.players.size(); player++)
 		order.push_back(player);
-	std::sort(order.begin(), order.end(), [&](int a, int b) { return replay.players[a] < replay.players[b]; });
+	std::sort(order.begin(), order.end(), [&](int a, int b) { return shown_replay.players[a] < shown_replay.players[b]; });
 
 	ImGui::TextColored(ImVec4(0.88f, 0.54f, 0.29f, 1), "melee");
 	ImGui::SameLine();	ImGui::TextColored(ImVec4(0.35f, 0.61f, 0.91f, 1), "spell");
@@ -137,8 +137,8 @@ void DrawDoing (const replay_t &replay, const record_store_t &store, int second)
 	ImGui::TableHeadersRow();
 	for (int player : order)
 	{
-		const std::string	&name = replay.players[player];
-		const std::vector<uint8_t>	&doing = replay.doing[player];
+		const std::string	&name = shown_replay.players[player];
+		const std::vector<uint8_t>	&doing = shown_replay.doing[player];
 		int		cls = Class_Of(name);
 		class_color_t	color = cls >= 0 ? Class_Color(cls) : class_color_t{ 170, 180, 200 };
 		ImGui::TableNextRow();
@@ -170,7 +170,7 @@ void DrawDoing (const replay_t &replay, const record_store_t &store, int second)
 		}
 		ImGui::Dummy(ImVec2(STRIP_SECONDS * cell, height));
 		ImGui::TableNextColumn();
-		std::string	text = DoingText(replay, store, player, second);
+		std::string	text = DoingText(shown_replay, store, player, second);
 		if (!text.empty())
 			ImGui::TextUnformatted(text.c_str());
 		else
@@ -192,15 +192,15 @@ void DrawDoing (const replay_t &replay, const record_store_t &store, int second)
 // fight (hover a tick for the spell), and their latest spells with how long
 // ago. Players whose casting the log doesn't show ("begins casting" is
 // filtered off in game) get the spells that landed instead.
-void DrawCasts (const replay_t &replay, const record_store_t &store, int second)
+void DrawCasts (const replay_t &shown_replay, const record_store_t &store, int second)
 {
 	struct cast_t
 	{
-		int			second;
+		int			second = 0;
 		std::string	spell;
 	};
-	std::vector<std::vector<cast_t>>	casts(replay.players.size()), landed(replay.players.size());
-	for (const replay_act_t &act : replay.acts)
+	std::vector<std::vector<cast_t>>	casts(shown_replay.players.size()), landed(shown_replay.players.size());
+	for (const replay_act_t &act : shown_replay.acts)
 	{
 		if (act.second > second)
 			break;
@@ -218,7 +218,7 @@ void DrawCasts (const replay_t &replay, const record_store_t &store, int second)
 		}
 	}
 	std::vector<int>	order;
-	for (int player = 0; player < (int)replay.players.size(); player++)
+	for (int player = 0; player < (int)shown_replay.players.size(); player++)
 	{
 		if (casts[player].empty())
 			casts[player] = landed[player];
@@ -230,7 +230,7 @@ void DrawCasts (const replay_t &replay, const record_store_t &store, int second)
 	{
 		if (casts[a].back().second != casts[b].back().second)
 			return casts[a].back().second > casts[b].back().second;
-		return replay.players[a] < replay.players[b];
+		return shown_replay.players[a] < shown_replay.players[b];
 	});
 
 	ImGui::TextDisabled("%zu casting so far; hover a tick for the spell, newest spells on the right", order.size());
@@ -244,7 +244,7 @@ void DrawCasts (const replay_t &replay, const record_store_t &store, int second)
 	ImGui::TableHeadersRow();
 	for (int player : order)
 	{
-		const std::string			&name = replay.players[player];
+		const std::string			&name = shown_replay.players[player];
 		const std::vector<cast_t>	&list = casts[player];
 		int				cls = Class_Of(name);
 		class_color_t	color = cls >= 0 ? Class_Color(cls) : class_color_t{ 170, 180, 200 };
@@ -257,7 +257,7 @@ void DrawCasts (const replay_t &replay, const record_store_t &store, int second)
 		ImVec2		at = ImGui::GetCursorScreenPos();
 		float		height = ImGui::GetTextLineHeight();
 		ImDrawList	*draw = ImGui::GetWindowDrawList();
-		float		per_second = lane_width / std::max(1, replay.seconds - 1);
+		float		per_second = lane_width / std::max(1, shown_replay.seconds - 1);
 		draw->AddRectFilled(at, ImVec2(at.x + lane_width, at.y + height), IM_COL32(40, 44, 52, 255));
 		for (const cast_t &cast : list)
 		{
@@ -422,11 +422,7 @@ void UI_Replay (const session_t *session, const view_t *view)
 	if (ImGui::SmallButton("Export replay..."))
 	{
 		std::string	name = fight.name;
-		for (char &ch : name)
-		{
-			if (!isalnum((unsigned char)ch))
-				ch = '-';
-		}
+		std::replace_if(name.begin(), name.end(), [](unsigned char ch) { return !isalnum(ch); }, '-');
 		App_ShowSaveDialog(SDL_GetKeyboardFocus(), PICK_REPLAY_EXPORT, "replay-" + name + ".html");
 	}
 	if (ImGui::IsItemHovered())

@@ -34,38 +34,38 @@ const int	MELEE_GAP = 6;
 
 struct combatant_t
 {
-	bool		is_npc;
-	time_t		first_active;		// first damage or heal out, for personal DPS
-	time_t		last_active;
+	bool		is_npc = false;
+	time_t		first_active = 0;		// first damage or heal out, for personal DPS
+	time_t		last_active = 0;
 
 	// damage out, by kind
-	int64_t		dmg_melee;
-	int64_t		dmg_nuke;
-	int64_t		dmg_dot;
-	int64_t		dmg_ds;
-	int32_t		hits;
-	int32_t		swings_missed;		// own swings that missed or were avoided
-	int32_t		melee_seconds;		// time spent swinging: gaps of up to MELEE_GAP between own swings count whole
-	time_t		last_swing;			// (not saved) the last own swing, for melee_seconds
-	int32_t		too_far;			// "Your target is too far away" (the logging character only)
-	int32_t		no_sight;			// "You cannot see your target."
-	int32_t		crits;
-	int32_t		max_hit;
+	int64_t		dmg_melee = 0;
+	int64_t		dmg_nuke = 0;
+	int64_t		dmg_dot = 0;
+	int64_t		dmg_ds = 0;
+	int32_t		hits = 0;
+	int32_t		swings_missed = 0;		// own swings that missed or were avoided
+	int32_t		melee_seconds = 0;		// time spent swinging: gaps of up to MELEE_GAP between own swings count whole
+	time_t		last_swing = 0;			// (not saved) the last own swing, for melee_seconds
+	int32_t		too_far = 0;			// "Your target is too far away" (the logging character only)
+	int32_t		no_sight = 0;			// "You cannot see your target."
+	int32_t		crits = 0;
+	int32_t		max_hit = 0;
 	std::string	max_hit_with;
 
 	// tanking
-	int64_t		taken_melee;
-	int64_t		taken_spell;		// nukes, DoTs, damage shields
-	int32_t		hits_taken;
-	int32_t		resisted;			// spells they resisted
-	int32_t		avoided[MISS_ABSORB + 1];	// misses on us, by miss_kind_t
+	int64_t		taken_melee = 0;
+	int64_t		taken_spell = 0;		// nukes, DoTs, damage shields
+	int32_t		hits_taken = 0;
+	int32_t		resisted = 0;			// spells they resisted
+	int32_t		avoided[MISS_ABSORB + 1] = {};	// misses on us, by miss_kind_t
 
 	// healing
-	int64_t		heal_out;
-	int64_t		overheal_out;
-	int64_t		heal_in;
+	int64_t		heal_out = 0;
+	int64_t		overheal_out = 0;
+	int64_t		heal_in = 0;
 
-	int32_t		deaths;
+	int32_t		deaths = 0;
 
 	std::unordered_map<std::string, ability_stats_t>	damage_by;	// Damage_AbilityKey(spell/verb, kind) -> totals
 	std::unordered_map<std::string, ability_stats_t>	heals_by;
@@ -87,7 +87,7 @@ struct fight_t
 	int			active_seconds = 0;	// merged fights: time actually fighting (gaps left out)
 
 	int			Seconds () const	{ return active_seconds > 0 ? active_seconds : (int)(end - start) + 1; }
-	int64_t		DamageOut (const combatant_t &person) const	{ return person.dmg_melee + person.dmg_nuke + person.dmg_dot + person.dmg_ds; }
+	static int64_t	DamageOut (const combatant_t &person)	{ return person.dmg_melee + person.dmg_nuke + person.dmg_dot + person.dmg_ds; }
 };
 
 // is this a player name? One capitalised word, no pet "`s" tail, and not

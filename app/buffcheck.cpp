@@ -42,9 +42,9 @@ struct group_t
 struct landing_t
 {
 	std::string	tail;			// " feels much faster." (on you: the whole line, "You feel much faster.")
-	int			group;
+	int			group = 0;
 	std::vector<int>	spells;	// the group's spells that land with it
-	bool		on_you;
+	bool		on_you = false;
 };
 
 struct seen_t
@@ -62,8 +62,8 @@ std::map<std::string, std::map<std::string, seen_t>>	seen;	// player -> group la
 
 struct cast_t
 {
-	std::string	caster, spell;		// spell lower-case
-	time_t		when;
+	std::string	spell;		// lower-case
+	time_t		when = 0;
 };
 std::deque<cast_t>	casts;			// others' recent casts, to tell same-text spells apart
 
@@ -105,14 +105,11 @@ void Build ()
 					auto	found = db.by_name.find(Str_Lower(spell));
 					if (found != db.by_name.end())
 					{
-						for (int index : found->second)
-						{
-							if (!db.spells[index].land_other.empty() && db.spells[index].seconds > 0)
-							{
-								group.found.push_back(index);
-								break;
-							}
-						}
+						// the first spell of that name that lands on others and lasts
+						auto	lasting = std::find_if(found->second.begin(), found->second.end(),
+							[&db](int index) { return !db.spells[index].land_other.empty() && db.spells[index].seconds > 0; });
+						if (lasting != found->second.end())
+							group.found.push_back(*lasting);
 					}
 				}
 				if (comma == std::string::npos)
@@ -153,11 +150,10 @@ int Length (const landing_t &landing, time_t when)
 	{
 		if (when - it->when > 12)
 			break;
-		for (int index : landing.spells)
-		{
-			if (Str_Lower(db.spells[index].name) == it->spell)
-				return db.spells[index].seconds;
-		}
+		auto	cast = std::find_if(landing.spells.begin(), landing.spells.end(),
+			[&](int index) { return Str_Lower(db.spells[index].name) == it->spell; });
+		if (cast != landing.spells.end())
+			return db.spells[*cast].seconds;
 	}
 	int	shortest = 0;
 	for (int index : landing.spells)
@@ -226,7 +222,7 @@ void BuffCheck_Line (const char *line, int len, const log_event_t &event)
 	Build();
 	if (event.type == EV_CAST && event.source[0])
 	{
-		casts.push_back({ event.source, Str_Lower(event.spell), event.when });
+		casts.push_back({ Str_Lower(event.spell), event.when });
 		while (!casts.empty() && event.when - casts.front().when > 30)
 			casts.pop_front();
 		return;

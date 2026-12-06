@@ -13,10 +13,7 @@ namespace
 // characters, not bytes: UTF-8 continuation bytes don't start one
 int Codepoints (const std::string &text)
 {
-	int	count = 0;
-	for (unsigned char ch : text)
-		count += (ch & 0xC0) != 0x80;
-	return count;
+	return (int)std::count_if(text.begin(), text.end(), [](unsigned char ch) { return (ch & 0xC0) != 0x80; });
 }
 }
 

@@ -13,6 +13,7 @@
 #include "eq_log.h"
 #include "damage_kind.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -842,15 +843,13 @@ bool Log_ParseLine (const char *line, int len, log_event_t *out)
 		{ "You cannot see your target.", ATTACK_NO_SIGHT },
 		{ "You must first click on the being you wish to attack!", ATTACK_NO_TARGET },
 	};
-	for (const auto &fail : attack_fails)
+	const auto	fail = std::find_if(std::begin(attack_fails), std::end(attack_fails), [&](const auto &f) { return !strcmp(body, f.text); });
+	if (fail != std::end(attack_fails))
 	{
-		if (!strcmp(body, fail.text))
-		{
-			out->type = EV_ATTACK_FAIL;
-			out->miss = fail.why;
-			CopyName(out->source, "You", 3);
-			return true;
-		}
+		out->type = EV_ATTACK_FAIL;
+		out->miss = fail->why;
+		CopyName(out->source, "You", 3);
+		return true;
 	}
 
 	// chat first: a quoted line can hold any of the shapes below

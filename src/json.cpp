@@ -2,6 +2,7 @@
 
 #include "json.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include <cstdlib>
@@ -13,10 +14,10 @@ const json_t	json_none;
 
 struct reader_t
 {
-	const char	*p;
-	const char	*end;
+	const char	*p = nullptr;
+	const char	*end = nullptr;
 	std::string	error;
-	int			depth;
+	int			depth = 0;
 };
 
 void SkipSpace (reader_t *r)
@@ -58,7 +59,7 @@ void AppendUtf8 (std::string &out, unsigned code)
 
 unsigned Hex4 (const char *p)
 {
-	char	buf[5] = { p[0], p[1], p[2], p[3], 0 };
+	const char	buf[5] = { p[0], p[1], p[2], p[3], 0 };
 	return (unsigned)strtoul(buf, nullptr, 16);
 }
 
@@ -221,12 +222,8 @@ bool ReadValue (reader_t *r, json_t *out)
 
 const json_t &json_t::Get (const char *key) const
 {
-	for (const auto &m : members)
-	{
-		if (m.first == key)
-			return m.second;
-	}
-	return json_none;
+	auto	found = std::find_if(members.begin(), members.end(), [&](const auto &m) { return m.first == key; });
+	return found != members.end() ? found->second : json_none;
 }
 
 bool Json_Parse (const char *text, size_t len, json_t *out, std::string *error)

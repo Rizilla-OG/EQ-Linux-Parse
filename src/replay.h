@@ -75,8 +75,8 @@ struct replay_event_t
 
 struct replay_mark_entry_t
 {
-	int			second;
-	int			kind;		// replay_mark_t
+	int			second = 0;
+	int			kind = 0;		// replay_mark_t
 	std::string	label;		// "Quill died", "Shadow Tempest"
 };
 
@@ -84,7 +84,7 @@ struct replay_mark_entry_t
 // "bite (pet)" for a pet's)
 struct replay_spell_row_t
 {
-	int			player;
+	int			player = 0;
 	std::string	spell;
 };
 
@@ -109,7 +109,7 @@ struct replay_t
 struct replay_fight_t
 {
 	std::string					name;
-	time_t						start, end;
+	time_t						start = 0, end = 0;
 	std::vector<uint32_t>		serials;
 };
 

@@ -90,7 +90,7 @@ void Poll (watched_t &watch, uint64_t now_ms)
 			const char	*cursor = buffer, *end = buffer + got;
 			while (cursor < end)
 			{
-				const char	*newline = (const char *)memchr(cursor, '\n', end - cursor);
+				const char	*newline = static_cast<const char *>(memchr(cursor, '\n', end - cursor));
 				if (!newline)
 				{
 					watch.partial.append(cursor, end - cursor);
@@ -119,8 +119,7 @@ void Poll (watched_t &watch, uint64_t now_ms)
 		trigger_engine.alerts.push_back(alert);
 	}
 	watch.engine.alerts.clear();
-	for (webhook_post_t &post : watch.engine.webhooks)
-		trigger_engine.webhooks.push_back(post);
+	trigger_engine.webhooks.insert(trigger_engine.webhooks.end(), watch.engine.webhooks.begin(), watch.engine.webhooks.end());
 	watch.engine.webhooks.clear();
 }
 }
@@ -131,7 +130,7 @@ void SyncBoxed ()
 	app_session.boxed.clear();
 	if (!cfg.box_merge)
 		return;
-	for (auto &watch : watched)
+	for (const auto &watch : watched)
 	{
 		if (watch->file)
 			app_session.boxed.push_back(watch->player);

@@ -46,7 +46,7 @@ bool								worn_dirty;
 struct recent_cast_t
 {
 	std::string	spell;		// lowercase
-	time_t		when;
+	time_t		when = 0;
 	std::string	caster;		// who began casting it
 };
 
@@ -114,11 +114,10 @@ int PickOwnSpell (const std::vector<int> &candidates, time_t when)
 			break;
 		if (it->caster != Log_Player())
 			continue;
-		for (int index : candidates)
-		{
-			if (db.spells[index].beneficial && Str_Lower(db.spells[index].name) == it->spell)
-				return index;
-		}
+		auto	cast = std::find_if(candidates.begin(), candidates.end(), [&](int index)
+			{ return db.spells[index].beneficial && Str_Lower(db.spells[index].name) == it->spell; });
+		if (cast != candidates.end())
+			return *cast;
 	}
 	// no cast line: only when every spell with this text is a self-only buff
 	// ("You feel your life force drain away." is also a mob's lifetap)
@@ -496,7 +495,7 @@ void Buffs_Line (const char *line, int len, const log_event_t &event, bool live)
 	{
 		for (size_t i = 0; i < active_buffs.size(); i++)
 		{
-			active_buff_t	&b = active_buffs[i];
+			const active_buff_t	&b = active_buffs[i];
 			if (b.fade != body)
 				continue;
 			active_buffs.erase(active_buffs.begin() + i);

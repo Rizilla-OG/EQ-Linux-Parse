@@ -1,0 +1,29 @@
+#!/bin/sh
+# Formats the staged changed lines (.clang-format, via git clang-format) and
+# re-stages them, then cppchecks the staged sources (tools/run_cppcheck.sh);
+# any finding stops the commit. The bundled Dear ImGui is left alone.
+# Turn on once per clone: git config core.hooksPath .githooks
+# Skip the cppcheck step once with: EQLP_SKIP_CPPCHECK=1 git commit ...
+files=$(git diff --cached --name-only --diff-filter=ACM -- '*.cpp' '*.h' ':!thirdparty/*')
+[ -z "$files" ] && exit 0
+if command -v git-clang-format >/dev/null 2>&1; then
+	git clang-format --staged --quiet -- $files >/dev/null
+	echo "$files" | while IFS= read -r f; do
+		git add "$f"
+	done
+else
+	echo "pre-commit: git-clang-format not found, skipping formatting" >&2
+fi
+[ -n "$EQLP_SKIP_CPPCHECK" ] && exit 0
+if ! command -v cppcheck >/dev/null 2>&1; then
+	echo "pre-commit: cppcheck not found, skipping the cppcheck step" >&2
+	exit 0
+fi
+sources=$(echo "$files" | grep -E '\.cpp$')
+[ -z "$sources" ] && exit 0
+findings=$(tools/run_cppcheck.sh $sources)
+if [ -n "$findings" ]; then
+	echo "pre-commit: cppcheck found problems in the staged files:" >&2
+	echo "$findings" >&2
+	exit 1
+fi

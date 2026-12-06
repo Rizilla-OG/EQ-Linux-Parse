@@ -15,6 +15,7 @@
 #include "raid_roster.h"
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include <set>
 
@@ -28,17 +29,17 @@ const int	NIGHT_STARTS = 6 * 3600;		// a night's day changes at 6 am
 struct boss_t
 {
 	std::string	name, zone;
-	time_t		start;
-	int			seconds;		// fighting time
-	int			span;			// start to end, for what happened during it
-	int64_t		total;
+	time_t		start = 0;
+	int			seconds = 0;	// fighting time
+	int			span = 0;		// start to end, for what happened during it
+	int64_t		total = 0;
 	std::string	top;			// "Kaelith 924, Orrin 776, Selveth 738"
-	int			deaths;
+	int			deaths = 0;
 };
 
 struct death_t
 {
-	time_t		when;
+	time_t		when = 0;
 	std::string	who, killer;
 };
 
@@ -49,12 +50,12 @@ struct report_t
 	std::vector<death_t>		deaths;
 	std::vector<std::string>	loot;		// "Brakka: Shadowed Blade (Overlord Vexxa)"
 	std::vector<std::string>	randoms;	// "21:04 0-100: Brakka 97, Velka 85"
-	time_t						from = 0, to = 0;		// the window the report covers
-	bool						by_hand = false;		// raid start or end set by hand
+	time_t						from = 0, to = 0;	// the window the report covers
+	bool						by_hand = false;	// raid start or end set by hand
 	time_t						auto_from = 0, auto_to = 0;	// you in the raid, first join to last leave
 	std::vector<attendee_t>		roster;		// in the raid when, by first join
 	std::map<std::string, int>	kills_attended;		// name -> boss kills they were in
-	int64_t						damage;
+	int64_t						damage = 0;
 };
 
 std::string NightOf (time_t when)
@@ -124,8 +125,9 @@ std::vector<std::string> Nights (const session_t *session)
 		if (fight.killed)
 			nights.insert(NightOf(fight.start));
 	}
-	for (const roster_event_t &event : Raid_Events())
-		nights.insert(NightOf(event.when));
+	const std::vector<roster_event_t>	&events = Raid_Events();
+	std::transform(events.begin(), events.end(), std::inserter(nights, nights.end()),
+		[](const roster_event_t &event) { return NightOf(event.when); });
 	return std::vector<std::string>(nights.rbegin(), nights.rend());		// newest first
 }
 
@@ -447,7 +449,7 @@ void UI_ReportWindow (const session_t *session, bool *open)
 			from_text = times.first ? Clock(times.first) : "";
 			to_text = times.second ? Clock(times.second) : "";
 			SaveRaidTimes();
-			built_at = 0;		// rebuild now
+			built_at = 0;	// rebuild now
 		}
 	}
 
@@ -519,7 +521,7 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	{
 		ImGui::SameLine();
 		if (ImGui::CheckboxFlags(kind.label, &cfg.report_loot, kind.bit))
-			built_at = 0;		// rebuild now
+			built_at = 0;	// rebuild now
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("%s", kind.help);
 	}

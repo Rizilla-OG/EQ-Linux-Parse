@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <atomic>
 #include <map>
+#include <numeric>
 #include <thread>
 
 bool	trigger_editor_open;
@@ -31,8 +32,8 @@ struct folder_t
 {
 	std::map<std::string, folder_t>	kids;		// sorted by name
 	std::vector<int>				triggers;	// indexes into editing
-	int								total;		// triggers here and below
-	int								on;
+	int								total = 0;	// triggers here and below
+	int								on = 0;
 };
 
 std::vector<trigger_t>	editing;
@@ -129,9 +130,10 @@ void BuildTree ()
 	tree = folder_t();
 	for (int i = 0; i < (int)editing.size(); i++)
 	{
-		folder_t	*f = &tree;
-		for (const std::string &part : SplitGroup(editing[i].group))
-			f = &f->kids[part];
+		// walk down the group path, making folders as needed
+		std::vector<std::string>	path = SplitGroup(editing[i].group);
+		folder_t	*f = std::accumulate(path.begin(), path.end(), &tree,
+			[](folder_t *parent, const std::string &part) { return &parent->kids[part]; });
 		f->triggers.push_back(i);
 	}
 	CountTree(tree);
@@ -224,9 +226,8 @@ std::string ZoneSearchWord (const std::string &zone)
 		start = end == std::string::npos ? zone.size() : end + 1;
 		if (word.size() < 4)
 			continue;
-		int	hits = 0;
-		for (const trigger_t &trigger : editing)
-			hits += Contains(trigger.group, word);
+		int	hits = static_cast<int>(std::count_if(editing.begin(), editing.end(),
+			[&word](const trigger_t &trigger) { return Contains(trigger.group, word); }));
 		if (hits > best_hits)
 		{
 			best_hits = hits;
@@ -721,7 +722,7 @@ void ExportPopup ()
 {
 	if (!ImGui::BeginPopup("Export triggers###exportpack"))
 		return;
-	static int	scope = 0;			// 0 everything, 1 switched on, 2 the picked trigger's folder
+	static int	scope = 0;		// 0 everything, 1 switched on, 2 the picked trigger's folder
 	std::string	folder = picked >= 0 && picked < (int)editing.size() ? editing[picked].group : "";
 	ImGui::TextUnformatted("Share triggers as a pack (EQLogParser's .tgf.gz: it imports in both).");
 	ImGui::RadioButton("Everything", &scope, 0);
@@ -746,11 +747,7 @@ void ExportPopup ()
 	{
 		export_list = chosen;
 		std::string	name = scope == 2 ? folder.substr(folder.rfind(" / ") == std::string::npos ? 0 : folder.rfind(" / ") + 3) : "my-triggers";
-		for (char &ch : name)
-		{
-			if (!isalnum((unsigned char)ch) && ch != '-' && ch != '_')
-				ch = '-';
-		}
+		std::replace_if(name.begin(), name.end(), [](unsigned char ch) { return !isalnum(ch) && ch != '-' && ch != '_'; }, '-');
 		App_ShowSaveDialog(SDL_GetKeyboardFocus(), PICK_TRIGGER_EXPORT, name + ".tgf.gz");
 		ImGui::CloseCurrentPopup();
 	}
@@ -940,7 +937,7 @@ void UI_TriggerEditor (bool *open)
 	{
 		trigger_t	trigger = editing[picked];
 		trigger.name += " copy";
-		trigger.id = 0;		// its own trigger: a new id at the next compile
+		trigger.id = 0;	// its own trigger: a new id at the next compile
 		editing.push_back(trigger);
 		picked = (int)editing.size() - 1;
 		dirty = true;

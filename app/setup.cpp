@@ -14,11 +14,14 @@
 #include "piper_voice.h"
 #include "speech.h"
 
+#include <algorithm>
 #include <atomic>
 #include <csignal>
 #include <fcntl.h>
 #include <filesystem>
+#include <iterator>
 #include <mutex>
+#include <numeric>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <thread>
@@ -73,8 +76,8 @@ bool Run (const std::vector<std::string> &args)
 	if (voice_cancel)
 		return false;		// quitting: start nothing new
 	std::vector<char *>	argv;
-	for (const std::string &arg : args)
-		argv.push_back((char *)arg.c_str());
+	std::transform(args.begin(), args.end(), std::back_inserter(argv),
+		[](const std::string &arg) { return const_cast<char *>(arg.c_str()); });
 	argv.push_back(nullptr);
 	posix_spawn_file_actions_t	actions;
 	posix_spawn_file_actions_init(&actions);
@@ -168,13 +171,12 @@ bool PiperInstalled ()
 
 bool EspeakInstalled ()
 {
-	for (const char *dir : { "/usr/bin/espeak-ng", "/usr/local/bin/espeak-ng" })
+	static const char *const	places[] = { "/usr/bin/espeak-ng", "/usr/local/bin/espeak-ng" };
+	return std::any_of(std::begin(places), std::end(places), [](const char *path)
 	{
 		std::error_code	ec;
-		if (fs::exists(dir, ec))
-			return true;
-	}
-	return false;
+		return fs::exists(path, ec);
+	});
 }
 
 void Step (int number, const char *title)
@@ -269,9 +271,8 @@ void UI_SetupWindow (bool *open)
 	}
 	else if (voice_running)
 	{
-		long long	total = 0;
-		for (const download_t &download : downloads)
-			total += download.bytes;
+		long long	total = std::accumulate(std::begin(downloads), std::end(downloads), 0LL,
+			[](long long sum, const download_t &download) { return sum + download.bytes; });
 		float	share = (float)Downloaded() / (float)total;
 		char	label[64];
 		snprintf(label, sizeof(label), "%.0f of %.0f MB", Downloaded() / 1048576.0, total / 1048576.0);

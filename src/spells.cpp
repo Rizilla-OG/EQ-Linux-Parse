@@ -125,7 +125,7 @@ bool Spells_Load (spell_db_t *db, const std::string &eq_dir)
 			db->by_land[spell.land_you].push_back(i);
 		if (spell.seconds != 0 && !spell.fade.empty())
 			db->by_fade[spell.fade].push_back(i);
-		db->by_name[Str_Lower(spell.name.c_str())].push_back(i);
+		db->by_name[Str_Lower(spell.name)].push_back(i);
 	}
 	return true;
 }

@@ -163,10 +163,10 @@ void Cfg_Load ()
 				continue;
 			switch (k.kind)
 			{
-			case 's':	*(std::string *)k.value = value; break;
-			case 'i':	*(int *)k.value = atoi(value); break;
-			case 'b':	*(bool *)k.value = atoi(value) != 0; break;
-			case 'f':	*(float *)k.value = (float)atof(value); break;
+			case 's':	*static_cast<std::string *>(k.value) = value; break;
+			case 'i':	*static_cast<int *>(k.value) = atoi(value); break;
+			case 'b':	*static_cast<bool *>(k.value) = atoi(value) != 0; break;
+			case 'f':	*static_cast<float *>(k.value) = (float)atof(value); break;
 			}
 		}
 	}
@@ -202,10 +202,10 @@ void Cfg_Save ()
 		{
 			switch (setting.kind)
 			{
-			case 's':	fprintf(file, "%s=%s\n", setting.key, ((std::string *)setting.value)->c_str()); break;
-			case 'i':	fprintf(file, "%s=%d\n", setting.key, *(int *)setting.value); break;
-			case 'b':	fprintf(file, "%s=%d\n", setting.key, *(bool *)setting.value ? 1 : 0); break;
-			case 'f':	fprintf(file, "%s=%.3f\n", setting.key, *(float *)setting.value); break;
+			case 's':	fprintf(file, "%s=%s\n", setting.key, static_cast<const std::string *>(setting.value)->c_str()); break;
+			case 'i':	fprintf(file, "%s=%d\n", setting.key, *static_cast<const int *>(setting.value)); break;
+			case 'b':	fprintf(file, "%s=%d\n", setting.key, *static_cast<const bool *>(setting.value) ? 1 : 0); break;
+			case 'f':	fprintf(file, "%s=%.3f\n", setting.key, *static_cast<const float *>(setting.value)); break;
 			}
 		}
 	});

@@ -41,7 +41,7 @@ bool Single_Claim ()
 	listener = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
 	if (listener < 0)
 		return true;		// can't tell: run anyway
-	if (bind(listener, (sockaddr *)&address, length) == 0 && listen(listener, 4) == 0)
+	if (bind(listener, reinterpret_cast<sockaddr *>(&address), length) == 0 && listen(listener, 4) == 0)
 		return true;
 	bool	taken = errno == EADDRINUSE;
 	close(listener);
@@ -56,7 +56,7 @@ bool Single_Claim ()
 	bool	ours = false;
 	if (client >= 0)
 	{
-		if (connect(client, (sockaddr *)&address, length) == 0)
+		if (connect(client, reinterpret_cast<sockaddr *>(&address), length) == 0)
 		{
 			ucred		peer = {};
 			socklen_t	peer_length = sizeof(peer);

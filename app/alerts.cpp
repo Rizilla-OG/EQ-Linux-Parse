@@ -391,11 +391,9 @@ std::string AlertWindows_Resolve (const std::string &name)
 {
 	if (name.empty())
 		return "";
-	for (const alert_window_t &window : AlertWindows_Get())
-	{
-		if (window.name == name)
-			return name;
-	}
+	std::vector<alert_window_t>	windows = AlertWindows_Get();
+	if (std::any_of(windows.begin(), windows.end(), [&name](const alert_window_t &window) { return window.name == name; }))
+		return name;
 	return "";		// a window that was removed: its alerts go to the main one
 }
 
@@ -497,12 +495,12 @@ void UI_Alerts (const std::string &window)
 	if (main_window)
 	{
 		others = Multi_Timers();
-		for (Multi_timer_t &spawn : Spawns_Timers())
-			others.push_back(spawn);
+		std::vector<Multi_timer_t>	spawn_timers = Spawns_Timers();
+		others.insert(others.end(), spawn_timers.begin(), spawn_timers.end());
 		if (cfg.recast_timers)
 		{
-			for (Multi_timer_t &recast : Recast_Timers())
-				others.push_back(recast);
+			std::vector<Multi_timer_t>	recast_timers = Recast_Timers();
+			others.insert(others.end(), recast_timers.begin(), recast_timers.end());
 		}
 	}
 	for (const Multi_timer_t &other : others)

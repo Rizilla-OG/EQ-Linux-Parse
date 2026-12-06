@@ -27,7 +27,9 @@ void PrintFight (const fight_t &fight)
 
 	time_t	start = fight.start;
 	char	when[32];
-	strftime(when, sizeof(when), "%H:%M:%S", gmtime(&start));
+	tm		date;
+	gmtime_r(&start, &date);
+	strftime(when, sizeof(when), "%H:%M:%S", &date);
 	printf("\n== %s%s  %s  %ds  %lld dmg  %.0f raid dps\n", fight.name.c_str(), fight.killed ? " (killed)" : "",
 		when, fight.Seconds(), (long long)total, (double)total / fight.Seconds());
 
@@ -39,7 +41,7 @@ void PrintFight (const fight_t &fight)
 	}
 
 	// damage
-	std::sort(players.begin(), players.end(), [&](auto &a, auto &b) { return fight.DamageOut(*a.second) > fight.DamageOut(*b.second); });
+	std::sort(players.begin(), players.end(), [&](const auto &a, const auto &b) { return fight.DamageOut(*a.second) > fight.DamageOut(*b.second); });
 	printf("  %-16s %9s %6s %5s  %8s %8s %8s %7s  %5s %s\n", "DPS", "total", "dps", "%", "melee", "nuke", "dot", "ds", "crit", "max");
 	for (int i = 0; i < (int)players.size() && i < 80; i++)
 	{
@@ -53,7 +55,7 @@ void PrintFight (const fight_t &fight)
 	}
 
 	// healing
-	std::sort(players.begin(), players.end(), [](auto &a, auto &b) { return a.second->heal_out > b.second->heal_out; });
+	std::sort(players.begin(), players.end(), [](const auto &a, const auto &b) { return a.second->heal_out > b.second->heal_out; });
 	if (!players.empty() && players[0].second->heal_out)
 	{
 		printf("  %-16s %9s %6s %9s\n", "HEALS", "total", "hps", "overheal");
@@ -66,7 +68,7 @@ void PrintFight (const fight_t &fight)
 	}
 
 	// tanking
-	std::sort(players.begin(), players.end(), [](auto &a, auto &b)
+	std::sort(players.begin(), players.end(), [](const auto &a, const auto &b)
 		{ return a.second->taken_melee + a.second->taken_spell > b.second->taken_melee + b.second->taken_spell; });
 	printf("  %-16s %9s %8s %5s %5s %5s %5s %5s %5s %5s\n", "TANK", "taken", "melee", "hits", "miss", "parry", "dodge", "ripo", "block", "died");
 	for (int i = 0; i < (int)players.size() && i < 5; i++)

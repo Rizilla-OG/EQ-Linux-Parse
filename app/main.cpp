@@ -32,6 +32,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <mutex>
 #include <unistd.h>
 
@@ -67,11 +68,9 @@ SDL_Surface *App_Icon ()
 #ifdef EQLP_SOURCE_DIR
 		paths.push_back(std::string(EQLP_SOURCE_DIR) + "/packaging/icons/eq-linux-parse-256.png");
 #endif
-		for (const std::string &path : paths)
-		{
-			if ((icon = SDL_LoadPNG(path.c_str())))
-				break;
-		}
+		// eqlp: the first that loads
+		for (size_t i = 0; !icon && i < paths.size(); i++)
+			icon = SDL_LoadPNG(paths[i].c_str());
 	}
 	return icon;
 }
@@ -94,8 +93,10 @@ std::string BundledFont ()
 std::mutex	picked_lock;
 std::string	picked_files[NUM_PICKS];		// one slot per dialog purpose
 std::string	imgui_ini_path;
+int			alerts_hit_test;		// eqlp: its address, as hit-test data, marks an alerts window
 
 // overlay hit test: while unlocked the top strip drags, the corner resizes
+// cppcheck-suppress constParameterCallback ; SDL_HitTest fixes the signature
 SDL_HitTestResult SDLCALL OverlayHitTest (SDL_Window *window, const SDL_Point *area, void *data)
 {
 	if (cfg.overlay_locked)
@@ -107,18 +108,19 @@ SDL_HitTestResult SDLCALL OverlayHitTest (SDL_Window *window, const SDL_Point *a
 		return SDL_HITTEST_RESIZE_BOTTOMRIGHT;
 	// the meter keeps its mode button at the left of the strip clickable;
 	// the alerts window drags from anywhere
-	bool	alerts = data != nullptr;
+	bool	alerts = data == &alerts_hit_test;
 	if (alerts || (area->y < 22 && area->x > 48))
 		return SDL_HITTEST_DRAGGABLE;
 	return SDL_HITTEST_NORMAL;
 }
 
+// cppcheck-suppress constParameterCallback ; SDL_DialogFileCallback fixes the signature
 void SDLCALL OpenDialogDone (void *purpose, const char *const *files, int)
 {
 	if (!files || !files[0])
 		return;
 	std::lock_guard<std::mutex>	hold(picked_lock);
-	picked_files[(intptr_t)purpose] = files[0];
+	picked_files[reinterpret_cast<intptr_t>(purpose)] = files[0];
 }
 
 void Style ()
@@ -161,14 +163,10 @@ bool OpenWindow (ui_window_t *win, const char *title, int x, int y, int width, i
 	io.IniFilename = transparent ? nullptr : imgui_ini_path.c_str();
 	std::vector<std::string>	fonts = { BundledFont() };
 	fonts.insert(fonts.end(), std::begin(font_paths), std::end(font_paths));
-	for (const std::string &path : fonts)
-	{
-		if (!path.empty() && SDL_GetPathInfo(path.c_str(), nullptr))
-		{
-			io.Fonts->AddFontFromFileTTF(path.c_str(), transparent ? cfg.font_size - 1 : cfg.font_size);
-			break;
-		}
-	}
+	auto	font = std::find_if(fonts.begin(), fonts.end(),
+		[](const std::string &path) { return !path.empty() && SDL_GetPathInfo(path.c_str(), nullptr); });
+	if (font != fonts.end())
+		io.Fonts->AddFontFromFileTTF(font->c_str(), transparent ? cfg.font_size - 1 : cfg.font_size);
 	Style();
 	ImGui_ImplSDL3_InitForSDLRenderer(win->window, win->renderer);
 	ImGui_ImplSDLRenderer3_Init(win->renderer);
@@ -227,7 +225,7 @@ void SyncExtraAlerts (std::vector<ui_window_t> &extras, bool shown)
 			continue;
 		win.kind = WINDOW_ALERTS;
 		win.name = window.name;
-		SDL_SetWindowHitTest(win.window, OverlayHitTest, (void *)1);
+		SDL_SetWindowHitTest(win.window, OverlayHitTest, &alerts_hit_test);
 		extras.push_back(win);
 	}
 }
@@ -257,7 +255,7 @@ bool OpenFct (ui_window_t *win)
 	if (!OpenWindow(win, "EQ combat text", cfg.fct_x, cfg.fct_y, cfg.fct_w, cfg.fct_h, flags, true))
 		return false;
 	win->kind = WINDOW_FCT;
-	SDL_SetWindowHitTest(win->window, OverlayHitTest, (void *)1);
+	SDL_SetWindowHitTest(win->window, OverlayHitTest, &alerts_hit_test);
 	return true;
 }
 
@@ -268,7 +266,7 @@ bool OpenVoice (ui_window_t *win)
 	if (!OpenWindow(win, "EQ Discord voice", cfg.voice_x, cfg.voice_y, cfg.voice_w, cfg.voice_h, flags, true))
 		return false;
 	win->kind = WINDOW_VOICE;
-	SDL_SetWindowHitTest(win->window, OverlayHitTest, (void *)1);
+	SDL_SetWindowHitTest(win->window, OverlayHitTest, &alerts_hit_test);
 	return true;
 }
 
@@ -288,7 +286,7 @@ bool OpenAlerts (ui_window_t *win)
 	if (!OpenWindow(win, "EQ alerts", cfg.alerts_x, cfg.alerts_y, cfg.alerts_w, cfg.alerts_h, flags, true))
 		return false;
 	win->kind = WINDOW_ALERTS;
-	SDL_SetWindowHitTest(win->window, OverlayHitTest, (void *)1);
+	SDL_SetWindowHitTest(win->window, OverlayHitTest, &alerts_hit_test);
 	return true;
 }
 
@@ -338,8 +336,8 @@ void CopyImage (ui_window_t *win)
 // as a PNG. The main window's table scrolls, so it can't be grabbed whole.
 struct parse_post_t
 {
-	view_t			*view;
-	meter_mode_t	mode;
+	view_t			*view = nullptr;
+	meter_mode_t	mode = {};
 	std::string		text;
 };
 parse_post_t	parse_post;
@@ -462,7 +460,7 @@ void App_ShowOpenDialog (SDL_Window *parent, pick_t purpose)
 	const SDL_DialogFileFilter	*filters = purpose == PICK_LOG ? log_filters : purpose == PICK_SOUND ? sound_filters
 		: purpose == PICK_BACKUP_OPEN ? backup_filters : pack_filters;
 	std::string	start = purpose == PICK_LOG ? cfg.log_path : "";
-	SDL_ShowOpenFileDialog(OpenDialogDone, (void *)(intptr_t)purpose, parent, filters, 2,
+	SDL_ShowOpenFileDialog(OpenDialogDone, reinterpret_cast<void *>(static_cast<intptr_t>(purpose)), parent, filters, 2,
 		start.empty() ? nullptr : start.c_str(), false);
 }
 
@@ -474,7 +472,7 @@ void App_ShowSaveDialog (SDL_Window *parent, pick_t purpose, const std::string &
 	static const SDL_DialogFileFilter	page_filters[] = { { "Web pages", "html" }, { "All files", "*" } };
 	const char		*home = getenv("HOME");
 	std::string		start = (home ? std::string(home) : std::string(".")) + "/" + suggested_name;
-	SDL_ShowSaveFileDialog(OpenDialogDone, (void *)(intptr_t)purpose, parent,
+	SDL_ShowSaveFileDialog(OpenDialogDone, reinterpret_cast<void *>(static_cast<intptr_t>(purpose)), parent,
 		purpose == PICK_TRIGGER_EXPORT ? pack_filters : purpose == PICK_REPLAY_EXPORT ? page_filters : backup_filters, 2, start.c_str());
 }
 
@@ -848,8 +846,7 @@ int main (int argc, char **argv)
 			SaveExtraPlaces(extra_alerts);		// keep their places before they close
 		SyncExtraAlerts(extra_alerts, extras_shown);
 		std::vector<ui_window_t *>	overlays = { &overlay, &alerts, &fct, &voice };
-		for (ui_window_t &win : extra_alerts)
-			overlays.push_back(&win);
+		std::transform(extra_alerts.begin(), extra_alerts.end(), std::back_inserter(overlays), [](ui_window_t &win) { return &win; });
 		for (ui_window_t *win : overlays)
 		{
 			if (win->window && win->click_through != cfg.overlay_locked)

@@ -28,11 +28,9 @@ double YourDps (const fight_t &fight)
 {
 	std::vector<meter_row_t>	rows;
 	Meter_Rows(Fight_FoldPets(fight, app_session.log.pets), MODE_DAMAGE, &rows);
-	for (const meter_row_t &row : rows)
-	{
-		if (row.name == Log_Player())
-			return row.share >= 0.01 ? row.per_second : 0;
-	}
+	auto	mine = std::find_if(rows.begin(), rows.end(), [](const meter_row_t &row) { return row.name == Log_Player(); });
+	if (mine != rows.end())
+		return mine->share >= 0.01 ? mine->per_second : 0;
 	return 0;
 }
 

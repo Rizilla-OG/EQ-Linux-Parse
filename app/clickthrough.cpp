@@ -19,7 +19,7 @@ bool Window_SetClickThrough (SDL_Window *window, bool through)
 		return false;
 
 	SDL_PropertiesID	props = SDL_GetWindowProperties(window);
-	Display				*display = (Display *)SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
+	Display				*display = static_cast<Display *>(SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr));
 	Window				xwindow = (Window)SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
 	if (!display || !xwindow)
 		return false;

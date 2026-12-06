@@ -4,6 +4,7 @@
 #include "damage_kind.h"
 #include "eq_log.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <mutex>
@@ -27,8 +28,7 @@ std::mutex						proc_lock;
 std::string Lower (const std::string &text)
 {
 	std::string	lower = text;
-	for (char &c : lower)
-		c = (char)tolower((unsigned char)c);
+	std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return (char)tolower(c); });
 	return lower;
 }
 }

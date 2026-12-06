@@ -29,10 +29,10 @@ enum fct_lane_t
 struct floater_t
 {
 	std::string	text;
-	int			lane;
-	bool		big;			// crits
-	uint64_t	born_ms;
-	float		drift;			// sideways jitter so numbers don't stack exactly
+	int			lane = 0;
+	bool		big = false;	// crits
+	uint64_t	born_ms = 0;
+	float		drift = 0.0f;	// sideways jitter so numbers don't stack exactly
 };
 
 std::deque<floater_t>	floaters;

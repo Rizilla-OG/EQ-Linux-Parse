@@ -196,15 +196,14 @@ bool Backup_Restore (const std::string &path, const std::string &config_dir, con
 	// leaves only these spare copies, never a half-replaced folder
 	fs::create_directories(config_dir, ec);
 	fs::create_directories(data_dir + "/history", ec);
-	for (const restored_t &file : files)
+	auto	failed = std::find_if(files.begin(), files.end(), [](const restored_t &file)
+		{ return !File_WriteAtomic(file.target + ".restoring", [&](FILE *out) { fwrite(file.data.data(), 1, file.data.size(), out); }); });
+	if (failed != files.end())
 	{
-		if (!File_WriteAtomic(file.target + ".restoring", [&](FILE *out) { fwrite(file.data.data(), 1, file.data.size(), out); }))
-		{
-			for (const restored_t &written : files)
-				fs::remove(written.target + ".restoring", ec);
-			*error = "can't write " + file.target + "; nothing was changed";
-			return false;
-		}
+		for (const restored_t &written : files)
+			fs::remove(written.target + ".restoring", ec);
+		*error = "can't write " + failed->target + "; nothing was changed";
+		return false;
 	}
 
 	// then replace: what the backup doesn't have goes (it's in the before-restore copy)

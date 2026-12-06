@@ -19,6 +19,7 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <iterator>
 #include <mutex>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -78,15 +79,15 @@ pid_t Spawn (const std::vector<std::string> &args, int *stdin_fd, int *stdout_fd
 	posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
 
 	std::vector<char *>	argv;
-	for (const std::string &a : args)
-		argv.push_back((char *)a.c_str());
+	std::transform(args.begin(), args.end(), std::back_inserter(argv),
+		[](const std::string &arg) { return const_cast<char *>(arg.c_str()); });
 	argv.push_back(nullptr);
 
 	std::vector<char *>	envp;
 	for (char **e = environ; *e; e++)
 		envp.push_back(*e);
 	if (!extra_env.empty())
-		envp.push_back((char *)extra_env.c_str());
+		envp.push_back(const_cast<char *>(extra_env.c_str()));
 	envp.push_back(nullptr);
 
 	pid_t	pid = -1;

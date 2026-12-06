@@ -11,6 +11,7 @@
 #include "app.h"
 
 #include <cstdio>
+#include <numeric>
 
 namespace
 {
@@ -71,9 +72,8 @@ std::string Share_ChatLine (const fight_t &fight, meter_mode_t mode, int max_cha
 	std::vector<meter_row_t>	rows;
 	Meter_Rows(fight, mode, &rows);
 
-	int64_t	total = 0;
-	for (const meter_row_t &row : rows)
-		total += row.total;
+	int64_t	total = std::accumulate(rows.begin(), rows.end(), int64_t(0),
+		[](int64_t sum, const meter_row_t &row) { return sum + row.total; });
 
 	char	clock[16];
 	Clock(fight.Seconds(), clock, sizeof(clock));

@@ -22,10 +22,10 @@ const int	SPEAK_MIN_SECONDS = 60;
 struct recast_t
 {
 	std::string	name;
-	time_t		ready;				// log time it can be used again
-	int			seconds;			// its recast
-	bool		ability;			// a discipline: no fizzles
-	time_t		cast_at;
+	time_t		ready = 0;			// log time it can be used again
+	int			seconds = 0;		// its recast
+	bool		ability = false;	// a discipline: no fizzles
+	time_t		cast_at = 0;
 };
 
 std::vector<recast_t>	recasts;
@@ -63,14 +63,11 @@ void Recast_Line (const char *line, int len, const log_event_t &event)
 	// the last spell didn't go off
 	if (BodyIs(line, len, "Your spell fizzles!") || BodyIs(line, len, "Your spell is interrupted."))
 	{
-		for (auto it = recasts.rbegin(); it != recasts.rend(); ++it)
-		{
-			if (!it->ability && event.when - it->cast_at <= 30)
-			{
-				recasts.erase(std::next(it).base());
-				break;
-			}
-		}
+		// the newest spell cast in the last 30 s is the one that failed
+		auto	failed = std::find_if(recasts.rbegin(), recasts.rend(),
+			[&event](const recast_t &recast) { return !recast.ability && event.when - recast.cast_at <= 30; });
+		if (failed != recasts.rend())
+			recasts.erase(std::next(failed).base());
 		return;
 	}
 	if (event.type != EV_CAST || strcmp(event.source, Log_Player()) != 0 || !event.spell[0])

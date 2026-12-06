@@ -17,9 +17,9 @@ const int	MOST_LINES = 8;
 
 struct recap_line_t
 {
-	time_t		when;
+	time_t		when = 0;
 	std::string	text;
-	bool		heal;
+	bool		heal = false;
 };
 
 struct recap_t

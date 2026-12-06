@@ -199,7 +199,7 @@ bool Archive_EqRunning ()
 	if (!proc)
 		return false;
 	bool	found = false;
-	while (dirent *entry = readdir(proc))
+	while (const dirent *entry = readdir(proc))
 	{
 		if (!isdigit((unsigned char)entry->d_name[0]))
 			continue;

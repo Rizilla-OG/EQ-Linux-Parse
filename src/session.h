@@ -21,24 +21,24 @@ struct session_t
 {
 	std::string	path;
 	std::string	pets_path;
-	FILE		*file;
-	long long	offset;			// bytes consumed so far
+	FILE		*file = nullptr;
+	long long	offset = 0;			// bytes consumed so far
 	std::string	partial;		// tail of a line still being written
 
 	fight_log_t	log;
 
-	time_t		last_log_time;	// stamp of the newest line read
-	uint64_t	last_line_ms;	// SDL ticks when that line arrived, to age the live fight
-	long long	lines;
-	int			version;		// bumps whenever fights change, so views know to refresh
-	int			opens;			// bumps on every Session_Open: fight indexes start over
+	time_t		last_log_time = 0;	// stamp of the newest line read
+	uint64_t	last_line_ms = 0;	// SDL ticks when that line arrived, to age the live fight
+	long long	lines = 0;
+	int			version = 0;		// bumps whenever fights change, so views know to refresh
+	int			opens = 0;			// bumps on every Session_Open: fight indexes start over
 
 	// called for every stamped line read, with the line already parsed;
 	// live is false for the backlog read when the file opens (triggers only
 	// fire on live lines)
-	void		(*on_new_line) (const char *line, int len, bool live, const log_event_t *event, void *user);
-	void		*on_new_line_user;
-	bool		reading_backlog;
+	void		(*on_new_line) (const char *line, int len, bool live, const log_event_t *event, void *user) = nullptr;
+	void		*on_new_line_user = nullptr;
+	bool		reading_backlog = false;
 
 	// boxing: characters whose own logs are merged in (Session_FeedBoxLine).
 	// Live lines in this log about them are left to their logs, so nothing

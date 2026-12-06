@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <unordered_set>
 
 namespace
@@ -30,18 +31,18 @@ struct chart_line_t
 	std::string			name;
 	ImU32				color;
 	std::vector<float>	per_second;		// smoothed, one per point (a point is `step` seconds)
-	int64_t				total;
-	bool				shown;
+	int64_t				total = 0;
+	bool				shown = false;
 };
 
 struct chart_t
 {
-	time_t						start;		// first second on the chart
-	int							seconds;
-	int							step;		// seconds per point: 1, or more for a long span
-	int							points;		// at most MOST_POINTS
+	time_t						start = 0;	// first second on the chart
+	int							seconds = 0;
+	int							step = 0;	// seconds per point: 1, or more for a long span
+	int							points = 0;	// at most MOST_POINTS
 	std::vector<chart_line_t>	lines;		// biggest first
-	float						peak;		// highest smoothed value
+	float						peak = 0.0f;	// highest smoothed value
 };
 
 struct hit_sizes_t
@@ -49,8 +50,8 @@ struct hit_sizes_t
 	std::string			name;
 	std::vector<int>	normal;			// hits per size bucket
 	std::vector<int>	crits;
-	int					low, high;		// size range the buckets cover
-	int					hits;
+	int					low = 0, high = 0;	// size range the buckets cover
+	int					hits = 0;
 };
 
 const ImU32	fallback_colors[] =
@@ -313,7 +314,7 @@ void DrawChart (chart_t &chart)
 			if (line.shown && point < (int)line.per_second.size())
 				at.push_back({ line.per_second[point], &line });
 		}
-		std::sort(at.begin(), at.end(), [](auto &a, auto &b) { return a.first > b.first; });
+		std::sort(at.begin(), at.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
 		for (auto &[value, line] : at)
 			ImGui::Text("%-16s %s", line->name.c_str(), Fmt_Num(value));
 		ImGui::EndTooltip();
@@ -410,8 +411,8 @@ void UI_Charts (const session_t *session, view_t *view)
 	if (stale || changed)
 	{
 		std::vector<bool>	hidden;
-		for (const chart_line_t &line : chart.lines)
-			hidden.push_back(!line.shown);
+		std::transform(chart.lines.begin(), chart.lines.end(), std::back_inserter(hidden),
+			[](const chart_line_t &line) { return !line.shown; });
 		std::vector<std::string>	hidden_names;
 		for (size_t i = 0; i < chart.lines.size(); i++)
 		{

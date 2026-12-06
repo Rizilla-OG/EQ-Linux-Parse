@@ -25,8 +25,8 @@ namespace
 struct saved_span_t
 {
 	std::string	name;
-	time_t		start;
-	time_t		end;
+	time_t		start = 0;
+	time_t		end = 0;
 };
 
 std::map<std::string, std::vector<saved_span_t>>	saved_spans;	// day -> fights in its file
@@ -93,16 +93,14 @@ std::vector<saved_span_t> &SavedFor (const std::string &day)
 // back pulls of the same mob), are two fights.
 bool AlreadySaved (const std::vector<saved_span_t> &spans, const fight_t &fight)
 {
-	for (const saved_span_t &span : spans)
+	return std::any_of(spans.begin(), spans.end(), [&fight](const saved_span_t &span)
 	{
 		if (span.name != fight.name)
-			continue;
+			return false;
 		bool	same_span = span.start == fight.start && span.end == fight.end;
 		bool	overlap = span.start < fight.end && fight.start < span.end;
-		if (same_span || overlap)
-			return true;
-	}
-	return false;
+		return same_span || overlap;
+	});
 }
 }
 
@@ -182,9 +180,14 @@ const std::vector<fight_t> &History_Day (const std::string &day)
 	FILE	*file = fopen((Dir() + "/" + day + ".txt").c_str(), "r");
 	if (file)
 	{
-		fight_t	fight;
-		while (Fight_Read(file, &fight))
+		// eqlp: a fresh fight each pass, so none is read into after being moved out
+		for (;;)
+		{
+			fight_t	fight;
+			if (!Fight_Read(file, &fight))
+				break;
 			fights.push_back(std::move(fight));
+		}
 		fclose(file);
 	}
 	std::sort(fights.begin(), fights.end(), [](const fight_t &a, const fight_t &b) { return a.end < b.end; });

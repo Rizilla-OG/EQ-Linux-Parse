@@ -19,7 +19,7 @@ float TrailingPercent (const char *body, int len)
 {
 	if (len < 4 || body[len - 1] != ')' || body[len - 2] != '%')
 		return -1;
-	const char	*open = (const char *)memrchr(body, '(', len);
+	const char	*open = static_cast<const char *>(memrchr(body, '(', len));
 	return open ? (float)atof(open + 1) : -1;
 }
 }
@@ -48,7 +48,7 @@ void Exp_Line (exp_tracker_t *tracker, const char *body, int len, time_t when)
 	if (StartsWith(body, len, "You have gained an ability point!"))
 	{
 		tracker->events.push_back({ when, EXP_AA, -1 });
-		const char	*now_have = (const char *)memmem(body, len, "You now have ", 13);
+		const char	*now_have = static_cast<const char *>(memmem(body, len, "You now have ", 13));
 		if (now_have)
 			tracker->aa_banked = atoi(now_have + 13);
 		return;

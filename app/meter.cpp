@@ -21,6 +21,8 @@ bool View_Stale (const session_t *session, const view_t *view, const std::string
 
 #include <algorithm>
 #include <cstdio>
+#include <iterator>
+#include <numeric>
 
 const fight_t &Meter_LiveFight (const session_t *session, bool *is_open)
 {
@@ -36,15 +38,13 @@ const fight_t &Meter_LiveFight (const session_t *session, bool *is_open)
 		std::vector<const fight_t *>	parts;
 		if (!log.open.empty())
 		{
-			for (const fight_t &fight : log.open)
-				parts.push_back(&fight);
+			std::transform(log.open.begin(), log.open.end(), std::back_inserter(parts), [](const fight_t &fight) { return &fight; });
 		}
 		else if (!log.done.empty())
 		{
 			// the last pull: every fight that ended near the newest end
-			time_t	last_end = 0;
-			for (const fight_t &fight : log.done)
-				last_end = std::max(last_end, fight.end);
+			time_t	last_end = std::accumulate(log.done.begin(), log.done.end(), time_t(0),
+				[](time_t latest, const fight_t &fight) { return std::max(latest, fight.end); });
 			for (const fight_t &fight : log.done)
 			{
 				if (fight.end >= last_end - FIGHT_IDLE_SECONDS)
@@ -69,12 +69,9 @@ const std::vector<fight_t> &View_Fights (const view_t *view, const session_t *se
 // a fight's index in list by its start and NPC, -1 when gone
 int FindFight (const std::vector<fight_t> &list, const std::pair<time_t, std::string> &id)
 {
-	for (int i = 0; i < (int)list.size(); i++)
-	{
-		if (list[i].start == id.first && list[i].name == id.second)
-			return i;
-	}
-	return -1;
+	auto	found = std::find_if(list.begin(), list.end(),
+		[&id](const fight_t &fight) { return fight.start == id.first && fight.name == id.second; });
+	return found == list.end() ? -1 : static_cast<int>(found - list.begin());
 }
 
 void View_Update (view_t *view, const session_t *session)
@@ -136,8 +133,7 @@ void View_Update (view_t *view, const session_t *session)
 	{
 		// several picked: one fight made of them all
 		std::vector<const fight_t *>	parts;
-		for (int i : view->picks)
-			parts.push_back(&list[i]);
+		std::transform(view->picks.begin(), view->picks.end(), std::back_inserter(parts), [&list](int i) { return &list[i]; });
 		view->fight = Fight_FoldPets(Fight_Merge(parts), session->log.pets);
 		view->has_fight = true;
 		view->combined = (int)parts.size();

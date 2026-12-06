@@ -80,7 +80,7 @@ bool ReadAbility (char **fields, int field_count, fight_t *fight, bool heal)
 	if (field_count < 7)
 		return false;
 	combatant_t		&person = fight->people[fields[1]];
-	ability_stats_t	&ability = (heal ? person.heals_by : person.damage_by)[fields[2]];
+	ability_stats_t	&ability = heal ? person.heals_by[fields[2]] : person.damage_by[fields[2]];
 	ability.total = atoll(fields[3]);
 	ability.count = atoi(fields[4]);
 	ability.crits = atoi(fields[5]);

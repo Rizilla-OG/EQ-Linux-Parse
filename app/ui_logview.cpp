@@ -34,7 +34,7 @@ const size_t	SEARCH_KEEP = 5000;
 
 struct chat_line_t
 {
-	time_t		when;
+	time_t		when = 0;
 	std::string	channel;		// "raid", "group", "Luclin:3"...
 	std::string	speaker;
 	std::string	text;
@@ -125,7 +125,7 @@ bool ReadChat (const std::string &body, chat_line_t *line)
 	return false;
 }
 
-void SearchThread (std::string path, std::string text, bool regex)
+void SearchThread (const std::string &path, const std::string &text, bool regex)
 {
 	FILE	*file = fopen(path.c_str(), "rb");
 	if (!file)
@@ -193,12 +193,12 @@ void StartSearch ()
 		// check the pattern here so the error shows in the window
 		int			error;
 		PCRE2_SIZE	offset;
-		pcre2_code	*code = pcre2_compile((PCRE2_SPTR)search_text.c_str(), search_text.size(), PCRE2_CASELESS, &error, &offset, nullptr);
+		pcre2_code	*code = pcre2_compile(reinterpret_cast<PCRE2_SPTR>(search_text.c_str()), search_text.size(), PCRE2_CASELESS, &error, &offset, nullptr);
 		if (!code)
 		{
 			PCRE2_UCHAR	message[200];
 			pcre2_get_error_message(error, message, sizeof(message));
-			search_error = std::string((const char *)message) + " at " + std::to_string(offset);
+			search_error = std::string(reinterpret_cast<const char *>(message)) + " at " + std::to_string(offset);
 			return;
 		}
 		pcre2_code_free(code);

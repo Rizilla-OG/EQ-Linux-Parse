@@ -26,10 +26,12 @@
 #include "trigger_export.h"
 #include "trigger_import.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <unistd.h>
 #include <zip.h>
@@ -84,7 +86,7 @@ void CheckEq (const char *a, const char *b, const char *what, const char *file, 
 template <size_t N, size_t M>
 void CheckEq (const char (&a)[N], const char (&b)[M], const char *what, const char *file, int line)
 {
-	CheckEq(std::string(a), (const char *)b, what, file, line);
+	CheckEq(std::string(a), static_cast<const char *>(b), what, file, line);
 }
 
 // "[Sat Nov 28 20:00:SS 2026] body"
@@ -419,6 +421,9 @@ void TestFights ()
 		auto	append = [&](const char *body)
 		{
 			FILE	*file = fopen(log_path, "a");
+			CHECK(file != nullptr);
+			if (!file)
+				return;
 			fprintf(file, "[Sat Nov 28 20:00:00 2026] %s\n", body);
 			fclose(file);
 			Session_Poll(pets, 0);
@@ -449,6 +454,9 @@ void TestFights ()
 		int		handle = mkstemp(path);
 		close(handle);
 		FILE	*file = fopen(path, "wb");
+		CHECK(file != nullptr);
+		if (!file)
+			return;
 		fputs("[Sat Nov 28 19:00:00 2026] You have entered Grieg's End.\n", file);
 		std::string	filler = "[Sat Nov 28 19:00:01 2026] " + std::string(200, 'x') + "\n";
 		for (int i = 0; i < 12000; i++)		// about 2.6 MB: the search crosses 1 MB pieces
@@ -461,6 +469,9 @@ void TestFights ()
 		fputs("[Sat Nov 28 19:20:00 2026] You have entered The Nexus.\n", file);
 		fclose(file);
 		file = fopen(path, "rb");
+		CHECK(file != nullptr);
+		if (!file)
+			return;
 		std::string	line;
 		CHECK(Session_FindZoneBefore(file, middle, &line));
 		CHECK(line.find("You have entered Sanctus Seru.") != std::string::npos);		// not the "area" line, not the later Nexus
@@ -476,6 +487,9 @@ void TestFights ()
 		int		handle = mkstemp(main_path);
 		close(handle);
 		FILE	*main_log = fopen(main_path, "w");
+		CHECK(main_log != nullptr);
+		if (!main_log)
+			return;
 		fputs("[Sat Nov 28 20:00:00 2026] Welcome to EverQuest!\n", main_log);
 		fclose(main_log);
 		// stamped now: the session closes fights by the real clock
@@ -490,6 +504,9 @@ void TestFights ()
 		Log_SetPlayer("Tester");
 		boxing->boxed = { "Fennick" };
 		main_log = fopen(main_path, "a");
+		CHECK(main_log != nullptr);
+		if (!main_log)
+			return;
 		for (const char *line : { "[Sat Nov 28 20:00:01 2026] You punch a gnoll for 20 points of damage.\n",
 			"[Sat Nov 28 20:00:01 2026] Fennick slashes a gnoll for 10 points of damage.\n",		// your view of Fennick: partial
 			"[Sat Nov 28 20:00:02 2026] A gnoll hits Fennick for 5 points of damage.\n" })
@@ -535,12 +552,8 @@ void TestFights ()
 	// every counted event is kept, tagged with its fight
 	{
 		const record_store_t	&store = s->log.records;
-		int		rat_events = 0;
-		for (const event_record_t &record : store.events)
-		{
-			if (rat && record.fight == rat->serial)
-				rat_events++;
-		}
+		int		rat_events = (int)std::count_if(store.events.begin(), store.events.end(),
+			[&](const event_record_t &record) { return rat && record.fight == rat->serial; });
 		CHECK(rat && rat->serial != 0 && boss && boss->serial != rat->serial);
 		CHECK(rat_events >= 6);		// punch, slash, bite, dodge, heal, warder bite, slain
 		CHECK_EQ(store.Name(store.events[0].source), "Tester");
@@ -611,6 +624,9 @@ void TestFights ()
 			close(mkstemp(page_path));
 			CHECK(Replay_ExportHtml(sneaky, s->log.records, look, page_path, &error));
 			FILE		*page = fopen(page_path, "rb");
+			CHECK(page != nullptr);
+			if (!page)
+				return;
 			std::string	html;
 			char		chunk[4096];
 			size_t		got;
@@ -837,8 +853,7 @@ void TestTriggers ()
 		Fire(vars, "a whelp joins the fight", 1100);
 		Fire(vars, "a drake joins the fight", 1200);
 		std::vector<std::string>	said;
-		for (const alert_t &alert : vars->alerts)
-			said.push_back(alert.speak);
+		std::transform(vars->alerts.begin(), vars->alerts.end(), std::back_inserter(said), [](const alert_t &alert) { return alert.speak; });
 		CHECK(said.size() == 4 && said[0] == "add 1" && said[1] == "add 2" && said[2] == "add 3" && said[3] == "three adds");
 		CHECK(vars->webhooks.size() == 1 && vars->webhooks[0].text == "a drake is add 3");
 		Fire(vars, "The fight is over", 1300);
@@ -886,18 +901,18 @@ void TestTriggers ()
 		tempest.webhook_url = "https://discord.com/api/webhooks/secret";
 		tempest.webhook_text = "Tempest!";
 		tempest.characters = "Rizilla";
-		trigger_t	tell;
-		tell.name = "Tells";
-		tell.group = "Raids / Demo Keep";
-		tell.pattern = "^(?<who>\\w+) tells you, '(?<what>.*)'$";
-		tell.regex = true;
-		tell.speak = "Tell from {who}";
+		trigger_t	tells;
+		tells.name = "Tells";
+		tells.group = "Raids / Demo Keep";
+		tells.pattern = "^(?<who>\\w+) tells you, '(?<what>.*)'$";
+		tells.regex = true;
+		tells.speak = "Tell from {who}";
 		char	path[] = "/tmp/eqlp_pack_export_XXXXXX";
 		int		handle = mkstemp(path);
 		close(handle);
 		std::string	pack = std::string(path) + ".tgf.gz";
 		std::string	error;
-		CHECK(Trig_ExportEqlp({ tempest, tell }, pack, &error));
+		CHECK(Trig_ExportEqlp({ tempest, tells }, pack, &error));
 		trigger_import_t	back;
 		CHECK(Trig_Import(pack.c_str(), &back));
 		CHECK(back.triggers.size() == 2);
@@ -914,7 +929,7 @@ void TestTriggers ()
 			CHECK_EQ(imported_tempest.sound, "alarm.wav");							// no folder path
 			CHECK(imported_tempest.webhook_url.empty() && imported_tempest.webhook_text == "Tempest!");	// never the webhook address
 			CHECK(imported_tempest.characters.empty());
-			CHECK(imported_tell.regex && imported_tell.pattern == tell.pattern && imported_tell.group == "Raids / Demo Keep");
+			CHECK(imported_tell.regex && imported_tell.pattern == tells.pattern && imported_tell.group == "Raids / Demo Keep");
 		}
 		remove(path);
 		remove(pack.c_str());
@@ -934,6 +949,9 @@ void TestTriggers ()
 		CHECK(PiperVoice_Fix(path, &removed, &error) && removed == 2);
 		CHECK(PiperVoice_Fix(path, &removed, &error) && removed == 0);		// already fixed: left alone
 		FILE	*file = fopen(path, "rb");
+		CHECK(file != nullptr);
+		if (!file)
+			return;
 		char	text[2048] = "";
 		size_t	got = fread(text, 1, sizeof(text) - 1, file);
 		fclose(file);
@@ -955,7 +973,7 @@ void TestTriggers ()
 		fs::create_directories(config);
 		fs::create_directories(data + "/history");
 		std::string	saved_to_unused;
-		auto	put = [](const std::string &path, const char *text) { FILE *f = fopen(path.c_str(), "wb"); fputs(text, f); fclose(f); };
+		auto	put = [](const std::string &path, const char *text) { FILE *f = fopen(path.c_str(), "wb"); CHECK(f != nullptr); if (!f) return; fputs(text, f); fclose(f); };
 		auto	get = [](const std::string &path) { std::string out; FILE *f = fopen(path.c_str(), "rb"); if (!f) return out;
 			char b[256]; size_t n; while ((n = fread(b, 1, sizeof(b), f)) > 0) out.append(b, n); fclose(f); return out; };
 		put(config + "/triggers.txt", "name=Tempest\n");
@@ -974,6 +992,9 @@ void TestTriggers ()
 		{
 			std::string	whole = get(zip_path);
 			FILE		*out = fopen(broken.c_str(), "wb");
+			CHECK(out != nullptr);
+			if (!out)
+				return;
 			fwrite(whole.data(), 1, whole.size() / 2, out);
 			fclose(out);
 		}
@@ -1097,12 +1118,8 @@ void TestTriggers ()
 		std::vector<attendee_t>	people = Roster_Attendance(events, 0, 100000, 3500);
 		auto	find = [&](const char *name) -> const attendee_t *
 		{
-			for (const attendee_t &person : people)
-			{
-				if (person.name == name)
-					return &person;
-			}
-			return nullptr;
+			auto	found = std::find_if(people.begin(), people.end(), [&](const attendee_t &person) { return person.name == name; });
+			return found != people.end() ? &*found : nullptr;
 		};
 		const attendee_t	*velka = find("Velka"), *brakka = find("Brakka"), *quill = find("Quill"), *you = find("Tester");
 		CHECK(velka && velka->spans.size() == 2 && velka->seconds == 600 + 1100 && velka->linkdead.size() == 1 && !velka->still_in);
@@ -1536,6 +1553,9 @@ void TestHistory ()
 	char	path[] = "/tmp/eqlp_fight_XXXXXX";
 	int		fd = mkstemp(path);
 	FILE	*f = fdopen(fd, "w+");
+	CHECK(f != nullptr);
+	if (!f)
+		return;
 	Fight_Write(f, a);
 	Fight_Write(f, a);
 	rewind(f);
@@ -1576,6 +1596,9 @@ void TestHistory ()
 		char	cut_path[] = "/tmp/eqlp_cut_XXXXXX";
 		int		cut_fd = mkstemp(cut_path);
 		FILE	*cut = fdopen(cut_fd, "w+");
+		CHECK(cut != nullptr);
+		if (!cut)
+			return;
 		Fight_Write(cut, a);
 		fprintf(cut, "F\t5000\t5100\t0\tHalf Written\nP\tGhost\t0\t1\n");		// no "E"
 		Fight_Write(cut, c);
@@ -1709,7 +1732,8 @@ void TestSample ()
 }
 
 // stand-in for the alerts window: remember what would show
-void Alerts_Test (const std::string &display, const std::string &, const std::string &, int)
+void Alerts_Test (const std::string &display, [[maybe_unused]] const std::string &speak, [[maybe_unused]] const std::string &sound,
+	[[maybe_unused]] int priority)
 {
 	alerts.push_back(display);
 }

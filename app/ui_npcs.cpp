@@ -20,13 +20,13 @@ namespace
 struct npc_row_t
 {
 	std::string	name;
-	int64_t		taken;
-	int			hits_taken;
-	int			swings_avoided[MISS_ABSORB + 1];
-	int			resisted;
-	int			taunts[3];			// taunt_result_t
-	int64_t		dealt;
-	bool		killed;
+	int64_t		taken = 0;
+	int			hits_taken = 0;
+	int			swings_avoided[MISS_ABSORB + 1] = {};
+	int			resisted = 0;
+	int			taunts[3] = {};		// taunt_result_t
+	int64_t		dealt = 0;
+	bool		killed = false;
 };
 
 struct spell_on_npc_t
@@ -199,7 +199,7 @@ void UI_Npcs (const session_t *session, view_t *view)
 		ImGui::TableSetupColumn("Crits");
 		ImGui::TableHeadersRow();
 		std::vector<std::pair<std::string, spell_on_npc_t>>	sorted(detail.spells.begin(), detail.spells.end());
-		std::sort(sorted.begin(), sorted.end(), [](auto &a, auto &b) { return a.second.total > b.second.total; });
+		std::sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) { return a.second.total > b.second.total; });
 		for (auto &[what, spell] : sorted)
 		{
 			ImGui::TableNextRow();

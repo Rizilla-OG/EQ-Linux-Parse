@@ -1,0 +1,12 @@
+#!/bin/sh
+# Before a merge commit: cppcheck the whole repo (about 30 s); any finding
+# stops the merge. Turn on once per clone: git config core.hooksPath .githooks
+# Fast-forward merges make no merge commit and skip this; tools/run_cppcheck.sh
+# with no arguments runs the same check by hand.
+command -v cppcheck >/dev/null 2>&1 || exit 0
+findings=$(tools/run_cppcheck.sh)
+if [ -n "$findings" ]; then
+	echo "pre-merge-commit: cppcheck found problems:" >&2
+	echo "$findings" >&2
+	exit 1
+fi

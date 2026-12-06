@@ -29,9 +29,9 @@ const int	NIGHT_STARTS = 6 * 3600;		// a night's day changes at 6 am
 
 struct kept_loot_t
 {
-	time_t		when;
+	time_t		when = 0;
 	std::string	who, item, from;
-	int			count;
+	int			count = 0;
 };
 
 std::vector<kept_loot_t>		kept;			// every loot line ever seen, oldest first

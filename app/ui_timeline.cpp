@@ -28,13 +28,12 @@ struct strip_t
 {
 	std::string			name;
 	std::vector<mark_t>	marks;
-	int64_t				damage;
 };
 
 struct timeline_t
 {
-	time_t					start;
-	int						seconds;
+	time_t					start = 0;
+	int						seconds = 0;
 	std::vector<strip_t>	strips;
 };
 
@@ -71,10 +70,10 @@ void BuildTimeline (const session_t *session, const view_t *view, timeline_t *ti
 			ranked.push_back({ view->fight.DamageOut(person), name });
 	}
 	std::sort(ranked.rbegin(), ranked.rend());
-	for (auto &[damage, name] : ranked)
+	for (const auto &[damage, name] : ranked)
 	{
 		row_of[name] = timeline->strips.size();
-		timeline->strips.push_back({ name, {}, damage });
+		timeline->strips.push_back({ name, {} });
 	}
 
 	const record_store_t	&store = session->log.records;
@@ -97,7 +96,7 @@ void BuildTimeline (const session_t *session, const view_t *view, timeline_t *ti
 		{
 			// casters who did no damage (healers, bards) still get a strip
 			row = row_of.emplace(who, timeline->strips.size()).first;
-			timeline->strips.push_back({ who, {}, 0 });
+			timeline->strips.push_back({ who, {} });
 		}
 		timeline->strips[row->second].marks.push_back(
 			{ (int)(record.when - timeline->start), record.spell, died ? (uint8_t)255 : record.miss });

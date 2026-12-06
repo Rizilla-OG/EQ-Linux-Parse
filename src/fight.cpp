@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <unordered_set>
 
 namespace
@@ -369,7 +370,7 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	// casts aren't stats, but the detail views list them
 	if (event->type == EV_CAST)
 	{
-		fight_t	*fight = LastActive(log);
+		const fight_t	*fight = LastActive(log);
 		Record(log, fight ? fight->serial : 0, event, Fight_OwnerOf(event->source), "");
 		return;
 	}
@@ -476,14 +477,9 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 
 	if (event->type == EV_TAUNT)
 	{
-		for (fight_t &fight : log->open)
-		{
-			if (fight.name == target)
-			{
-				Record(log, fight.serial, event, source, target);
-				return;
-			}
-		}
+		auto	taunted = std::find_if(log->open.begin(), log->open.end(), [&](const fight_t &fight) { return fight.name == target; });
+		if (taunted != log->open.end())
+			Record(log, taunted->serial, event, source, target);
 		return;
 	}
 
@@ -491,14 +487,11 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	{
 		// counts in the fight with the NPC on the other side, if one is open
 		const std::string	&npc = source_npc ? source : target;
-		for (fight_t &fight : log->open)
+		auto	fight = std::find_if(log->open.begin(), log->open.end(), [&](const fight_t &open) { return open.name == npc; });
+		if (fight != log->open.end())
 		{
-			if (fight.name == npc)
-			{
-				Record(log, fight.serial, event, source, target);
-				Person(fight, target).resisted++;
-				return;
-			}
+			Record(log, fight->serial, event, source, target);
+			Person(*fight, target).resisted++;
 		}
 		return;
 	}
@@ -585,8 +578,8 @@ fight_t Fight_Merge (const std::vector<const fight_t *> &fights)
 
 	// time fighting: the union of the fights' [start, end] spans
 	std::vector<std::pair<time_t, time_t>>	spans;
-	for (const fight_t *fight : fights)
-		spans.push_back({ fight->start, fight->end });
+	std::transform(fights.begin(), fights.end(), std::back_inserter(spans),
+		[](const fight_t *fight) { return std::make_pair(fight->start, fight->end); });
 	std::sort(spans.begin(), spans.end());
 	int		active = 0;
 	time_t	run_start = spans[0].first, run_end = spans[0].second;

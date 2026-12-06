@@ -89,7 +89,7 @@ void Spawns_Line (const log_event_t &event, bool live)
 	std::string	killer = Trim(event.source);
 	if (!Timed(name) || killer.empty() || !OnOurSide(killer))		// "X has died." or a player killed by a mob
 		return;
-	spawn_t	*spawn = Spawn_Kill(&table, ZoneNow(), name, event.when);
+	const spawn_t	*spawn = Spawn_Kill(&table, ZoneNow(), name, event.when);
 	if (live && spawn)
 		last_left.erase(Spawn_Key(spawn->zone, spawn->name));		// warnings start over
 }

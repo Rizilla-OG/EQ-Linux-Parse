@@ -116,8 +116,8 @@ struct alert_t
 	std::string	display;
 	std::string	speak;
 	std::string	sound;
-	int			priority;
-	uint64_t	when_ms;
+	int			priority = 0;
+	uint64_t	when_ms = 0;
 	std::string	window;				// the trigger's alert window ("" = main)
 };
 
@@ -125,12 +125,12 @@ struct alert_t
 struct live_timer_t
 {
 	std::string	name;
-	int			trigger;			// index into triggers (refreshed by Trig_Compile)
-	int			trigger_id;			// trigger_t::id: survives edits that move triggers around
-	uint64_t	start_ms;
-	uint64_t	end_ms;
-	bool		warned;
-	int			loops_done;
+	int			trigger = 0;			// index into triggers (refreshed by Trig_Compile)
+	int			trigger_id = 0;			// trigger_t::id: survives edits that move triggers around
+	uint64_t	start_ms = 0;
+	uint64_t	end_ms = 0;
+	bool		warned = false;
+	int			loops_done = 0;
 	std::vector<std::string>	captures;		// for warning/end text: name, value pairs
 };
 
@@ -138,8 +138,8 @@ struct live_timer_t
 struct number_check_t
 {
 	std::string	group;
-	char		op[3];		// "<", "<=", ">", ">=", "="
-	double		value;
+	char		op[3] = {};		// "<", "<=", ">", ">=", "="
+	double		value = 0;
 };
 
 // a compiled pattern and its cheap pre-check
@@ -193,7 +193,7 @@ void	Trig_StopAll (trigger_engine_t *engine);
 // result of testing one line against one trigger, for the editor
 struct trigger_test_t
 {
-	bool		matched;
+	bool		matched = false;
 	std::string	display;
 	std::string	speak;
 	std::string	timer_name;

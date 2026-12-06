@@ -13,6 +13,7 @@
 #include <cerrno>
 #include <csignal>
 #include <fcntl.h>
+#include <iterator>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -60,7 +61,7 @@ pid_t Send (const std::string &url, const std::string &text)
 	const char	*argv[] = { "curl", "-q", "-s", "-m", "15", "-X", "POST", "-H", "Content-Type: application/json",
 		"--data-binary", "@-", "--", url.c_str(), nullptr };
 	pid_t	pid = -1;
-	if (posix_spawnp(&pid, "curl", &actions, nullptr, (char *const *)argv, environ) != 0)
+	if (posix_spawnp(&pid, "curl", &actions, nullptr, const_cast<char *const *>(argv), environ) != 0)
 		pid = -1;
 	posix_spawn_file_actions_destroy(&actions);
 	close(in[0]);
@@ -88,7 +89,7 @@ pid_t SendImage (const std::string &url, const std::string &text, const std::str
 	const char	*argv[] = { "curl", "-q", "-s", "-m", "30", "--form-string", payload_arg.c_str(), "-F", file_arg.c_str(),
 		"--", url.c_str(), nullptr };
 	pid_t	pid = -1;
-	if (posix_spawnp(&pid, "curl", &actions, nullptr, (char *const *)argv, environ) != 0)
+	if (posix_spawnp(&pid, "curl", &actions, nullptr, const_cast<char *const *>(argv), environ) != 0)
 		pid = -1;
 	posix_spawn_file_actions_destroy(&actions);
 	return pid;
@@ -110,6 +111,7 @@ void Webhook_Post (const std::string &url, const std::string &text)
 	if (url.compare(0, 8, "https://") != 0)		// webhooks are https; anything else is a typo
 		return;
 	// at most 5 posts in 10 s (Discord's own limit is near that); the rest are dropped
+	// cppcheck-suppress constVariable ; written through 'oldest' below
 	static uint64_t	recent[5];
 	uint64_t		now_ms = SDL_GetTicks();
 	uint64_t		*oldest = std::min_element(recent, recent + 5);
@@ -127,8 +129,8 @@ bool Webhook_PostInOrder (const std::string &url, const std::vector<std::string>
 {
 	if (url.compare(0, 8, "https://") != 0)
 		return false;
-	for (const std::string &part : parts)
-		in_order.push_back({ url, part });
+	std::transform(parts.begin(), parts.end(), std::back_inserter(in_order),
+		[&url](const std::string &part) { return queued_t{ url, part }; });
 	return true;
 }
 
