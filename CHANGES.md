@@ -6,6 +6,19 @@ Each heading is a release, and matches its tag on GitHub
 ## v0.2.2 (beta)
 
 - Discord voice window: while someone talks in your Discord voice channel, their avatar (with a green ring) and name pop up over the game, and fade a second after they stop. "Show everyone in the channel" lists the whole channel instead, dimmed, with talkers lit. Muted and deafened people are marked. Turn it on in the Overlay menu or Settings > Overlay > Discord voice. It needs the Discord desktop app; the first time, Discord asks you to Authorize. The sign-in is kept in ~/.local/state/eq-linux-parse (not in settings backups), avatars in ~/.cache/eq-linux-parse/avatars. Settings has a Sign out button.
+- Discord Rich Presence: your Discord profile shows "Playing <your app>", your name and class, and the zone, or the mob and your DPS while you fight. Discord needs an app of your own for it: make one free at discord.com/developers/applications and paste its Application ID in Settings > Overlay > Discord Rich Presence. It's sent again each minute, and cleared when you turn it off or quit.
+- Post to Discord: a button by the meter posts the fight's damage table as a picture to a webhook of its own (Settings > Sharing > Post to Discord).
+- Zone picker: the fight list can show one zone's fights ("Every zone" above the list), and selecting them all combines the zone's whole night into one parse.
+- Raid records (Log > Raid records): the fastest kill and the top DPS by anyone for each raid target, with an alert when one falls. The first run fills them from your fight history.
+- Raid targets: a built-in list of 412 raid bosses and named raid mobs, Classic through Seeds of Destruction (from the EQProgression raid guides; Legacy of Ykesha from Allakhazam). Raid records count only these.
+- Raid night report:
+  - Attendance: when each person joined and left the raid, gaps when they dropped and came back, and linkdeads. EQ doesn't always list everyone already in the raid when you join; a raid roster dump (`/outputfile raidlist` in game) fills them in.
+  - Loot filters: given out by the master looter, off raid targets, won on need/greed rolls, and everything else. `/random` rolls can be shown too. Kills and deaths are off unless ticked.
+  - Raid start and end can be set by hand per night, so an XP group before or after the raid stays out.
+  - Times are 12-hour (7:30 PM); the start and end boxes take 7:30 PM, 7pm or 19:30.
+  - Post sends one message with a .txt file per part (attendance, loot, randoms, kills, deaths) instead of many messages.
+- Command line: `--zone`, `--records` and `--report-text` (prints the newest night's report).
+- Code checks: the whole source is cppcheck-clean and formatted with clang-format (`.clang-format`); `tools/run_cppcheck.sh` and the git hooks in `.githooks` keep it that way.
 
 ## v0.2.1 (beta), 2026-12-04
 

@@ -108,7 +108,8 @@
           saved for good: a pet's name never changes.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">🪟</span><h3>See-through overlay</h3>
         <p>A DPS meter over the game in class colors, with you outlined. Click through it once it's locked. You can add more alert
-          windows, floating combat text, and a Discord window that shows who's talking in voice.</p></div>
+          windows, floating combat text, and a Discord window that shows who's talking in voice. Discord Rich Presence
+          puts your character, zone or fight on your Discord profile.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">🗣️</span><h3>Triggers that talk</h3>
         <p>Regex or plain-text patterns, compiled with the PCRE2 JIT. Text on screen, a natural Piper voice or espeak-ng,
           sounds, countdown bars with warnings, and a cancel line.</p></div>
@@ -139,8 +140,13 @@
         <p>Kills per hour, AA points per hour, time per AA and when the next one should come. Optionally a line on
           the overlay: <code>AA 6.0/h · next ~4m</code>.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">🏰</span><h3>Raid night report</h3>
-        <p>The whole night on one page: kills with zone, time, DPS and top three, every death and its killer,
-          loot and attendance. Copy it for Discord, copy it as a picture, or post it to a webhook.</p></div>
+        <p>The whole night on one page: who was in the raid when (drops and linkdeads too), loot by kind (given out,
+          off raid targets, need/greed rolls), <code>/random</code> rolls, and kills and deaths if you want them. Set the
+          raid's start and end by hand to leave an XP group out. Copy it for Discord, or post it to a webhook as one
+          message with a .txt file per part.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🐉</span><h3>Raid records</h3>
+        <p>The fastest kill and the top DPS on every raid target, with an alert when one falls. A built-in list of
+          412 raid targets, Classic through Seeds of Destruction, keeps group nameds out.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">🩸</span><h3>Why did I die?</h3>
         <p>When you die, the Alerts window shows your last 10 seconds: the killer, every hit and heal, and who
           hurt most. <em>Show my last death</em> brings it back later.</p></div>
@@ -161,7 +167,8 @@
           as one parse.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">📋</span><h3>Share a parse</h3>
         <p>A one-line summary sized for EQ chat, in a format you choose. Or copy the whole table for a spreadsheet,
-          or as a picture to paste in Discord.</p></div>
+          or as a picture to paste in Discord, or post it straight to your parse channel. Pick a zone to parse
+          its whole night as one fight.</p></div>
     </div>
   </div>
 </section>
@@ -235,8 +242,8 @@
       <img src="assets/img/logwin.png" width="1100" height="680" loading="lazy" alt="Log window with chat by channel">
       <figcaption>Log window: chat by channel (raid, guild, group, tells and more), a search of the whole log file, loot, and <code>/random</code> rolls.</figcaption></figure></div>
     <div class="tab-panel" role="tabpanel" id="t-report" aria-labelledby="b-report"><figure>
-      <img src="assets/img/report.png" width="1100" height="680" loading="lazy" alt="Raid night report with three kills, two deaths, loot and attendance">
-      <figcaption>Raid night report (<strong>File &gt; Raid night report</strong>): a night from 6 am to 6 am. Each death counts once, at the biggest kill going on, and the whole thing copies as Discord text or posts to a webhook.</figcaption></figure></div>
+      <img src="assets/img/report.png" width="1100" height="680" loading="lazy" alt="Raid night report: raid times, loot filters and attendance with a drop and a linkdead">
+      <figcaption>Raid night report (<strong>File &gt; Raid night report</strong>): a night from 6 am to 6 am, or the raid's own start and end. Attendance shows drops (gold) and linkdeads (red); loot filters pick what's listed. It copies as Discord text or posts to a webhook as .txt files.</figcaption></figure></div>
     <div class="tab-panel" role="tabpanel" id="t-spawns" aria-labelledby="b-spawns"><figure>
       <img src="assets/img/spawns.png" width="1100" height="680" loading="lazy" alt="Spawn timers window with Captain Morvane's learned 10 minute respawn">
       <figcaption>Spawn timers (<strong>Log &gt; Spawn timers</strong>): Captain Morvane was killed twice ten minutes apart, so the respawn is 10:00. Type a time to set one yourself, or click <em>killed now</em>.</figcaption></figure></div>

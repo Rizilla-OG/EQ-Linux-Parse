@@ -63,6 +63,8 @@ trigger packs your guild already shares, so you don't have to start over.
   plus how much of the fight they spent swinging.
 - **Export replay**: save a replay as one web page anyone can open in a browser, offline,
   with nothing to install. Good for dropping in Discord.
+- **Post to Discord**: the fight's damage table as a picture, to your parse channel's webhook.
+- **Zone picker**: one zone's fights, or the whole night there as one parse.
 - **Search** the fight list by mob name, then "kills" to combine every kill of one boss.
 - A **log window** with chat by channel, a search of the whole log, loot and `/random` rolls.
   Right-click any line to make a trigger from it.
@@ -78,6 +80,8 @@ trigger packs your guild already shares, so you don't have to start over.
   calls"), and floating combat text.
 - A Discord voice window: the avatar and name of whoever is talking in your voice
   channel pop up over the game. Needs the Discord desktop app.
+- **Discord Rich Presence**: your Discord profile shows your character, class and zone,
+  or the mob and your DPS while you fight.
 
 **Triggers and timers**
 - Triggers in the same style as GINA and EQLogParser: plain text or regex, codes like
@@ -95,8 +99,11 @@ trigger packs your guild already shares, so you don't have to start over.
 **Things other parsers don't do**
 - **Spawn timers** that learn each named's respawn from your kills.
 - **Experience and AA rates**, and when your next AA should come.
-- A **raid night report**: kills, deaths, loot and attendance on one page, ready to
-  paste into Discord or post with a webhook.
+- A **raid night report**: attendance (who joined and left when, linkdeads), loot by kind
+  (given, off raid targets, rolls), `/random` rolls, kills and deaths, on one page. Paste it
+  into Discord or post it to a webhook as one message with a .txt file per part.
+- **Raid records**: the fastest kill and top DPS on every raid target, from a built-in list
+  of 412 raid targets, Classic through Seeds of Destruction.
 - A **death recap** that pops up when you die.
 - **Personal bests** on every named, shown live while you fight it.
 - **Boxing**: your triggers run on your other characters' logs too, and their fights
