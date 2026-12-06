@@ -30,6 +30,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <mutex>
 #include <unistd.h>
 
@@ -331,6 +332,83 @@ void CopyImage (ui_window_t *win)
 	SDL_DestroySurface(picture);
 }
 
+// Post to Discord: the whole meter table drawn in a hidden window, onto a
+// texture tall enough for every row, cut at the table's bottom and saved
+// as a PNG. The main window's table scrolls, so it can't be grabbed whole.
+struct parse_post_t
+{
+	view_t			*view;
+	meter_mode_t	mode;
+	std::string		text;
+};
+parse_post_t	parse_post;
+bool			parse_post_wanted;
+
+// the picture as a PNG at png_path; false when it can't be drawn
+bool DrawParsePicture (view_t *view, meter_mode_t mode, int width, const std::string &png_path)
+{
+	std::vector<meter_row_t>	rows;
+	Meter_Rows(view->fight, mode, &rows);
+	// eqlp: a guess on the tall side; the picture is cut at the table's real bottom
+	int	height = std::min(16000, (int)((rows.size() + 3) * (cfg.font_size + 8.0f)) + 60);
+	ui_window_t	hidden = {};
+	if (!OpenWindow(&hidden, "EQ parse picture", 0, 0, width, height, SDL_WINDOW_HIDDEN, false))
+		return false;
+	ImGui::GetIO().IniFilename = nullptr;		// never touch the main window's layout file
+	SDL_Texture	*target = SDL_CreateTexture(hidden.renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, width, height);
+	bool	saved = false;
+	if (target)
+	{
+		SDL_SetRenderTarget(hidden.renderer, target);
+		float	bottom = 0;
+		for (int pass = 0; pass < 2; pass++)		// tables size their columns on the first frame
+		{
+			ImGui_ImplSDLRenderer3_NewFrame();
+			ImGui_ImplSDL3_NewFrame();
+			ImGui::GetIO().DisplaySize = ImVec2((float)width, (float)height);
+			ImGui::GetIO().DisplayFramebufferScale = ImVec2(1, 1);
+			ImGui::NewFrame();
+			bottom = UI_MeterPicture(view, mode);
+			ImGui::Render();
+			SDL_SetRenderDrawColor(hidden.renderer, 23, 25, 30, 255);
+			SDL_RenderClear(hidden.renderer);
+			ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), hidden.renderer);
+		}
+		SDL_Rect	cut = { 0, 0, width, std::clamp((int)bottom + 6, 1, height) };
+		SDL_Surface	*picture = SDL_RenderReadPixels(hidden.renderer, &cut);
+		if (picture)
+		{
+			saved = SDL_SavePNG(picture, png_path.c_str());
+			SDL_DestroySurface(picture);
+		}
+		SDL_SetRenderTarget(hidden.renderer, nullptr);
+		SDL_DestroyTexture(target);
+	}
+	CloseWindow(&hidden);
+	return saved;
+}
+
+void PostParse (ui_window_t *main_window, const std::string &shot_dir)
+{
+	parse_post_wanted = false;
+	int	width, height;
+	SDL_GetWindowSize(main_window->window, &width, &height);
+	width = std::clamp(width, 700, 1400);
+	if (!shot_dir.empty())
+	{
+		DrawParsePicture(parse_post.view, parse_post.mode, width, shot_dir + "/parse.png");		// screenshots: never posted
+		return;
+	}
+	const char	*xdg = getenv("XDG_CACHE_HOME");
+	const char	*home = getenv("HOME");
+	std::string	dir = (xdg && *xdg ? std::string(xdg) : std::string(home ? home : ".") + "/.cache") + "/eq-linux-parse";
+	std::error_code	ec;
+	std::filesystem::create_directories(dir, ec);
+	std::string	path = dir + "/parse-" + std::to_string(SDL_GetTicks()) + ".png";
+	if (DrawParsePicture(parse_post.view, parse_post.mode, width, path))
+		Webhook_PostImage(cfg.parse_webhook, parse_post.text, path);
+}
+
 // saves what the window shows right now, before it's presented
 void SaveShot (ui_window_t *win, const std::string &path)
 {
@@ -431,6 +509,12 @@ bool App_OpenLog (const std::string &path, bool remember)
 	if (remember)
 		cfg.log_path = path;
 	return true;
+}
+
+void App_RequestParsePost (view_t *view, meter_mode_t mode, const std::string &text)
+{
+	parse_post = { view, mode, text };
+	parse_post_wanted = true;
 }
 
 void App_RequestImageCopy (int x, int y, int w, int h)
@@ -770,6 +854,10 @@ int main (int argc, char **argv)
 		}
 		if (!(SDL_GetWindowFlags(main_window.window) & SDL_WINDOW_HIDDEN))		// hidden in the tray: nothing to draw
 			DrawWindow(&main_window, &session, &main_view, &quit, shoot ? shot_dir + "/main.png" : "");
+		if (shoot && main_view.has_fight)
+			App_RequestParsePost(&main_view, MODE_DAMAGE, "");		// screenshots: the parse picture too
+		if (parse_post_wanted)
+			PostParse(&main_window, shot_dir);
 		if (overlay.window)
 			DrawWindow(&overlay, &session, &overlay_view, &quit, shoot ? shot_dir + "/overlay.png" : "");
 		if (alerts.window)

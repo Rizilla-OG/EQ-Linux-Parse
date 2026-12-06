@@ -73,6 +73,28 @@ pid_t Send (const std::string &url, const std::string &text)
 	return pid;
 }
 
+// a picture with a line of text: multipart, the PNG from disk; the text goes
+// as a plain form value (--form-string), so nothing in it reads as a file
+pid_t SendImage (const std::string &url, const std::string &text, const std::string &png_path)
+{
+	std::string	payload = "{\"content\":" + Json(text.substr(0, 2000)) + "}";
+	std::string	payload_arg = "payload_json=" + payload;
+	std::string	file_arg = "files[0]=@" + png_path + ";type=image/png;filename=parse.png";
+	posix_spawn_file_actions_t	actions;
+	posix_spawn_file_actions_init(&actions);
+	posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+	posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
+	posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+	const char	*argv[] = { "curl", "-q", "-s", "-m", "30", "--form-string", payload_arg.c_str(), "-F", file_arg.c_str(),
+		"--", url.c_str(), nullptr };
+	pid_t	pid = -1;
+	if (posix_spawnp(&pid, "curl", &actions, nullptr, (char *const *)argv, environ) != 0)
+		pid = -1;
+	posix_spawn_file_actions_destroy(&actions);
+	return pid;
+}
+std::vector<std::pair<pid_t, std::string>>	posting_images;		// curl, and the PNG to delete after
+
 // a message in parts (the raid report): sent one at a time, in order, each
 // after the last has gone, and never dropped by the trigger limit
 struct queued_t
@@ -110,6 +132,15 @@ bool Webhook_PostInOrder (const std::string &url, const std::vector<std::string>
 	return true;
 }
 
+void Webhook_PostImage (const std::string &url, const std::string &text, const std::string &png_path)
+{
+	pid_t	pid = url.compare(0, 8, "https://") == 0 ? SendImage(url, text, png_path) : -1;
+	if (pid > 0)
+		posting_images.push_back({ pid, png_path });
+	else
+		unlink(png_path.c_str());
+}
+
 size_t Webhook_Waiting ()
 {
 	return in_order.size() + (in_order_pid > 0 ? 1 : 0);
@@ -119,6 +150,16 @@ void Webhook_Tick ()
 {
 	posting.erase(std::remove_if(posting.begin(), posting.end(),
 		[](pid_t pid) { return waitpid(pid, nullptr, WNOHANG) != 0; }), posting.end());
+	for (size_t index = 0; index < posting_images.size();)
+	{
+		if (waitpid(posting_images[index].first, nullptr, WNOHANG) == 0)
+		{
+			index++;
+			continue;
+		}
+		unlink(posting_images[index].second.c_str());
+		posting_images.erase(posting_images.begin() + index);
+	}
 	// the in-order queue: the next part once the last one's curl is done
 	if (in_order_pid > 0 && waitpid(in_order_pid, nullptr, WNOHANG) != 0)
 		in_order_pid = -1;

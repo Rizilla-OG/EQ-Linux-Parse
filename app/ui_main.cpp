@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <unordered_set>
 #include <cstdio>
+#include <cstring>
 
 namespace
 {
@@ -325,7 +326,8 @@ void FightList (session_t *session, view_t *view)
 // people ranked for one meter mode, with the extra columns that mode needs
 ImVec2	meter_rect_min, meter_rect_max;		// the meter table on screen, last frame
 
-void MeterTable (view_t *view, meter_mode_t mode)
+// whole: every row, no scrolling, nothing picked (the picture Post to Discord sends)
+void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 {
 	const fight_t				&fight = view->fight;
 	static std::vector<meter_row_t>	rows;
@@ -342,9 +344,11 @@ void MeterTable (view_t *view, meter_mode_t mode)
 	while (columns < 9 && headers[mode][columns - 2])
 		columns++;
 
-	ImGuiTableFlags	flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV
+	ImGuiTableFlags	flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV
 		| ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp;
-	if (!ImGui::BeginTable("meter", columns, flags, ImVec2(0, ImGui::GetContentRegionAvail().y * 0.6f)))
+	if (!whole)
+		flags |= ImGuiTableFlags_ScrollY;
+	if (!ImGui::BeginTable("meter", columns, flags, ImVec2(0, whole ? 0.0f : ImGui::GetContentRegionAvail().y * 0.6f)))
 		return;
 	ImGui::TableSetupScrollFreeze(0, 1);
 	ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 24.0f);
@@ -368,7 +372,7 @@ void MeterTable (view_t *view, meter_mode_t mode)
 			ImGui::PushStyleColor(ImGuiCol_Text, color_self);
 		const char	*tag = cfg.class_tags ? Class_Short(Class_Of(row.name)) : "";
 		std::string	label = tag[0] ? std::string(tag) + "  " + row.name + "##" + row.name : row.name;
-		if (ImGui::Selectable(label.c_str(), view->person == row.name, ImGuiSelectableFlags_SpanAllColumns))
+		if (ImGui::Selectable(label.c_str(), !whole && view->person == row.name, ImGuiSelectableFlags_SpanAllColumns))
 			view->person = row.name;
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("%s  (right-click to set class)", Class_Long(Class_Of(row.name)));
@@ -577,6 +581,32 @@ void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 	}
 }
 
+// the text above the posted picture: "**Lord Bob** (killed) 5:31 | 1.34M damage | 4.0k raid DPS"
+std::string ParsePostText (const view_t &view, meter_mode_t mode)
+{
+	static const char *const	words[NUM_MODES][2] = { { "damage", "raid DPS" }, { "healed", "raid HPS" }, { "taken", "DPS taken" } };
+	std::vector<meter_row_t>	rows;
+	Meter_Rows(view.fight, mode, &rows);
+	int64_t	total = 0;
+	for (const meter_row_t &row : rows)
+		total += row.total;
+	char	length[16];
+	FormatLength(view.fight.Seconds(), length, sizeof(length));
+	// eqlp: Discord reads * _ ~ ` | as formatting; a mob name never has them, but keep it plain
+	std::string	name;
+	for (char ch : view.fight.name)
+	{
+		if (!strchr("*_~`|\\<>@", ch))
+			name += ch;
+	}
+	std::string	text = "**" + name + "**" + (view.fight.killed ? " (killed)" : "") + " " + length + " | ";
+	text += Fmt_Num((double)total);
+	text += std::string(" ") + words[mode][0] + " | ";
+	text += Fmt_Num((double)total / std::max(1, view.fight.Seconds()));
+	text += std::string(" ") + words[mode][1];
+	return text;
+}
+
 // copy buttons at the right of the fight title; they copy the open tab
 void ShareButtons (view_t *view)
 {
@@ -588,8 +618,10 @@ void ShareButtons (view_t *view)
 	const char	*format_label = "format...";
 	const char	*table_label = "Copy table";
 	const char	*image_label = "Copy image";
+	const char	*post_label = "Post to Discord";
 	float		width = ImGui::CalcTextSize(chat_label).x + ImGui::CalcTextSize(format_label).x + ImGui::CalcTextSize(table_label).x
-		+ ImGui::CalcTextSize(image_label).x + ImGui::GetStyle().FramePadding.x * 8 + ImGui::GetStyle().ItemSpacing.x * 3;
+		+ ImGui::CalcTextSize(image_label).x + ImGui::CalcTextSize(post_label).x + ImGui::GetStyle().FramePadding.x * 10
+		+ ImGui::GetStyle().ItemSpacing.x * 4;
 	ImGui::SameLine(ImGui::GetContentRegionMax().x - width);
 
 	if (ImGui::SmallButton(chat_label))
@@ -650,8 +682,40 @@ void ShareButtons (view_t *view)
 		copied_what = "Copied the table as a picture: paste it in Discord";
 	}
 	ImGui::EndDisabled();
+	ImGui::SameLine();
+	ImGui::BeginDisabled(view->tab >= NUM_MODES || cfg.parse_webhook.empty());
+	if (ImGui::SmallButton(post_label))
+	{
+		App_RequestParsePost(view, mode, ParsePostText(*view, mode));
+		copied_until = SDL_GetTicks() + 2500;
+		copied_what = "Posting the whole table to your Discord parse channel";
+	}
+	ImGui::EndDisabled();
+	if (cfg.parse_webhook.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+		ImGui::SetTooltip("Add your parse channel's webhook in Settings > Sharing first.");
 	if (SDL_GetTicks() < copied_until)
 		ImGui::SetTooltip("%s", copied_what);
+}
+
+// the whole meter table, for the picture Post to Discord sends: the fight
+// line on top, then every row (main.cpp draws this in a hidden window);
+// gives the table's bottom edge, to cut the picture there
+float MeterPicture (view_t *view, meter_mode_t mode)
+{
+	const ImGuiViewport	*vp = ImGui::GetMainViewport();
+	ImGui::SetNextWindowPos(vp->Pos);
+	ImGui::SetNextWindowSize(vp->Size);
+	ImGui::Begin("##picture", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings);
+	const fight_t	&fight = view->fight;
+	char			length[16];
+	FormatLength(fight.Seconds(), length, sizeof(length));
+	ImGui::Text("%s", fight.name.c_str());
+	ImGui::SameLine();
+	ImGui::TextColored(color_dim, "  %s   %s damage   %s raid DPS", length, Fmt_Num((double)PlayerTotal(fight)),
+		Fmt_Num((double)PlayerTotal(fight) / fight.Seconds()));
+	MeterTable(view, mode, true);
+	ImGui::End();
+	return meter_rect_max.y;
 }
 
 void MenuBar (bool *quit)
@@ -878,4 +942,9 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 		UI_BuffCheckWindow(&buff_check_open);
 	if (loot_helper_open)
 		UI_LootHelper(&loot_helper_open);
+}
+
+float UI_MeterPicture (view_t *view, meter_mode_t mode)
+{
+	return MeterPicture(view, mode);
 }

@@ -84,6 +84,7 @@ struct config_t
 	bool		voice_on;			// Discord voice window: who is talking
 	bool		voice_everyone;		// list the whole channel, not just talkers
 	int			voice_x, voice_y, voice_w, voice_h;
+	std::string	parse_webhook;		// Post to Discord sends fight pictures here
 };
 
 extern config_t	cfg;
@@ -319,6 +320,7 @@ std::vector<std::string>	Loot_Between (time_t from, time_t to);	// "Brakka: Shad
 void	Webhook_Post (const std::string &url, const std::string &text);	// https only, via curl
 bool	Webhook_PostInOrder (const std::string &url, const std::vector<std::string> &parts);	// one after another, none dropped
 size_t	Webhook_Waiting ();										// parts still to go out
+void	Webhook_PostImage (const std::string &url, const std::string &text, const std::string &png_path);	// deletes the PNG after
 void	Webhook_Tick ();										// reaps finished posts
 
 // --- Discord voice (app/discord_voice.cpp, app/ui_voice.cpp)
@@ -524,4 +526,6 @@ void		App_ShowSaveDialog (SDL_Window *parent, pick_t purpose, const std::string 
 // copies part of the main window (x, y, w, h in window pixels) to the
 // clipboard as a PNG once this frame is on screen
 void		App_RequestImageCopy (int x, int y, int w, int h);
+void		App_RequestParsePost (view_t *view, meter_mode_t mode, const std::string &text);	// Post to Discord, next frame
+float		UI_MeterPicture (view_t *view, meter_mode_t mode);		// draws the whole table; its bottom edge
 std::string	App_TakePicked (pick_t purpose);		// "" until something was picked

@@ -238,6 +238,12 @@ void Sharing ()
 	ImGui::SetNextItemWidth(200);
 	ImGui::SliderInt("Characters at most", &cfg.share_max_chars, 80, 2000);
 	SaveWhenDone();
+	ImGui::SeparatorText("Post to Discord");
+	ImGui::SetNextItemWidth(-1);
+	ImGui::InputTextWithHint("##parse_webhook", "https://discord.com/api/webhooks/...", &cfg.parse_webhook);
+	SaveWhenDone();
+	Help("Your parse channel's webhook (channel settings > Integrations > Webhooks). The fight's Post to Discord button "
+		"sends a picture of the whole table there. Empty: no button.");
 	ImGui::SeparatorText("Raid night report");
 	ImGui::SetNextItemWidth(-1);
 	ImGui::InputTextWithHint("##webhook", "https://discord.com/api/webhooks/...", &cfg.report_webhook);
