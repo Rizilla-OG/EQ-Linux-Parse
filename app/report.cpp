@@ -15,6 +15,7 @@
 #include "raid_roster.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -71,12 +72,14 @@ std::string NightOf (time_t when)
 	return text;
 }
 
+// eqlp: 12-hour clock, "7:30 PM" (riz: raiders read it that way; the log is 24-hour)
 std::string Clock (time_t when)
 {
 	tm date;
-	char text[16];
 	gmtime_r(&when, &date);
-	strftime(text, sizeof(text), "%H:%M", &date);
+	int hours = date.tm_hour % 12 == 0 ? 12 : date.tm_hour % 12;
+	char text[16];
+	snprintf(text, sizeof(text), "%d:%02d %s", hours, date.tm_min, date.tm_hour < 12 ? "AM" : "PM");
 	return text;
 }
 
@@ -175,11 +178,27 @@ time_t NightStart (const std::string &night)
 	return strptime(night.c_str(), "%Y-%m-%d", &date) ? timegm(&date) + NIGHT_STARTS : 0;
 }
 
-// "19:30" on that night (before 6 am is after midnight); 0 when it isn't a time
+// "7:30 PM", "7:30pm", "7pm" or "19:30" on that night (before 6 am is after
+// midnight); 0 when it isn't a time
 time_t ParseClock (const std::string &night, const std::string &text)
 {
-	int hours, minutes;
-	if (sscanf(text.c_str(), "%d:%d", &hours, &minutes) != 2 || hours < 0 || hours > 23 || minutes < 0 || minutes > 59)
+	int hours = 0, minutes = 0, used = 0;
+	if (sscanf(text.c_str(), "%d:%d%n", &hours, &minutes, &used) != 2 && sscanf(text.c_str(), "%d%n", &hours, &used) != 1)
+		return 0;
+	std::string rest = text.substr(used);
+	rest.erase(std::remove(rest.begin(), rest.end(), ' '), rest.end());
+	std::transform(rest.begin(), rest.end(), rest.begin(), [] (unsigned char ch)
+		{ return (char)std::tolower(ch); });
+	bool am = rest == "am" || rest == "a", pm = rest == "pm" || rest == "p";
+	if (!rest.empty() && !am && !pm)
+		return 0;
+	if (am || pm)
+	{
+		if (hours < 1 || hours > 12)
+			return 0;
+		hours = hours % 12 + (pm ? 12 : 0);
+	}
+	if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59)
 		return 0;
 	time_t when = NightStart(night) - NIGHT_STARTS + hours * 3600 + minutes * 60;
 	return hours * 3600 + minutes * 60 < NIGHT_STARTS ? when + 24 * 3600 : when;
@@ -462,17 +481,17 @@ void UI_ReportWindow (const session_t *session, bool *open)
 		ImGui::SameLine();
 		ImGui::TextDisabled("Raid from");
 		ImGui::SameLine();
-		ImGui::SetNextItemWidth(95);
+		ImGui::SetNextItemWidth(120);
 		ImGui::InputTextWithHint("##raidfrom", from_hint.c_str(), &from_text);
 		changed |= ImGui::IsItemDeactivatedAfterEdit();
 		ImGui::SameLine();
 		ImGui::TextDisabled("to");
 		ImGui::SameLine();
-		ImGui::SetNextItemWidth(95);
+		ImGui::SetNextItemWidth(120);
 		ImGui::InputTextWithHint("##raidto", to_hint.c_str(), &to_text);
 		changed |= ImGui::IsItemDeactivatedAfterEdit();
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("Times like 19:30 or 1:15 (after midnight counts as this night).\nEmpty: from the raid's own join and leave lines.");
+			ImGui::SetTooltip("Times like 7:30 PM or 1:15 AM (after midnight counts as this night); 19:30 works too.\nEmpty: from the raid's own join and leave lines.");
 		if (times.first || times.second)
 		{
 			ImGui::SameLine();
@@ -589,7 +608,7 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	ImGui::BeginChild("report", ImVec2(0, 0));
 	if (cfg.report_kills && !report.bosses.empty() && ImGui::BeginTable("bosses", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV))
 	{
-		ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, 45);
+		ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, 62);
 		ImGui::TableSetupColumn("Kill", ImGuiTableColumnFlags_WidthStretch, 1.6f);
 		ImGui::TableSetupColumn("Length", ImGuiTableColumnFlags_WidthFixed, 50);
 		ImGui::TableSetupColumn("DPS", ImGuiTableColumnFlags_WidthFixed, 55);
