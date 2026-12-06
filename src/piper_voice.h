@@ -10,4 +10,4 @@
 
 // rewrites the voice's .onnx.json without multi-character phonemes;
 // *removed says how many went (0: nothing to fix, the file is left alone)
-bool	PiperVoice_Fix (const std::string &json_path, int *removed, std::string *error);
+bool PiperVoice_Fix (const std::string &json_path, int *removed, std::string *error);

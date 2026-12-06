@@ -10,14 +10,14 @@
 
 namespace
 {
-const json_t	json_none;
+const json_t json_none;
 
 struct reader_t
 {
-	const char	*p = nullptr;
-	const char	*end = nullptr;
-	std::string	error;
-	int			depth = 0;
+	const char *p = nullptr;
+	const char *end = nullptr;
+	std::string error;
+	int depth = 0;
 };
 
 void SkipSpace (reader_t *r)
@@ -59,16 +59,16 @@ void AppendUtf8 (std::string &out, unsigned code)
 
 unsigned Hex4 (const char *p)
 {
-	const char	buf[5] = { p[0], p[1], p[2], p[3], 0 };
+	const char buf[5] = { p[0], p[1], p[2], p[3], 0 };
 	return (unsigned)strtoul(buf, nullptr, 16);
 }
 
 bool ReadString (reader_t *r, std::string *out)
 {
-	r->p++;		// opening quote
+	r->p++;  // opening quote
 	while (r->p < r->end && *r->p != '"')
 	{
-		char	c = *r->p++;
+		char c = *r->p++;
 		if (c != '\\')
 		{
 			*out += c;
@@ -76,24 +76,34 @@ bool ReadString (reader_t *r, std::string *out)
 		}
 		if (r->p >= r->end)
 			return Fail(r, "bad escape");
-		char	e = *r->p++;
+		char e = *r->p++;
 		switch (e)
 		{
-		case 'n':	*out += '\n'; break;
-		case 't':	*out += '\t'; break;
-		case 'r':	*out += '\r'; break;
-		case 'b':	*out += '\b'; break;
-		case 'f':	*out += '\f'; break;
+		case 'n':
+			*out += '\n';
+			break;
+		case 't':
+			*out += '\t';
+			break;
+		case 'r':
+			*out += '\r';
+			break;
+		case 'b':
+			*out += '\b';
+			break;
+		case 'f':
+			*out += '\f';
+			break;
 		case 'u':
 		{
 			if (r->end - r->p < 4)
 				return Fail(r, "bad \\u escape");
-			unsigned	code = Hex4(r->p);
+			unsigned code = Hex4(r->p);
 			r->p += 4;
 			// surrogate pair
 			if (code >= 0xD800 && code < 0xDC00 && r->end - r->p >= 6 && r->p[0] == '\\' && r->p[1] == 'u')
 			{
-				unsigned	low = Hex4(r->p + 2);
+				unsigned low = Hex4(r->p + 2);
 				if (low >= 0xDC00 && low < 0xE000)
 				{
 					code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
@@ -103,7 +113,9 @@ bool ReadString (reader_t *r, std::string *out)
 			AppendUtf8(*out, code);
 			break;
 		}
-		default:	*out += e; break;		// \" \\ \/
+		default:
+			*out += e;
+			break;  // \" \\ \/
 		}
 	}
 	if (r->p >= r->end)
@@ -120,8 +132,8 @@ bool ReadValue (reader_t *r, json_t *out)
 	if (++r->depth > 200)
 		return Fail(r, "nested too deep");
 
-	bool	ok = true;
-	char	c = *r->p;
+	bool ok = true;
+	char c = *r->p;
 	if (c == '{')
 	{
 		out->type = JSON_OBJECT;
@@ -136,7 +148,7 @@ bool ReadValue (reader_t *r, json_t *out)
 				SkipSpace(r);
 				if (r->p >= r->end || *r->p != '"')
 					return Fail(r, "expected key");
-				std::string	key;
+				std::string key;
 				if (!ReadString(r, &key))
 					return false;
 				SkipSpace(r);
@@ -208,7 +220,7 @@ bool ReadValue (reader_t *r, json_t *out)
 		r->p += 4;
 	else
 	{
-		char	*stop;
+		char *stop;
 		out->number = strtod(r->p, &stop);
 		if (stop == r->p)
 			return Fail(r, "unexpected character");
@@ -222,15 +234,16 @@ bool ReadValue (reader_t *r, json_t *out)
 
 const json_t &json_t::Get (const char *key) const
 {
-	auto	found = std::find_if(members.begin(), members.end(), [&](const auto &m) { return m.first == key; });
+	auto found = std::find_if(members.begin(), members.end(), [&] (const auto &m)
+		{ return m.first == key; });
 	return found != members.end() ? found->second : json_none;
 }
 
 bool Json_Parse (const char *text, size_t len, json_t *out, std::string *error)
 {
-	reader_t	r = { text, text + len, "", 0 };
+	reader_t r = { text, text + len, "", 0 };
 	*out = json_t();
-	bool	ok = ReadValue(&r, out);
+	bool ok = ReadValue(&r, out);
 	if (!ok && error)
 		*error = r.error + " at byte " + std::to_string(r.p - text);
 	return ok;
@@ -245,20 +258,30 @@ void WriteString (const std::string &text, std::string *out)
 	{
 		switch (ch)
 		{
-		case '"':	*out += "\\\""; break;
-		case '\\':	*out += "\\\\"; break;
-		case '\n':	*out += "\\n"; break;
-		case '\r':	*out += "\\r"; break;
-		case '\t':	*out += "\\t"; break;
+		case '"':
+			*out += "\\\"";
+			break;
+		case '\\':
+			*out += "\\\\";
+			break;
+		case '\n':
+			*out += "\\n";
+			break;
+		case '\r':
+			*out += "\\r";
+			break;
+		case '\t':
+			*out += "\\t";
+			break;
 		default:
 			if (ch < 0x20)
 			{
-				char	escaped[8];
+				char escaped[8];
 				snprintf(escaped, sizeof(escaped), "\\u%04x", ch);
 				*out += escaped;
 			}
 			else
-				*out += (char)ch;		// UTF-8 passes through as it is
+				*out += (char)ch;  // UTF-8 passes through as it is
 		}
 	}
 	*out += '"';
@@ -266,15 +289,21 @@ void WriteString (const std::string &text, std::string *out)
 
 void WriteValue (const json_t &value, int depth, std::string *out)
 {
-	std::string	indent((depth + 1) * 2, ' '), closing(depth * 2, ' ');
+	std::string indent((depth + 1) * 2, ' '), closing(depth * 2, ' ');
 	switch (value.type)
 	{
-	case JSON_NULL:		*out += "null"; break;
-	case JSON_BOOL:		*out += value.boolean ? "true" : "false"; break;
-	case JSON_STRING:	WriteString(value.text, out); break;
+	case JSON_NULL:
+		*out += "null";
+		break;
+	case JSON_BOOL:
+		*out += value.boolean ? "true" : "false";
+		break;
+	case JSON_STRING:
+		WriteString(value.text, out);
+		break;
 	case JSON_NUMBER:
 	{
-		char	number[40];
+		char number[40];
 		if (value.number == (double)(long long)value.number && value.number > -1e15 && value.number < 1e15)
 			snprintf(number, sizeof(number), "%lld", (long long)value.number);
 		else
@@ -309,7 +338,7 @@ void WriteValue (const json_t &value, int depth, std::string *out)
 
 std::string Json_Write (const json_t &value)
 {
-	std::string	out;
+	std::string out;
 	WriteValue(value, 0, &out);
 	return out + "\n";
 }

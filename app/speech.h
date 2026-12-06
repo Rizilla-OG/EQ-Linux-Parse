@@ -20,18 +20,18 @@ enum tts_engine_t
 };
 
 // starts audio and the chosen engine (from cfg); call again after settings change
-void	Speech_Start ();
-void	Speech_Stop ();
+void Speech_Start ();
+void Speech_Stop ();
 
 // says text; interrupt drops whatever is still being said first
-void	Speech_Say (const std::string &text, bool interrupt);
-void	Speech_PlaySound (const std::string &path);
+void Speech_Say (const std::string &text, bool interrupt);
+void Speech_PlaySound (const std::string &path);
 
 // stops speech now (the panic button)
-void	Speech_Silence ();
+void Speech_Silence ();
 
 // "" when ready, else why speech won't work (missing piper, voice, espeak-ng)
-std::string	Speech_Problem ();
+std::string Speech_Problem ();
 
 // reaps finished sound players; call once a frame
-void	Speech_Tick ();
+void Speech_Tick ();

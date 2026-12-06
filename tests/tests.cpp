@@ -39,9 +39,9 @@
 
 namespace
 {
-int			checks, failures;
-std::string	fixtures = "tests/fixtures";
-std::vector<std::string>	alerts;		// what Alerts_Test was asked to show
+int checks, failures;
+std::string fixtures = "tests/fixtures";
+std::vector<std::string> alerts;  // what Alerts_Test was asked to show
 
 #define CHECK(cond) Check((cond), #cond, __FILE__, __LINE__)
 #define CHECK_EQ(a, b) CheckEq((a), (b), #a, __FILE__, __LINE__)
@@ -92,15 +92,15 @@ void CheckEq (const char (&a)[N], const char (&b)[M], const char *what, const ch
 // "[Sat Nov 28 20:00:SS 2026] body"
 std::string Line (const char *body, int second = 0, int minute = 0)
 {
-	char	buf[512];
+	char buf[512];
 	snprintf(buf, sizeof(buf), "[Sat Nov 28 20:%02d:%02d 2026] %s", minute, second, body);
 	return buf;
 }
 
 log_event_t Parse (const char *body)
 {
-	std::string	line = Line(body);
-	log_event_t	ev;
+	std::string line = Line(body);
+	log_event_t ev;
 	Log_ParseLine(line.c_str(), (int)line.size(), &ev);
 	return ev;
 }
@@ -110,7 +110,7 @@ void TestParser ()
 	printf("parser\n");
 	Log_SetPlayer("Tester");
 
-	log_event_t	ev = Parse("Bob slashes a test rat for 87 points of damage. (Critical Flurry)");
+	log_event_t ev = Parse("Bob slashes a test rat for 87 points of damage. (Critical Flurry)");
 	CHECK_EQ(ev.type, EV_MELEE);
 	CHECK_EQ(ev.source, "Bob");
 	CHECK_EQ(ev.target, "a test rat");
@@ -123,7 +123,7 @@ void TestParser ()
 	CHECK_EQ(ev.spell, "punch");
 
 	ev = Parse("A temple guard punches YOU for 57 points of damage. (Riposte)");
-	CHECK_EQ(ev.source, "a temple guard");		// "A" folded to "a"
+	CHECK_EQ(ev.source, "a temple guard");  // "A" folded to "a"
 	CHECK_EQ(ev.target, "Tester");
 	CHECK(ev.flags & HIT_RIPOSTE);
 
@@ -175,7 +175,7 @@ void TestParser ()
 	CHECK_EQ(ev.target, "a shrouded willsapper");
 	CHECK_EQ(ev.source, "Garvel");
 	ev = Parse("Emperor Ssraeshza  punches Oakhart for 669 points of damage.");
-	CHECK_EQ(ev.source, "Emperor Ssraeshza");		// padding trimmed
+	CHECK_EQ(ev.source, "Emperor Ssraeshza");  // padding trimmed
 	ev = Parse("The gods have healed Tibbet for 3000 points of damage.");
 	CHECK_EQ(ev.type, EV_HEAL);
 	CHECK_EQ(ev.target, "Tibbet");
@@ -198,7 +198,7 @@ void TestParser ()
 	ev = Parse("Morlo was partially successful in capturing Emperor Ssraeshza 's attention.");
 	CHECK_EQ(ev.miss, (uint8_t)TAUNT_PARTIAL);
 
-	char	name[64];
+	char name[64];
 	CHECK(Log_PlayerFromPath("/x/Logs/eqlog_Rizilla_frostreaver.txt", name, sizeof(name)));
 	CHECK_EQ(name, "Rizilla");
 	CHECK(Log_ParseStamp("[Sat Nov 28 20:00:01 2026]", 26) - Log_ParseStamp("[Sat Nov 28 20:00:00 2026]", 26) == 1);
@@ -216,7 +216,7 @@ void TestDamageKinds ()
 	CHECK_EQ(Parse("A test rat is pierced by Corvane's thorns for 30 points of non-melee damage.").miss, (uint8_t)DMG_DS);
 
 	// reverse damage shield: no source
-	log_event_t	ev = Parse("A dendridic shard was chilled to the bone for 410 points of non-melee damage.");
+	log_event_t ev = Parse("A dendridic shard was chilled to the bone for 410 points of non-melee damage.");
 	CHECK_EQ(ev.type, EV_DS);
 	CHECK_EQ(ev.miss, (uint8_t)DMG_REVERSE_DS);
 	CHECK_EQ(ev.target, "a dendridic shard");
@@ -251,12 +251,12 @@ void TestDamageKinds ()
 	CHECK_EQ(ev.amount, 1000);
 
 	// keys and labels
-	std::string		name;
-	damage_kind_t	kind;
+	std::string name;
+	damage_kind_t kind;
 	Damage_SplitKey(Damage_AbilityKey("Envenomed Bolt", DMG_DOT), &name, &kind);
 	CHECK_EQ(name, "Envenomed Bolt");
 	CHECK_EQ((int)kind, (int)DMG_DOT);
-	Damage_SplitKey("punch", &name, &kind);		// older history file
+	Damage_SplitKey("punch", &name, &kind);  // older history file
 	CHECK_EQ((int)kind, (int)DMG_UNKNOWN);
 	CHECK_EQ((int)Damage_Resolve(kind, name, true), (int)DMG_MELEE);
 	CHECK_EQ(Damage_RowLabel("punch", DMG_MELEE), "Punch (Melee)");
@@ -272,24 +272,23 @@ void TestDamageKinds ()
 	Damage_SetProcSpells({});
 
 	// a nuke and a DoT of one spell stay apart in the fight's abilities
-	fight_log_t	*log = new fight_log_t();
+	fight_log_t *log = new fight_log_t();
 	Fight_Init(log);
 	Fight_MarkPlayer("Pellwick");
-	const char	*const lines[] =
-	{
+	const char *const lines[] = {
 		"Pellwick hit a test rat for 100 points of poison damage by Envenomed Bolt.",
 		"A test rat has taken 50 damage from Envenomed Bolt by Pellwick.",
 		"Pellwick punches a test rat for 10 points of damage.",
 	};
 	for (const char *line : lines)
 	{
-		log_event_t	event = Parse(line);
+		log_event_t event = Parse(line);
 		Fight_Feed(log, &event);
 	}
 	CHECK(!log->open.empty());
 	if (!log->open.empty())
 	{
-		const auto	&abilities = log->open[0].people["Pellwick"].damage_by;
+		const auto &abilities = log->open[0].people["Pellwick"].damage_by;
 		CHECK_EQ(abilities.size(), (size_t)3);
 		CHECK(abilities.count(Damage_AbilityKey("Envenomed Bolt", DMG_DIRECT)));
 		CHECK(abilities.count(Damage_AbilityKey("Envenomed Bolt", DMG_DOT)));
@@ -304,7 +303,7 @@ void TestMeleeCoach ()
 {
 	printf("melee coach\n");
 	Log_SetPlayer("Tester");
-	log_event_t	ev = Parse("Your target is too far away, get closer!");
+	log_event_t ev = Parse("Your target is too far away, get closer!");
 	CHECK_EQ(ev.type, EV_ATTACK_FAIL);
 	CHECK_EQ(ev.miss, (uint8_t)ATTACK_TOO_FAR);
 	CHECK_EQ(ev.source, "Tester");
@@ -312,28 +311,28 @@ void TestMeleeCoach ()
 	CHECK_EQ(Parse("You must first click on the being you wish to attack!").miss, (uint8_t)ATTACK_NO_TARGET);
 
 	// no fight open: ignored; in a fight: counted on it
-	fight_log_t	*log = new fight_log_t();
+	fight_log_t *log = new fight_log_t();
 	Fight_Init(log);
-	auto	feed = [&](const char *body, int second)
+	auto feed = [&] (const char *body, int second)
 	{
-		std::string	line = Line(body, second) + "\n";
-		log_event_t	event;
+		std::string line = Line(body, second) + "\n";
+		log_event_t event;
 		Log_ParseLine(line.c_str(), (int)line.size(), &event);
 		Fight_Feed(log, &event);
 	};
 	feed("Your target is too far away, get closer!", 0);
 	CHECK(log->open.empty());
-	feed("You punch a test rat for 10 points of damage.", 1);		// swings at 1, 3, 5: 1 + 2 + 2 = 5 s
+	feed("You punch a test rat for 10 points of damage.", 1);  // swings at 1, 3, 5: 1 + 2 + 2 = 5 s
 	feed("You try to punch a test rat, but miss!", 3);
 	feed("You punch a test rat for 10 points of damage.", 5);
 	feed("Your target is too far away, get closer!", 6);
 	feed("Your target is too far away, get closer!", 7);
 	feed("You cannot see your target.", 8);
-	feed("You punch a test rat for 10 points of damage.", 20);		// 15 s gap: out of melee, counts 1
+	feed("You punch a test rat for 10 points of damage.", 20);  // 15 s gap: out of melee, counts 1
 	CHECK(!log->open.empty());
 	if (!log->open.empty())
 	{
-		const combatant_t	&me = log->open[0].people["Tester"];
+		const combatant_t &me = log->open[0].people["Tester"];
 		CHECK_EQ(me.melee_seconds, 6);
 		CHECK_EQ(me.too_far, 2);
 		CHECK_EQ(me.no_sight, 1);
@@ -346,13 +345,13 @@ void TestFights ()
 {
 	printf("fights\n");
 	Log_SetPlayer("Tester");
-	session_t	*s = new session_t();
-	std::string	log = fixtures + "/eq/Logs/eqlog_Tester_testserver.txt";
+	session_t *s = new session_t();
+	std::string log = fixtures + "/eq/Logs/eqlog_Tester_testserver.txt";
 	CHECK(Session_Open(s, log.c_str(), ""));
 	Fight_Tick(&s->log, 0, true);
 
 	// rat (killed, own fight), Big Boss (killed); the corpse line is ignored
-	const fight_t	*rat = nullptr, *boss = nullptr;
+	const fight_t *rat = nullptr, *boss = nullptr;
 	for (const fight_t &f : s->log.done)
 	{
 		if (f.name == "a test rat")
@@ -370,7 +369,7 @@ void TestFights ()
 		CHECK_EQ(rat->people.at("Tester").avoided[MISS_DODGE], 1);
 		CHECK_EQ(rat->people.at("Tester").heal_in, 4);
 		CHECK_EQ(rat->people.at("Cleo").overheal_out, 5);
-		CHECK_EQ(rat->people.at("Bob").dmg_melee, 27);		// warder folds into Bob
+		CHECK_EQ(rat->people.at("Bob").dmg_melee, 27);  // warder folds into Bob
 	}
 	if (boss)
 	{
@@ -381,9 +380,9 @@ void TestFights ()
 
 	// a single-word NPC: the logging player fights it, so it's an NPC
 	{
-		fight_log_t	fl;
+		fight_log_t fl;
 		Fight_Init(&fl);
-		const char	*lines[] = {
+		const char *lines[] = {
 			"Fennick tells the raid, 'pull Bronus'",
 			"You punch Bronus for 40 points of damage.",
 			"Fennick hits Bronus for 60 points of damage.",
@@ -391,8 +390,8 @@ void TestFights ()
 		};
 		for (const char *body : lines)
 		{
-			std::string	line = Line(body, 30);
-			log_event_t	ev;
+			std::string line = Line(body, 30);
+			log_event_t ev;
 			Log_ParseLine(line.c_str(), (int)line.size(), &ev);
 			Fight_Feed(&fl, &ev);
 		}
@@ -413,14 +412,14 @@ void TestFights ()
 
 	// pets.txt keeps up with a pet's new owner (a renamed character), not only new pets
 	{
-		char	log_path[] = "/tmp/eqlp_petlog_XXXXXX", pets_path[] = "/tmp/eqlp_pets_XXXXXX";
+		char log_path[] = "/tmp/eqlp_petlog_XXXXXX", pets_path[] = "/tmp/eqlp_pets_XXXXXX";
 		close(mkstemp(log_path));
 		close(mkstemp(pets_path));
-		session_t	*pets = new session_t();
+		session_t *pets = new session_t();
 		CHECK(Session_Open(pets, log_path, pets_path));
-		auto	append = [&](const char *body)
+		auto append = [&] (const char *body)
 		{
-			FILE	*file = fopen(log_path, "a");
+			FILE *file = fopen(log_path, "a");
 			CHECK(file != nullptr);
 			if (!file)
 				return;
@@ -428,15 +427,15 @@ void TestFights ()
 			fclose(file);
 			Session_Poll(pets, 0);
 		};
-		auto	saved_owner = [&]
+		auto saved_owner = [&]
 		{
-			pet_map_t	loaded;
+			pet_map_t loaded;
 			Fight_LoadPets(&loaded, pets_path);
 			return loaded.count("Halvane") ? loaded["Halvane"] : std::string();
 		};
 		append("Halvane says, 'My leader is Fennick.'");
 		CHECK_EQ(saved_owner(), "Fennick");
-		append("Halvane says, 'My leader is Grindle.'");		// the owner was renamed
+		append("Halvane says, 'My leader is Grindle.'");  // the owner was renamed
 		CHECK_EQ(saved_owner(), "Grindle");
 		// reading an old log again: its older answer doesn't switch the pet back
 		Session_Open(pets, log_path, pets_path);
@@ -450,31 +449,31 @@ void TestFights ()
 
 	// a log opened part way finds the zone its first lines were in
 	{
-		char	path[] = "/tmp/eqlp_zone_XXXXXX";
-		int		handle = mkstemp(path);
+		char path[] = "/tmp/eqlp_zone_XXXXXX";
+		int handle = mkstemp(path);
 		close(handle);
-		FILE	*file = fopen(path, "wb");
+		FILE *file = fopen(path, "wb");
 		CHECK(file != nullptr);
 		if (!file)
 			return;
 		fputs("[Sat Nov 28 19:00:00 2026] You have entered Grieg's End.\n", file);
-		std::string	filler = "[Sat Nov 28 19:00:01 2026] " + std::string(200, 'x') + "\n";
-		for (int i = 0; i < 12000; i++)		// about 2.6 MB: the search crosses 1 MB pieces
+		std::string filler = "[Sat Nov 28 19:00:01 2026] " + std::string(200, 'x') + "\n";
+		for (int i = 0; i < 12000; i++)  // about 2.6 MB: the search crosses 1 MB pieces
 			fputs(filler.c_str(), file);
 		fputs("[Sat Nov 28 19:10:00 2026] You have entered Sanctus Seru.\n", file);
 		fputs("[Sat Nov 28 19:10:01 2026] You have entered an area where levitation effects do not function.\n", file);
 		for (int i = 0; i < 6000; i++)
 			fputs(filler.c_str(), file);
-		long long	middle = ftello(file);
+		long long middle = ftello(file);
 		fputs("[Sat Nov 28 19:20:00 2026] You have entered The Nexus.\n", file);
 		fclose(file);
 		file = fopen(path, "rb");
 		CHECK(file != nullptr);
 		if (!file)
 			return;
-		std::string	line;
+		std::string line;
 		CHECK(Session_FindZoneBefore(file, middle, &line));
-		CHECK(line.find("You have entered Sanctus Seru.") != std::string::npos);		// not the "area" line, not the later Nexus
+		CHECK(line.find("You have entered Sanctus Seru.") != std::string::npos);  // not the "area" line, not the later Nexus
 		CHECK(Session_FindZoneBefore(file, 1000, &line) && line.find("Grieg's End") != std::string::npos);
 		CHECK(!Session_FindZoneBefore(file, 10, &line));
 		fclose(file);
@@ -483,23 +482,24 @@ void TestFights ()
 
 	// boxing: a boxed character's numbers come from their own log, never twice
 	{
-		char	main_path[] = "/tmp/eqlp_box_XXXXXX";
-		int		handle = mkstemp(main_path);
+		char main_path[] = "/tmp/eqlp_box_XXXXXX";
+		int handle = mkstemp(main_path);
 		close(handle);
-		FILE	*main_log = fopen(main_path, "w");
+		FILE *main_log = fopen(main_path, "w");
 		CHECK(main_log != nullptr);
 		if (!main_log)
 			return;
 		fputs("[Sat Nov 28 20:00:00 2026] Welcome to EverQuest!\n", main_log);
 		fclose(main_log);
 		// stamped now: the session closes fights by the real clock
-		char	stamp[40];
-		time_t	now_log = Log_Now();
-		tm		date;
+		char stamp[40];
+		time_t now_log = Log_Now();
+		tm date;
 		gmtime_r(&now_log, &date);
 		strftime(stamp, sizeof(stamp), "[%a %b %d %H:%M:%S %Y]", &date);
-		auto	stamped = [&](const char *line) { return std::string(stamp) + (line + 26); };		// swaps the fixed stamp
-		session_t	*boxing = new session_t();
+		auto stamped = [&] (const char *line)
+		{ return std::string(stamp) + (line + 26); };  // swaps the fixed stamp
+		session_t *boxing = new session_t();
 		CHECK(Session_Open(boxing, main_path, ""));
 		Log_SetPlayer("Tester");
 		boxing->boxed = { "Fennick" };
@@ -508,20 +508,20 @@ void TestFights ()
 		if (!main_log)
 			return;
 		for (const char *line : { "[Sat Nov 28 20:00:01 2026] You punch a gnoll for 20 points of damage.\n",
-			"[Sat Nov 28 20:00:01 2026] Fennick slashes a gnoll for 10 points of damage.\n",		// your view of Fennick: partial
-			"[Sat Nov 28 20:00:02 2026] A gnoll hits Fennick for 5 points of damage.\n" })
+				 "[Sat Nov 28 20:00:01 2026] Fennick slashes a gnoll for 10 points of damage.\n",  // your view of Fennick: partial
+				 "[Sat Nov 28 20:00:02 2026] A gnoll hits Fennick for 5 points of damage.\n" })
 			fputs(stamped(line).c_str(), main_log);
 		fclose(main_log);
 		Session_Poll(boxing, 1000);
-		const char	*box_lines[] = {
+		const char *box_lines[] = {
 			"[Sat Nov 28 20:00:01 2026] You slash a gnoll for 10 points of damage.",
 			"[Sat Nov 28 20:00:01 2026] You slash a gnoll for 15 points of damage.",
 			"[Sat Nov 28 20:00:02 2026] A gnoll hits YOU for 5 points of damage.",
-			"[Sat Nov 28 20:00:02 2026] Tester punches a gnoll for 20 points of damage.",		// yours: your log has it
+			"[Sat Nov 28 20:00:02 2026] Tester punches a gnoll for 20 points of damage.",  // yours: your log has it
 		};
 		for (const char *line : box_lines)
 		{
-			std::string	now_line = stamped(line);
+			std::string now_line = stamped(line);
 			Session_FeedBoxLine(boxing, "Fennick", now_line.c_str(), (int)now_line.size());
 		}
 		CHECK_EQ(Log_Player(), std::string("Tester"));
@@ -529,7 +529,7 @@ void TestFights ()
 		CHECK(boxing->log.done.size() == 1);
 		if (boxing->log.done.size() == 1)
 		{
-			const fight_t	&gnoll = boxing->log.done[0];
+			const fight_t &gnoll = boxing->log.done[0];
 			CHECK_EQ(gnoll.people.at("Tester").dmg_melee, 20);
 			CHECK_EQ(gnoll.people.at("Fennick").dmg_melee, 25);
 			CHECK_EQ(gnoll.people.at("Fennick").taken_melee, 5);
@@ -541,7 +541,7 @@ void TestFights ()
 
 	// an idle log's last fight closes on the clock, so it reaches history
 	{
-		session_t	*idle = new session_t();
+		session_t *idle = new session_t();
 		Session_Open(idle, (fixtures + "/eq/Logs/eqlog_Tester_testserver.txt").c_str(), "");
 		Session_Poll(idle, 0);
 		CHECK(idle->log.open.empty());
@@ -551,29 +551,32 @@ void TestFights ()
 
 	// every counted event is kept, tagged with its fight
 	{
-		const record_store_t	&store = s->log.records;
-		int		rat_events = (int)std::count_if(store.events.begin(), store.events.end(),
-			[&](const event_record_t &record) { return rat && record.fight == rat->serial; });
+		const record_store_t &store = s->log.records;
+		int rat_events = (int)std::count_if(store.events.begin(), store.events.end(),
+			[&] (const event_record_t &record)
+			{ return rat && record.fight == rat->serial; });
 		CHECK(rat && rat->serial != 0 && boss && boss->serial != rat->serial);
-		CHECK(rat_events >= 6);		// punch, slash, bite, dodge, heal, warder bite, slain
+		CHECK(rat_events >= 6);  // punch, slash, bite, dodge, heal, warder bite, slain
 		CHECK_EQ(store.Name(store.events[0].source), "Tester");
 	}
 
 	// replay: totals at the fight's last second match the meter, and pets fold in
 	{
-		const fight_t	*fight = boss ? boss : rat;
+		const fight_t *fight = boss ? boss : rat;
 		CHECK(fight != nullptr);
 		if (fight)
 		{
-			replay_t	replay;
-			auto		owner_of = [](const std::string &name) { return Fight_OwnerOf(name.c_str()); };
-			auto		is_player = [](const std::string &name) { return Fight_IsPlayerName(name.c_str()); };
+			replay_t replay;
+			auto owner_of = [] (const std::string &name)
+			{ return Fight_OwnerOf(name.c_str()); };
+			auto is_player = [] (const std::string &name)
+			{ return Fight_IsPlayerName(name.c_str()); };
 			Replay_Build(s->log.records, { fight->name, fight->start, fight->end, fight->Serials() }, owner_of, is_player, &replay);
 			CHECK(replay.seconds == (int)(fight->end - fight->start) + 1 && !replay.players.empty());
-			fight_t	folded = Fight_FoldPets(*fight, s->log.pets);
+			fight_t folded = Fight_FoldPets(*fight, s->log.pets);
 			for (int player = 0; player < (int)replay.players.size(); player++)
 			{
-				auto	person = folded.people.find(replay.players[player]);
+				auto person = folded.people.find(replay.players[player]);
 				CHECK(person != folded.people.end());
 				if (person != folded.people.end())
 					CHECK_EQ(Replay_Total(replay, REPLAY_DAMAGE, player, replay.seconds - 1), folded.DamageOut(person->second));
@@ -584,15 +587,15 @@ void TestFights ()
 				for (int second = 1; second < replay.seconds; second++)
 					CHECK(Replay_Total(replay, REPLAY_DAMAGE, player, second) >= Replay_Total(replay, REPLAY_DAMAGE, player, second - 1));
 			}
-			CHECK(Replay_Total(replay, REPLAY_DAMAGE, 0, -5) == Replay_Total(replay, REPLAY_DAMAGE, 0, 0));		// clamped, not out of range
+			CHECK(Replay_Total(replay, REPLAY_DAMAGE, 0, -5) == Replay_Total(replay, REPLAY_DAMAGE, 0, 0));  // clamped, not out of range
 			CHECK(Replay_Total(replay, 99, 0, 0) == 0 && Replay_Total(replay, REPLAY_DAMAGE, 999, 0) == 0);
 			CHECK(!replay.events.empty());
 
 			// by spell: each player's spells add up to their total
 			for (int spell_mode : { REPLAY_DAMAGE_SPELLS, REPLAY_HEALING_SPELLS })
 			{
-				int					player_mode = spell_mode == REPLAY_DAMAGE_SPELLS ? REPLAY_DAMAGE : REPLAY_HEALING;
-				std::vector<int64_t>	sums(replay.players.size(), 0);
+				int player_mode = spell_mode == REPLAY_DAMAGE_SPELLS ? REPLAY_DAMAGE : REPLAY_HEALING;
+				std::vector<int64_t> sums(replay.players.size(), 0);
 				for (size_t row = 0; row < replay.spell_rows[spell_mode].size(); row++)
 					sums[replay.spell_rows[spell_mode][row].player] += Replay_Total(replay, spell_mode, (int)row, replay.seconds - 1);
 				for (size_t player = 0; player < replay.players.size(); player++)
@@ -609,40 +612,40 @@ void TestFights ()
 			}
 
 			// the export: its data reads back, and a name can't end the page's script early
-			replay_look_t	look;
+			replay_look_t look;
 			look.you = "Tester";
 			look.when = "2026-11-28 20:00:00";
-			std::string	data = Replay_ExportData(replay, s->log.records, look);
-			json_t		parsed;
-			std::string	error;
+			std::string data = Replay_ExportData(replay, s->log.records, look);
+			json_t parsed;
+			std::string error;
 			CHECK(Json_Parse(data.data(), data.size(), &parsed, &error));
 			CHECK(parsed.Get("seconds").Num() == replay.seconds && parsed.Get("players").items.size() == replay.players.size());
 			CHECK(parsed.Get("amounts").items.size() == NUM_REPLAY_MODES && !parsed.Get("events").items.empty());
-			replay_t	sneaky = replay;
+			replay_t sneaky = replay;
 			sneaky.fight = "</script><script>alert(1)</script>";
-			char		page_path[] = "/tmp/eqlp_replay_XXXXXX";
+			char page_path[] = "/tmp/eqlp_replay_XXXXXX";
 			close(mkstemp(page_path));
 			CHECK(Replay_ExportHtml(sneaky, s->log.records, look, page_path, &error));
-			FILE		*page = fopen(page_path, "rb");
+			FILE *page = fopen(page_path, "rb");
 			CHECK(page != nullptr);
 			if (!page)
 				return;
-			std::string	html;
-			char		chunk[4096];
-			size_t		got;
+			std::string html;
+			char chunk[4096];
+			size_t got;
 			while ((got = fread(chunk, 1, sizeof(chunk), page)) > 0)
 				html.append(chunk, got);
 			fclose(page);
-			size_t	data_start = html.find("<script type=\"application/json\" id=\"data\">");
-			size_t	data_end = html.find("</script>", data_start);
+			size_t data_start = html.find("<script type=\"application/json\" id=\"data\">");
+			size_t data_end = html.find("</script>", data_start);
 			CHECK(data_start != std::string::npos && html.find("alert(1)") > data_start && html.find("alert(1)") < data_end);
 			remove(page_path);
 		}
 	}
 
 	// merge: two fights, the bigger names it
-	std::vector<const fight_t *>	both = { rat, boss };
-	fight_t	merged = Fight_Merge(both);
+	std::vector<const fight_t *> both = { rat, boss };
+	fight_t merged = Fight_Merge(both);
 	CHECK_EQ(merged.name, "Big Boss +1");
 	CHECK(merged.Serials().size() == 2);
 	Session_Close(s);
@@ -651,7 +654,7 @@ void TestFights ()
 
 trigger_engine_t *Engine (std::vector<trigger_t> triggers)
 {
-	trigger_engine_t	*e = new trigger_engine_t();
+	trigger_engine_t *e = new trigger_engine_t();
 	e->player = "Tester";
 	e->triggers = std::move(triggers);
 	Trig_Compile(e);
@@ -660,26 +663,26 @@ trigger_engine_t *Engine (std::vector<trigger_t> triggers)
 
 void Fire (trigger_engine_t *e, const char *body, uint64_t ms)
 {
-	std::string	line = Line(body);
+	std::string line = Line(body);
 	Trig_Line(e, line.c_str(), (int)line.size(), ms);
 }
 
 void TestTriggers ()
 {
 	printf("triggers\n");
-	trigger_t	tell;
+	trigger_t tell;
 	tell.name = "tell";
 	tell.pattern = "{S} tells you, '{S1}'";
 	tell.display = "${S}: {S1}";
-	trigger_t	big;
+	trigger_t big;
 	big.name = "big";
 	big.pattern = "hits YOU for {N>=1000} points";
 	big.speak = "big hit {N}";
-	trigger_t	me;
+	trigger_t me;
 	me.name = "me";
 	me.pattern = "{C} has died.";
 	me.speak = "dead";
-	trigger_t	timed;
+	trigger_t timed;
 	timed.name = "mez";
 	timed.pattern = "^(?<mob>.+) has been mesmerized\\.$";
 	timed.regex = true;
@@ -690,16 +693,16 @@ void TestTriggers ()
 	timed.end_speak = "off {mob}";
 	timed.timer_again = TIMER_RESTART;
 	timed.end_early.push_back({ "{S} has died.", false });
-	trigger_t	ts;
+	trigger_t ts;
 	ts.name = "ts";
 	ts.pattern = "start timer {TS} now";
-	trigger_t	lock;
+	trigger_t lock;
 	lock.name = "lock";
 	lock.pattern = "spam";
 	lock.speak = "spam {COUNTER}";
 	lock.lockout = 5;
 
-	trigger_engine_t	*e = Engine({ tell, big, me, timed, ts, lock });
+	trigger_engine_t *e = Engine({ tell, big, me, timed, ts, lock });
 	for (const std::string &err : e->errors)
 		CHECK(err.empty());
 
@@ -724,7 +727,7 @@ void TestTriggers ()
 	Trig_Tick(e, 9500);
 	Trig_Tick(e, 12500);
 	CHECK(e->timers.empty());
-	bool	warned = false, ended = false;
+	bool warned = false, ended = false;
 	for (const alert_t &a : e->alerts)
 	{
 		warned |= a.speak == "soon a guard";
@@ -752,36 +755,36 @@ void TestTriggers ()
 		CHECK_EQ(e->alerts[1].speak, "spam 2");
 
 	// test a trigger over a whole log
-	trigger_t	rat;
+	trigger_t rat;
 	rat.pattern = "{S} bites YOU for {N} points";
 	rat.display = "{S} bit for {N}";
-	std::vector<trigger_hit_t>	hits;
-	int			matches = 0;
-	std::string	err;
+	std::vector<trigger_hit_t> hits;
+	int matches = 0;
+	std::string err;
 	CHECK(Trig_TestLog(rat, "Tester", (fixtures + "/eq/Logs/eqlog_Tester_testserver.txt").c_str(), 10, &hits, &matches, &err));
 	CHECK_EQ(matches, 1);
 	CHECK(hits.size() == 1 && hits[0].display == "A test rat bit for 5");
 
 	// timers follow their trigger by id when others are deleted; lockouts carry over
 	{
-		trigger_t	first;
+		trigger_t first;
 		first.name = "first";
 		first.pattern = "aaa";
-		trigger_t	bar;
+		trigger_t bar;
 		bar.name = "bar";
 		bar.pattern = "^(?<mob>.+) has been mesmerized\\.$";
 		bar.regex = true;
 		bar.timer_seconds = 30;
 		bar.end_speak = "bar ended";
 		bar.lockout = 60;
-		trigger_engine_t	*moving = Engine({ first, bar });
+		trigger_engine_t *moving = Engine({ first, bar });
 		Fire(moving, "a rat has been mesmerized.", 1000);
 		CHECK_EQ(moving->timers.size(), (size_t)1);
-		moving->triggers.erase(moving->triggers.begin());		// delete "first", then Save
+		moving->triggers.erase(moving->triggers.begin());  // delete "first", then Save
 		Trig_Compile(moving);
 		CHECK(moving->timers.size() == 1 && moving->timers[0].trigger == 0);
 		moving->alerts.clear();
-		Fire(moving, "a rat has been mesmerized.", 5000);		// still locked out
+		Fire(moving, "a rat has been mesmerized.", 5000);  // still locked out
 		CHECK(moving->alerts.empty());
 		Trig_Tick(moving, 40000);
 		CHECK(!moving->alerts.empty() && moving->alerts.back().speak == "bar ended");
@@ -791,20 +794,20 @@ void TestTriggers ()
 
 	// the line before must match too; captures from both lines can be used
 	{
-		trigger_t	two_lines;
+		trigger_t two_lines;
 		two_lines.name = "two lines";
 		two_lines.previous_pattern = "{S1} roars with fury!";
 		two_lines.pattern = "{S} begins to cast a spell.";
 		two_lines.speak = "{S1} enraged, {S} casting";
-		trigger_engine_t	*paired = Engine({ two_lines });
-		Fire(paired, "Sky Boss begins to cast a spell.", 1000);		// no line before
+		trigger_engine_t *paired = Engine({ two_lines });
+		Fire(paired, "Sky Boss begins to cast a spell.", 1000);  // no line before
 		Fire(paired, "Nothing to see.", 1100);
-		Fire(paired, "Sky Boss begins to cast a spell.", 1200);		// wrong line before
+		Fire(paired, "Sky Boss begins to cast a spell.", 1200);  // wrong line before
 		CHECK(paired->alerts.empty());
 		Fire(paired, "Sky Boss roars with fury!", 1300);
 		Fire(paired, "Wizard Pal begins to cast a spell.", 1400);
 		CHECK(paired->alerts.size() == 1 && paired->alerts[0].speak == "Sky Boss enraged, Wizard Pal casting");
-		trigger_test_t	tested = Trig_Test(two_lines, "Tester", "Pal begins to cast a spell.", "Boss roars with fury!");
+		trigger_test_t tested = Trig_Test(two_lines, "Tester", "Pal begins to cast a spell.", "Boss roars with fury!");
 		CHECK(tested.matched && tested.speak == "Boss enraged, Pal casting");
 		CHECK(!Trig_Test(two_lines, "Tester", "Pal begins to cast a spell.", "something else").matched);
 		Trig_Free(paired);
@@ -813,10 +816,10 @@ void TestTriggers ()
 
 	// a trigger made from a log line matches it, and the same line with other numbers
 	{
-		std::string	pattern = Trig_PatternFromLine("Tester is stunned for 12 seconds by Lord Test (3).", "Tester");
+		std::string pattern = Trig_PatternFromLine("Tester is stunned for 12 seconds by Lord Test (3).", "Tester");
 		CHECK_EQ(pattern, "{C} is stunned for {N} seconds by Lord Test ({N2}).");
-		CHECK_EQ(Trig_PatternFromLine("Testers wave at Tester2.", "Tester"), "Testers wave at Tester{N}.");	// only the whole name
-		trigger_t	made;
+		CHECK_EQ(Trig_PatternFromLine("Testers wave at Tester2.", "Tester"), "Testers wave at Tester{N}.");  // only the whole name
+		trigger_t made;
 		made.pattern = pattern;
 		CHECK(Trig_Test(made, "Tester", "Tester is stunned for 12 seconds by Lord Test (3).").matched);
 		CHECK(Trig_Test(made, "Tester", "Tester is stunned for 9 seconds by Lord Test (1).").matched);
@@ -827,33 +830,34 @@ void TestTriggers ()
 
 	// characters, variables, conditions, webhooks
 	{
-		trigger_t	add;
+		trigger_t add;
 		add.name = "add up";
 		add.pattern = "{S} joins the fight";
 		add.var_action = VAR_ADD;
 		add.var_name = "Adds";
 		add.speak = "add {var:adds}";
-		trigger_t	third;
+		trigger_t third;
 		third.name = "third add";
 		third.pattern = "{S} joins the fight";
 		third.condition = "adds >= 3";
 		third.speak = "three adds";
 		third.webhook_url = "https://example.invalid/hook";
 		third.webhook_text = "{S} is add {var:adds}";
-		trigger_t	reset;
+		trigger_t reset;
 		reset.pattern = "The fight is over";
 		reset.var_action = VAR_CLEAR;
 		reset.var_name = "adds";
-		trigger_t	other;
+		trigger_t other;
 		other.pattern = "{S} joins the fight";
 		other.characters = "Fennick, Somebody";
 		other.speak = "not for Tester";
-		trigger_engine_t	*vars = Engine({ add, third, reset, other });
+		trigger_engine_t *vars = Engine({ add, third, reset, other });
 		Fire(vars, "a whelp joins the fight", 1000);
 		Fire(vars, "a whelp joins the fight", 1100);
 		Fire(vars, "a drake joins the fight", 1200);
-		std::vector<std::string>	said;
-		std::transform(vars->alerts.begin(), vars->alerts.end(), std::back_inserter(said), [](const alert_t &alert) { return alert.speak; });
+		std::vector<std::string> said;
+		std::transform(vars->alerts.begin(), vars->alerts.end(), std::back_inserter(said), [] (const alert_t &alert)
+			{ return alert.speak; });
 		CHECK(said.size() == 4 && said[0] == "add 1" && said[1] == "add 2" && said[2] == "add 3" && said[3] == "three adds");
 		CHECK(vars->webhooks.size() == 1 && vars->webhooks[0].text == "a drake is add 3");
 		Fire(vars, "The fight is over", 1300);
@@ -866,23 +870,23 @@ void TestTriggers ()
 	{
 		CHECK(Buffs_ZoneFreezes("The Nexus") && Buffs_ZoneFreezes("The Plane of Knowledge") && Buffs_ZoneFreezes("The Bazaar"));
 		CHECK(Buffs_ZoneFreezes("Guild Hall") && !Buffs_ZoneFreezes("Sanctus Seru") && !Buffs_ZoneFreezes(""));
-		std::vector<active_buff_t>	saved = active_buffs;
+		std::vector<active_buff_t> saved = active_buffs;
 		active_buffs = { { "Spirit of Wolf", "The spirit of wolf leaves you.", 1000, 2000, false, "" } };
 		Buffs_SetZone("Sanctus Seru");
 		Buffs_ZoneTime(1000);
 		Buffs_SetZone("The Nexus");
-		Buffs_ZoneTime(1100);		// enters: nothing held yet
-		Buffs_ZoneTime(1400);		// 300 s in the Nexus
+		Buffs_ZoneTime(1100);  // enters: nothing held yet
+		Buffs_ZoneTime(1400);  // 300 s in the Nexus
 		Buffs_SetZone("Sanctus Seru");
-		Buffs_ZoneTime(1500);		// leaves after 100 more
-		Buffs_ZoneTime(1600);		// counting again
+		Buffs_ZoneTime(1500);  // leaves after 100 more
+		Buffs_ZoneTime(1600);  // counting again
 		CHECK(active_buffs[0].start == 1400 && active_buffs[0].end == 2400);
 		active_buffs = saved;
 	}
 
 	// trigger packs: exported, imported back the same, minus what's private
 	{
-		trigger_t	tempest;
+		trigger_t tempest;
 		tempest.name = "Shadow Tempest";
 		tempest.group = "Raids / Demo Keep / Overlord Vexxa";
 		tempest.pattern = "{S} begins casting Shadow Tempest";
@@ -901,33 +905,33 @@ void TestTriggers ()
 		tempest.webhook_url = "https://discord.com/api/webhooks/secret";
 		tempest.webhook_text = "Tempest!";
 		tempest.characters = "Rizilla";
-		trigger_t	tells;
+		trigger_t tells;
 		tells.name = "Tells";
 		tells.group = "Raids / Demo Keep";
 		tells.pattern = "^(?<who>\\w+) tells you, '(?<what>.*)'$";
 		tells.regex = true;
 		tells.speak = "Tell from {who}";
-		char	path[] = "/tmp/eqlp_pack_export_XXXXXX";
-		int		handle = mkstemp(path);
+		char path[] = "/tmp/eqlp_pack_export_XXXXXX";
+		int handle = mkstemp(path);
 		close(handle);
-		std::string	pack = std::string(path) + ".tgf.gz";
-		std::string	error;
+		std::string pack = std::string(path) + ".tgf.gz";
+		std::string error;
 		CHECK(Trig_ExportEqlp({ tempest, tells }, pack, &error));
-		trigger_import_t	back;
+		trigger_import_t back;
 		CHECK(Trig_Import(pack.c_str(), &back));
 		CHECK(back.triggers.size() == 2);
 		if (back.triggers.size() == 2)
 		{
-			const trigger_t	&imported_tempest = back.triggers[0].name == "Shadow Tempest" ? back.triggers[0] : back.triggers[1];
-			const trigger_t	&imported_tell = back.triggers[0].name == "Tells" ? back.triggers[0] : back.triggers[1];
+			const trigger_t &imported_tempest = back.triggers[0].name == "Shadow Tempest" ? back.triggers[0] : back.triggers[1];
+			const trigger_t &imported_tell = back.triggers[0].name == "Tells" ? back.triggers[0] : back.triggers[1];
 			CHECK_EQ(imported_tempest.group, "Raids / Demo Keep / Overlord Vexxa");
 			CHECK(imported_tempest.pattern == tempest.pattern && imported_tempest.display == tempest.display && imported_tempest.speak == tempest.speak);
 			CHECK(imported_tempest.priority == 1 && imported_tempest.lockout == 5 && imported_tempest.timer_seconds == 30 && imported_tempest.timer_name == "Next Shadow Tempest");
 			CHECK(imported_tempest.timer_again == TIMER_RESTART && imported_tempest.warning_seconds == 5 && imported_tempest.warning_speak == "Tempest in five");
 			CHECK(imported_tempest.end_early.size() == 1 && imported_tempest.end_early[0].pattern == "Overlord Vexxa has been slain");
 			CHECK_EQ(imported_tempest.previous_pattern, "Overlord Vexxa roars");
-			CHECK_EQ(imported_tempest.sound, "alarm.wav");							// no folder path
-			CHECK(imported_tempest.webhook_url.empty() && imported_tempest.webhook_text == "Tempest!");	// never the webhook address
+			CHECK_EQ(imported_tempest.sound, "alarm.wav");  // no folder path
+			CHECK(imported_tempest.webhook_url.empty() && imported_tempest.webhook_text == "Tempest!");  // never the webhook address
 			CHECK(imported_tempest.characters.empty());
 			CHECK(imported_tell.regex && imported_tell.pattern == tells.pattern && imported_tell.group == "Raids / Demo Keep");
 		}
@@ -937,27 +941,27 @@ void TestTriggers ()
 
 	// Piper voices: multi-character phonemes go, the rest stays as it was
 	{
-		char	path[] = "/tmp/eqlp_voice_XXXXXX";
-		int		handle = mkstemp(path);
-		const char	*voice = "{\"audio\": {\"sample_rate\": 22050}, \"noise_scale\": 0.667, \"name\": \"a \\\"quoted\\\" voice\","
-			" \"phoneme_id_map\": {\"a\": [14], \"\u0251\": [51], \"aa\": [99], \"t\u0283\": [100], \"_\": [0]}}";
-		ssize_t	wrote = write(handle, voice, strlen(voice));
+		char path[] = "/tmp/eqlp_voice_XXXXXX";
+		int handle = mkstemp(path);
+		const char *voice = "{\"audio\": {\"sample_rate\": 22050}, \"noise_scale\": 0.667, \"name\": \"a \\\"quoted\\\" voice\","
+							" \"phoneme_id_map\": {\"a\": [14], \"\u0251\": [51], \"aa\": [99], \"t\u0283\": [100], \"_\": [0]}}";
+		ssize_t wrote = write(handle, voice, strlen(voice));
 		(void)wrote;
 		close(handle);
-		int			removed = -1;
-		std::string	error;
+		int removed = -1;
+		std::string error;
 		CHECK(PiperVoice_Fix(path, &removed, &error) && removed == 2);
-		CHECK(PiperVoice_Fix(path, &removed, &error) && removed == 0);		// already fixed: left alone
-		FILE	*file = fopen(path, "rb");
+		CHECK(PiperVoice_Fix(path, &removed, &error) && removed == 0);  // already fixed: left alone
+		FILE *file = fopen(path, "rb");
 		CHECK(file != nullptr);
 		if (!file)
 			return;
-		char	text[2048] = "";
-		size_t	got = fread(text, 1, sizeof(text) - 1, file);
+		char text[2048] = "";
+		size_t got = fread(text, 1, sizeof(text) - 1, file);
 		fclose(file);
-		json_t	fixed;
+		json_t fixed;
 		CHECK(Json_Parse(text, got, &fixed, &error));
-		const json_t	&phonemes = fixed.Get("phoneme_id_map");
+		const json_t &phonemes = fixed.Get("phoneme_id_map");
 		CHECK(phonemes.members.size() == 3 && phonemes.Get("\u0251").items.size() == 1 && phonemes.Get("\u0251").items[0].Num() == 51);
 		CHECK(fixed.Get("noise_scale").Num() == 0.667 && fixed.Get("audio").Get("sample_rate").Num() == 22050);
 		CHECK_EQ(fixed.Get("name").Str(), "a \"quoted\" voice");
@@ -967,31 +971,33 @@ void TestTriggers ()
 	// settings backups: everything comes back, the old is kept, and a zip can't write outside
 	{
 		namespace fs = std::filesystem;
-		char	root_template[] = "/tmp/eqlp_backup_XXXXXX";
-		std::string	root = mkdtemp(root_template);
-		std::string	config = root + "/config", data = root + "/data", zip_path = root + "/backup.zip";
+		char root_template[] = "/tmp/eqlp_backup_XXXXXX";
+		std::string root = mkdtemp(root_template);
+		std::string config = root + "/config", data = root + "/data", zip_path = root + "/backup.zip";
 		fs::create_directories(config);
 		fs::create_directories(data + "/history");
-		std::string	saved_to_unused;
-		auto	put = [](const std::string &path, const char *text) { FILE *f = fopen(path.c_str(), "wb"); CHECK(f != nullptr); if (!f) return; fputs(text, f); fclose(f); };
-		auto	get = [](const std::string &path) { std::string out; FILE *f = fopen(path.c_str(), "rb"); if (!f) return out;
+		std::string saved_to_unused;
+		auto put = [] (const std::string &path, const char *text)
+		{ FILE *f = fopen(path.c_str(), "wb"); CHECK(f != nullptr); if (!f) return; fputs(text, f); fclose(f); };
+		auto get = [] (const std::string &path)
+		{ std::string out; FILE *f = fopen(path.c_str(), "rb"); if (!f) return out;
 			char b[256]; size_t n; while ((n = fread(b, 1, sizeof(b), f)) > 0) out.append(b, n); fclose(f); return out; };
 		put(config + "/triggers.txt", "name=Tempest\n");
 		put(config + "/eq-linux-parse.ini", "tts_volume=0.5\n");
 		put(data + "/history/2026-11-28.txt", "a fight\n");
 		put(data + "/loot.txt", "1000\tFennick\t1\tShadowed Blade\tOverlord Vexxa\n");
 		fs::create_directories(data + "/voices");
-		put(data + "/voices/keep.onnx", "a voice\n");		// never part of a backup, never touched by one
-		std::string	error;
+		put(data + "/voices/keep.onnx", "a voice\n");  // never part of a backup, never touched by one
+		std::string error;
 		CHECK(Backup_Write(zip_path, config, data, &error));
-		int	files = 0;
+		int files = 0;
 		CHECK(Backup_Check(zip_path, &files, &error) && files == 4);
 
 		// a damaged backup changes nothing
-		std::string	broken = root + "/broken.zip";
+		std::string broken = root + "/broken.zip";
 		{
-			std::string	whole = get(zip_path);
-			FILE		*out = fopen(broken.c_str(), "wb");
+			std::string whole = get(zip_path);
+			FILE *out = fopen(broken.c_str(), "wb");
 			CHECK(out != nullptr);
 			if (!out)
 				return;
@@ -1004,9 +1010,9 @@ void TestTriggers ()
 		put(config + "/triggers.txt", "name=changed\n");
 		remove((data + "/history/2026-11-28.txt").c_str());
 		remove((data + "/loot.txt").c_str());
-		put(config + "/new_since.txt", "made after the backup\n");		// a restore replaces: this goes
+		put(config + "/new_since.txt", "made after the backup\n");  // a restore replaces: this goes
 		put(data + "/history/2026-11-29.txt", "a later day\n");
-		std::string	saved_to;
+		std::string saved_to;
 		CHECK(Backup_Restore(zip_path, config, data, "test", &saved_to, &error));
 		CHECK_EQ(get(config + "/triggers.txt"), "name=Tempest\n");
 		CHECK_EQ(get(data + "/history/2026-11-28.txt"), "a fight\n");
@@ -1016,10 +1022,10 @@ void TestTriggers ()
 		CHECK_EQ(get(data + "/voices/keep.onnx"), "a voice\n");
 
 		// a backup from before loot was carried (no data/ in it) leaves loot.txt alone
-		std::string	old_backup = root + "/old.zip";
+		std::string old_backup = root + "/old.zip";
 		{
-			int		code = 0;
-			zip_t	*old = zip_open(old_backup.c_str(), ZIP_CREATE | ZIP_TRUNCATE, &code);
+			int code = 0;
+			zip_t *old = zip_open(old_backup.c_str(), ZIP_CREATE | ZIP_TRUNCATE, &code);
 			zip_file_add(old, "config/triggers.txt", zip_source_buffer(old, "name=Old\n", 9, 0), ZIP_FL_OVERWRITE);
 			zip_close(old);
 		}
@@ -1028,78 +1034,74 @@ void TestTriggers ()
 		CHECK_EQ(get(data + "/loot.txt"), "1000\tFennick\t1\tShadowed Blade\tOverlord Vexxa\n");
 
 		// a booby-trapped zip: names that climb out, folders, hidden files
-		std::string	evil_path = root + "/evil.zip";
-		int			code = 0;
-		zip_t		*evil = zip_open(evil_path.c_str(), ZIP_CREATE | ZIP_TRUNCATE, &code);
-		const char	*names[] = { "config/../escaped.txt", "../escaped.txt", "/tmp/escaped.txt", "config/sub/deep.txt", "config/.hidden", "config/ok.txt" };
+		std::string evil_path = root + "/evil.zip";
+		int code = 0;
+		zip_t *evil = zip_open(evil_path.c_str(), ZIP_CREATE | ZIP_TRUNCATE, &code);
+		const char *names[] = { "config/../escaped.txt", "../escaped.txt", "/tmp/escaped.txt", "config/sub/deep.txt", "config/.hidden", "config/ok.txt" };
 		for (const char *name : names)
 			zip_file_add(evil, name, zip_source_buffer(evil, "x", 1, 0), ZIP_FL_OVERWRITE);
 		zip_close(evil);
 		CHECK(Backup_Check(evil_path, &files, &error) && files == 1);
 		CHECK(Backup_Restore(evil_path, config, data, "test2", &saved_to, &error));
-		CHECK(fs::exists(config + "/ok.txt") && !fs::exists(root + "/escaped.txt") && !fs::exists(config + "/sub")
-			&& !fs::exists(config + "/.hidden") && !fs::exists("/tmp/escaped.txt"));
+		CHECK(fs::exists(config + "/ok.txt") && !fs::exists(root + "/escaped.txt") && !fs::exists(config + "/sub") && !fs::exists(config + "/.hidden") && !fs::exists("/tmp/escaped.txt"));
 		CHECK(!Backup_Check(root + "/missing.zip", &files, &error));
 		fs::remove_all(root);
 	}
 
 	// personal bests
 	{
-		best_table_t	bests;
-		double	old_best = 0;
-		CHECK(Best_Kill(&bests, "Emperor Ssraeshza", 290, 900, 1000, &old_best) == 0);		// first kill: a best, not "beaten"
+		best_table_t bests;
+		double old_best = 0;
+		CHECK(Best_Kill(&bests, "Emperor Ssraeshza", 290, 900, 1000, &old_best) == 0);  // first kill: a best, not "beaten"
 		CHECK(Best_Kill(&bests, "Emperor Ssraeshza", 250, 900, 2000, &old_best) == 0);
 		CHECK(Best_Kill(&bests, "Emperor Ssraeshza", 312, 900, 3000, &old_best) == 1 && old_best == 290);
-		CHECK(Best_Kill(&bests, "Emperor Ssraeshza", 999, 900, 2500, &old_best) == 0);		// old line read again
-		CHECK(Best_Kill(&bests, "Emperor Ssraeshza", 999, 10, 4000, &old_best) == 0);		// too short to count
-		const best_t	*emperor = Best_Find(bests, "emperor ssraeshza");
+		CHECK(Best_Kill(&bests, "Emperor Ssraeshza", 999, 900, 2500, &old_best) == 0);  // old line read again
+		CHECK(Best_Kill(&bests, "Emperor Ssraeshza", 999, 10, 4000, &old_best) == 0);  // too short to count
+		const best_t *emperor = Best_Find(bests, "emperor ssraeshza");
 		CHECK(emperor && emperor->best == 312 && emperor->best_when == 3000 && emperor->kills == 3 && emperor->last == 312);
-		char	path[] = "/tmp/eqlp_bests_XXXXXX";
-		int		handle = mkstemp(path);
+		char path[] = "/tmp/eqlp_bests_XXXXXX";
+		int handle = mkstemp(path);
 		close(handle);
 		CHECK(Best_Save(&bests, path));
-		best_table_t	loaded;
+		best_table_t loaded;
 		CHECK(Best_Load(&loaded, path));
-		const best_t	*back = Best_Find(loaded, "Emperor Ssraeshza");
+		const best_t *back = Best_Find(loaded, "Emperor Ssraeshza");
 		CHECK(back && back->name == "Emperor Ssraeshza" && back->best == 312 && back->kills == 3 && back->last_when == 3000);
 		remove(path);
 	}
 
 	// raid records: fastest kill and top DPS per named mob
 	{
-		raid_record_table_t	records;
-		raid_record_t		before;
-		CHECK(Record_Kill(&records, "Overlord Vexxa", 200, 1000, "Brakka", 800, &before) == 0);		// first kill: no "beaten"
+		raid_record_table_t records;
+		raid_record_t before;
+		CHECK(Record_Kill(&records, "Overlord Vexxa", 200, 1000, "Brakka", 800, &before) == 0);  // first kill: no "beaten"
 		CHECK(Record_Kill(&records, "Overlord Vexxa", 180, 2000, "Velka", 750, &before) == RECORD_FASTEST && before.fastest == 200);
-		CHECK(Record_Kill(&records, "Overlord Vexxa", 170, 3000, "Velka", 900, &before) == (RECORD_FASTEST | RECORD_TOP_DPS)
-			&& before.top_who == "Brakka" && before.top_dps == 800);
-		CHECK(Record_Kill(&records, "Overlord Vexxa", 10, 4000, "Velka", 5000, &before) == 0);		// too short to count
-		CHECK(Record_Kill(&records, "Overlord Vexxa", 100, 2500, "Velka", 5000, &before) == 0);		// read again
-		CHECK(Record_Kill(&records, "Overlord Vexxa", 190, 5000, "", 0, &before) == 0);			// nobody's damage: kill counts
-		const raid_record_t	*vexxa = Record_Find(records, "overlord vexxa");
-		CHECK(vexxa && vexxa->kills == 4 && vexxa->fastest == 170 && vexxa->fastest_when == 3000 && vexxa->top_who == "Velka"
-			&& vexxa->top_dps == 900 && vexxa->last_when == 5000);
-		Record_Kill(&records, "Captain Morvane", 40, 6000, "", 0, &before);		// empty top who saves and loads
-		char	path[] = "/tmp/eqlp_records_XXXXXX";
-		int		handle = mkstemp(path);
+		CHECK(Record_Kill(&records, "Overlord Vexxa", 170, 3000, "Velka", 900, &before) == (RECORD_FASTEST | RECORD_TOP_DPS) && before.top_who == "Brakka" && before.top_dps == 800);
+		CHECK(Record_Kill(&records, "Overlord Vexxa", 10, 4000, "Velka", 5000, &before) == 0);  // too short to count
+		CHECK(Record_Kill(&records, "Overlord Vexxa", 100, 2500, "Velka", 5000, &before) == 0);  // read again
+		CHECK(Record_Kill(&records, "Overlord Vexxa", 190, 5000, "", 0, &before) == 0);  // nobody's damage: kill counts
+		const raid_record_t *vexxa = Record_Find(records, "overlord vexxa");
+		CHECK(vexxa && vexxa->kills == 4 && vexxa->fastest == 170 && vexxa->fastest_when == 3000 && vexxa->top_who == "Velka" && vexxa->top_dps == 900 && vexxa->last_when == 5000);
+		Record_Kill(&records, "Captain Morvane", 40, 6000, "", 0, &before);  // empty top who saves and loads
+		char path[] = "/tmp/eqlp_records_XXXXXX";
+		int handle = mkstemp(path);
 		close(handle);
 		CHECK(Record_Save(&records, path));
-		raid_record_table_t	loaded;
+		raid_record_table_t loaded;
 		CHECK(Record_Load(&loaded, path));
-		const raid_record_t	*back = Record_Find(loaded, "Overlord Vexxa");
-		CHECK(back && back->name == "Overlord Vexxa" && back->kills == 4 && back->fastest == 170 && back->top_who == "Velka"
-			&& back->top_dps == 900 && back->top_when == 3000 && back->last_when == 5000);
-		const raid_record_t	*captain = Record_Find(loaded, "captain morvane");
+		const raid_record_t *back = Record_Find(loaded, "Overlord Vexxa");
+		CHECK(back && back->name == "Overlord Vexxa" && back->kills == 4 && back->fastest == 170 && back->top_who == "Velka" && back->top_dps == 900 && back->top_when == 3000 && back->last_when == 5000);
+		const raid_record_t *captain = Record_Find(loaded, "captain morvane");
 		CHECK(captain && captain->kills == 1 && captain->top_who.empty() && captain->fastest == 40);
 		remove(path);
 	}
 
 	// raid attendance: join, leave, linkdead, you leaving
 	{
-		std::vector<roster_event_t>	events;
-		auto	line = [&](const char *text, time_t when)
+		std::vector<roster_event_t> events;
+		auto line = [&] (const char *text, time_t when)
 		{
-			roster_event_t	event;
+			roster_event_t event;
 			if (Roster_ParseLine(text, (int)strlen(text), "Tester", when, &event))
 				events.push_back(event);
 		};
@@ -1108,34 +1110,36 @@ void TestTriggers ()
 		line("Velka joined the raid.", 1000);
 		line("Velka has gone Linkdead.", 1500);
 		line("Velka has left the raid.", 1600);
-		line("Velka joined the raid.", 1900);		// back after the disconnect
+		line("Velka joined the raid.", 1900);  // back after the disconnect
 		line("Quill joined the raid.", 2000);
-		line("Brakka tells the raid, 'Velka joined the raid.'", 2050);		// chat isn't a raid line
+		line("Brakka tells the raid, 'Velka joined the raid.'", 2050);  // chat isn't a raid line
 		line("Brakka has left the raid.", 2500);
 		line("You were removed from the raid.", 3000);
-		line("Quill joined the raid.", 3100);		// after you're out: a new raid
+		line("Quill joined the raid.", 3100);  // after you're out: a new raid
 		CHECK(events.size() == 10);
-		std::vector<attendee_t>	people = Roster_Attendance(events, 0, 100000, 3500);
-		auto	find = [&](const char *name) -> const attendee_t *
+		std::vector<attendee_t> people = Roster_Attendance(events, 0, 100000, 3500);
+		auto find = [&] (const char *name) -> const attendee_t *
 		{
-			auto	found = std::find_if(people.begin(), people.end(), [&](const attendee_t &person) { return person.name == name; });
+			auto found = std::find_if(people.begin(), people.end(), [&] (const attendee_t &person)
+				{ return person.name == name; });
 			return found != people.end() ? &*found : nullptr;
 		};
-		const attendee_t	*velka = find("Velka"), *brakka = find("Brakka"), *quill = find("Quill"), *you = find("Tester");
+		const attendee_t *velka = find("Velka"), *brakka = find("Brakka"), *quill = find("Quill"), *you = find("Tester");
 		CHECK(velka && velka->spans.size() == 2 && velka->seconds == 600 + 1100 && velka->linkdead.size() == 1 && !velka->still_in);
 		CHECK(brakka && brakka->spans.size() == 1 && brakka->seconds == 1500);
 		CHECK(quill && quill->spans.size() == 2 && quill->seconds == 1000 + 400 && quill->still_in);
 		CHECK(you && you->seconds == 2000);
-		CHECK(people.size() == 4 && people.back().name == "Quill");		// by first join
+		CHECK(people.size() == 4 && people.back().name == "Quill");  // by first join
 		// a window cuts the spans
-		std::vector<attendee_t>	late = Roster_Attendance(events, 2400, 2800, 3500);
-		CHECK(late.size() == 4 && late[0].seconds == 100);		// Brakka: 2400..2500
+		std::vector<attendee_t> late = Roster_Attendance(events, 2400, 2800, 3500);
+		CHECK(late.size() == 4 && late[0].seconds == 100);  // Brakka: 2400..2500
 	}
 
 	// experience and AA rates
 	{
-		exp_tracker_t	exp;
-		auto	line = [&](const char *body, time_t when) { Exp_Line(&exp, body, (int)strlen(body), when); };
+		exp_tracker_t exp;
+		auto line = [&] (const char *body, time_t when)
+		{ Exp_Line(&exp, body, (int)strlen(body), when); };
 		line("You gain party experience (with a bonus)!", 1000);
 		line("You gained raid experience (with a bonus)! (0.250%)", 1600);
 		line("You have gained an ability point!  You now have 1 ability point.", 1800);
@@ -1143,98 +1147,98 @@ void TestTriggers ()
 		line("You have gained an ability point!  You now have 2 ability points.", 2400);
 		line("Tumbly experiences a mystical transvergence.", 2500);
 		line("You regain some experience from resurrection. (5%)", 2600);
-		exp_stats_t	stats = Exp_Stats(exp, 3400);		// 40 minutes in, still playing
+		exp_stats_t stats = Exp_Stats(exp, 3400);  // 40 minutes in, still playing
 		CHECK(stats.gains == 3 && stats.percent_shown == 1 && stats.percent > 0.249 && stats.percent < 0.251);
 		CHECK(stats.aa == 2 && exp.aa_banked == 2 && stats.minutes_per_aa == 10.0 && stats.next_aa_in == -400);
 		CHECK(stats.hours > 0.666 && stats.hours < 0.667 && stats.gains_per_hour > 4.49 && stats.gains_per_hour < 4.51 && !stats.away);
 		CHECK(Exp_Stats(exp, 2600 + SESSION_GAP).away && Exp_Stats(exp, 2600 + SESSION_GAP).hours < 0.5);
-		line("You gain experience!", 2600 + SESSION_GAP + 10);		// back after time away: new session
+		line("You gain experience!", 2600 + SESSION_GAP + 10);  // back after time away: new session
 		CHECK(Exp_Stats(exp, 2600 + SESSION_GAP + 20).gains == 1);
 	}
 
 	// spawn timers: learned from the shortest gap, typed ones kept, old lines ignored
 	{
-		spawn_table_t	spawns;
+		spawn_table_t spawns;
 		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 10000);
 		CHECK(spawns.spawns.size() == 1 && spawns.spawns.begin()->second.respawn == 0);
-		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 10000 + 1505);		// 25:05 later
-		spawn_t	&seru = spawns.spawns[Spawn_Key("sanctus seru", "lord inquisitor seru")];
+		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 10000 + 1505);  // 25:05 later
+		spawn_t &seru = spawns.spawns[Spawn_Key("sanctus seru", "lord inquisitor seru")];
 		CHECK(seru.respawn == 1500 && seru.kills == 2);
-		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 11505 + 1300);		// quicker: learned down
+		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 11505 + 1300);  // quicker: learned down
 		CHECK(seru.respawn == 1300);
-		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 12805 + 60);		// too short: a second one up
+		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 12805 + 60);  // too short: a second one up
 		CHECK(seru.respawn == 1300 && seru.kills == 4);
-		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 11000);			// re-read old line
+		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 11000);  // re-read old line
 		CHECK(seru.kills == 4);
-		long	left;
+		long left;
 		CHECK(Spawn_Left(seru, 12865 + 1000, &left) && left == 300);
 		seru.respawn = 2400;
 		seru.by_hand = true;
 		Spawn_Kill(&spawns, "Sanctus Seru", "Lord Inquisitor Seru", 12865 + 1500);
 		CHECK(seru.respawn == 2400);
-		Spawn_Kill(&spawns, "Ssraeshza Temple", "Lord Inquisitor Seru", 20000);		// other zone, own timer
+		Spawn_Kill(&spawns, "Ssraeshza Temple", "Lord Inquisitor Seru", 20000);  // other zone, own timer
 		CHECK(spawns.spawns.size() == 2);
 
 		CHECK(Spawn_ParseTime("6:40") == 400 && Spawn_ParseTime("18") == 1080 && Spawn_ParseTime("1:02:00") == 3720);
 		CHECK(Spawn_ParseTime("90s") == 90 && Spawn_ParseTime("2m:10s") == 130 && Spawn_ParseTime("soon") == 0);
 		CHECK(Spawn_FormatTime(400) == "6:40" && Spawn_FormatTime(3720) == "1:02:00");
 
-		char	path[] = "/tmp/eqlp_spawns_XXXXXX";
-		int		handle = mkstemp(path);
+		char path[] = "/tmp/eqlp_spawns_XXXXXX";
+		int handle = mkstemp(path);
 		close(handle);
 		CHECK(Spawn_Save(&spawns, path));
-		spawn_table_t	loaded;
+		spawn_table_t loaded;
 		CHECK(Spawn_Load(&loaded, path) && loaded.spawns.size() == 2);
-		const spawn_t	&back = loaded.spawns[Spawn_Key("Sanctus Seru", "Lord Inquisitor Seru")];
+		const spawn_t &back = loaded.spawns[Spawn_Key("Sanctus Seru", "Lord Inquisitor Seru")];
 		CHECK(back.respawn == 2400 && back.by_hand && back.last_kill == 14365 && back.kills == 5 && back.zone == "Sanctus Seru");
 		remove(path);
 	}
 
 	// records are found by time, with an hour of slack for clock steps
 	{
-		record_store_t	store;
+		record_store_t store;
 		for (time_t when : { 1000, 2000, 5000, 9000, 9000, 20000 })
 		{
-			event_record_t	record = {};
+			event_record_t record = {};
 			record.when = when;
 			store.events.push_back(record);
 		}
-		CHECK(store.First(9000) == 3 && store.First(6000) == 2);		// 6000 reaches back an hour, to 5000
+		CHECK(store.First(9000) == 3 && store.First(6000) == 2);  // 6000 reaches back an hour, to 5000
 		CHECK(store.First(20000) == 5);
 		CHECK(store.First(99999) == store.events.size());
-		CHECK(store.Name(12345).empty());		// an id from an older store reads as ""
+		CHECK(store.Name(12345).empty());  // an id from an older store reads as ""
 		CHECK(record_store_t::Past(store.events[5], 10000) && !record_store_t::Past(store.events[4], 9000));
 	}
 
 	// a {m,n} count isn't text the line must hold
-	trigger_t	counted;
+	trigger_t counted;
 	counted.pattern = "^Go \\w{1,30}$";
 	counted.regex = true;
 	CHECK(Trig_Test(counted, "Tester", "Go home").matched);
 
 	// a bad regex is reported, not fatal
-	trigger_t	bad;
+	trigger_t bad;
 	bad.pattern = "(oops";
 	bad.regex = true;
-	trigger_test_t	t = Trig_Test(bad, "Tester", "x");
+	trigger_test_t t = Trig_Test(bad, "Tester", "x");
 	CHECK(!t.error.empty());
 
 	// save and load keep every field
-	char	path[] = "/tmp/eqlp_triggers_XXXXXX";
-	int		fd = mkstemp(path);
+	char path[] = "/tmp/eqlp_triggers_XXXXXX";
+	int fd = mkstemp(path);
 	close(fd);
 	CHECK(Trig_Save(e->triggers, path));
-	std::vector<trigger_t>	back;
+	std::vector<trigger_t> back;
 	CHECK(Trig_Load(&back, path));
 	CHECK_EQ(back.size(), e->triggers.size());
 
 	// Windows line breaks in imported text survive a save and load
 	{
-		std::vector<trigger_t>	crlf(1);
+		std::vector<trigger_t> crlf(1);
 		crlf[0].name = "crlf";
 		crlf[0].comments = "line one\r\nline two";
 		CHECK(Trig_Save(crlf, path));
-		std::vector<trigger_t>	crlf_back;
+		std::vector<trigger_t> crlf_back;
 		CHECK(Trig_Load(&crlf_back, path));
 		CHECK(crlf_back.size() == 1 && crlf_back[0].comments == "line one\r\nline two");
 		CHECK(Trig_Save(e->triggers, path));
@@ -1246,11 +1250,11 @@ void TestTriggers ()
 		CHECK_EQ(back[0].display, "${S}: {S1}");
 	}
 	{
-		std::vector<trigger_t>	with_previous(1);
+		std::vector<trigger_t> with_previous(1);
 		with_previous[0].previous_pattern = "^(?<who>\\w+) roars";
 		with_previous[0].previous_regex = true;
 		CHECK(Trig_Save(with_previous, path));
-		std::vector<trigger_t>	loaded;
+		std::vector<trigger_t> loaded;
 		CHECK(Trig_Load(&loaded, path));
 		CHECK(loaded.size() == 1 && loaded[0].previous_pattern == "^(?<who>\\w+) roars" && loaded[0].previous_regex);
 		CHECK(Trig_Save(e->triggers, path));
@@ -1263,8 +1267,8 @@ void TestTriggers ()
 void TestImport ()
 {
 	printf("import\n");
-	json_t		j;
-	std::string	err;
+	json_t j;
+	std::string err;
 	CHECK(Json_Parse("{\"a\":[1,2,{\"b\":\"x\\u00e9\"}],\"t\":true}", 37, &j, &err));
 	CHECK_EQ(j.Get("a").items.size(), (size_t)3);
 	CHECK_EQ(j.Get("a").items[2].Get("b").Str(), "x\xc3\xa9");
@@ -1272,24 +1276,24 @@ void TestImport ()
 	CHECK(!Json_Parse("{\"a\":", 5, &j, &err));
 
 	// an EQLogParser export: Triggers / Triggers / Raids / Boss -> trigger
-	const char	*pack =
+	const char *pack =
 		"[{\"Name\":\"Triggers\",\"Nodes\":[{\"Name\":\"Triggers\",\"Nodes\":[{\"Name\":\"Raids\",\"Nodes\":[{\"Name\":\"Boss\",\"Nodes\":["
 		"{\"Name\":\"AE\",\"Nodes\":[],\"TriggerData\":{\"Pattern\":\"Boss begins casting AE.\",\"UseRegex\":false,"
 		"\"TextToSpeak\":\"AE\",\"TimerType\":1,\"DurationSeconds\":30,\"AltTimerName\":\"next AE\",\"TriggerAgainOption\":2,"
 		"\"EndEarlyPattern\":\"Boss has died\",\"EndUseRegex\":false,\"Priority\":1}}]}]}]}]}]";
-	char	path[] = "/tmp/eqlp_pack_XXXXXX";
-	int		fd = mkstemp(path);
+	char path[] = "/tmp/eqlp_pack_XXXXXX";
+	int fd = mkstemp(path);
 	close(fd);
-	gzFile	gz = gzopen(path, "wb");
+	gzFile gz = gzopen(path, "wb");
 	gzwrite(gz, pack, (unsigned)strlen(pack));
 	gzclose(gz);
 
-	trigger_import_t	r;
+	trigger_import_t r;
 	CHECK(Trig_Import(path, &r));
 	CHECK_EQ(r.triggers.size(), (size_t)1);
 	if (r.triggers.size() == 1)
 	{
-		const trigger_t	&t = r.triggers[0];
+		const trigger_t &t = r.triggers[0];
 		CHECK_EQ(t.group, "Raids / Boss");
 		CHECK(!t.enabled);
 		CHECK_EQ(t.timer_seconds, 30.0f);
@@ -1300,7 +1304,7 @@ void TestImport ()
 	unlink(path);
 
 	// a GINA package (made up): nested folders, flags, timers, CDATA, entities
-	trigger_import_t	gina;
+	trigger_import_t gina;
 	CHECK(Trig_Import((fixtures + "/test_pack.gtp").c_str(), &gina));
 	CHECK_EQ(gina.triggers.size(), (size_t)2);
 	CHECK_EQ(gina.missing_sounds, 1);
@@ -1319,7 +1323,7 @@ void TestImport ()
 			CHECK_EQ(trigger.timer_again, (int)TIMER_RESTART);
 			CHECK_EQ(trigger.warning_seconds, 5.0f);
 			CHECK_EQ(trigger.warning_speak, "AE soon");
-			CHECK_EQ(trigger.warning_display, "");		// UseText was False
+			CHECK_EQ(trigger.warning_display, "");  // UseText was False
 			CHECK_EQ(trigger.end_display, "AE now");
 			CHECK(trigger.end_early.size() == 2 && trigger.end_early[1].regex);
 		}
@@ -1328,28 +1332,28 @@ void TestImport ()
 			CHECK_EQ(trigger.group, "Raids");
 			CHECK_EQ(trigger.pattern, "^(?<who>\\w+) tells you, '(.+)'$");
 			CHECK(trigger.regex);
-			CHECK_EQ(trigger.speak, "");				// UseTextToVoice was False
+			CHECK_EQ(trigger.speak, "");  // UseTextToVoice was False
 			CHECK(Trig_Test(trigger, "Tester", "Fennick tells you, 'hi'").display == "Tell: Fennick");
 		}
 	}
 
 	// a bare ShareData.xml saved as UTF-16 (GINA does that)
 	{
-		const char	*xml = "<SharedData><TriggerGroups><TriggerGroup><Name>Solo</Name><Triggers><Trigger>"
-			"<Name>Rez</Name><TriggerText>{S} is trying to resurrect you</TriggerText><UseText>True</UseText>"
-			"<DisplayText>rez from {S}</DisplayText><TimerType>NoTimer</TimerType></Trigger></Triggers>"
-			"</TriggerGroup></TriggerGroups></SharedData>";
-		std::string	utf16 = "\xFF\xFE";
+		const char *xml = "<SharedData><TriggerGroups><TriggerGroup><Name>Solo</Name><Triggers><Trigger>"
+						  "<Name>Rez</Name><TriggerText>{S} is trying to resurrect you</TriggerText><UseText>True</UseText>"
+						  "<DisplayText>rez from {S}</DisplayText><TimerType>NoTimer</TimerType></Trigger></Triggers>"
+						  "</TriggerGroup></TriggerGroups></SharedData>";
+		std::string utf16 = "\xFF\xFE";
 		for (const char *ch = xml; *ch; ch++)
 		{
 			utf16 += *ch;
 			utf16 += '\0';
 		}
-		char	xml_path[] = "/tmp/eqlp_gina_XXXXXX";
-		int		xml_fd = mkstemp(xml_path);
+		char xml_path[] = "/tmp/eqlp_gina_XXXXXX";
+		int xml_fd = mkstemp(xml_path);
 		CHECK(write(xml_fd, utf16.data(), utf16.size()) == (ssize_t)utf16.size());
 		close(xml_fd);
-		trigger_import_t	bare;
+		trigger_import_t bare;
 		CHECK(Trig_Import(xml_path, &bare));
 		CHECK(bare.triggers.size() == 1 && bare.triggers[0].display == "rez from {S}" && bare.triggers[0].group == "Solo");
 		unlink(xml_path);
@@ -1359,14 +1363,14 @@ void TestImport ()
 void TestSpells ()
 {
 	printf("spells\n");
-	spell_db_t	db;
+	spell_db_t db;
 	CHECK(Spells_Load(&db, fixtures + "/eq"));
 	CHECK_EQ(Spells_EqDirFromLog("/a/b/Logs/eqlog_x_y.txt"), "/a/b");
-	auto	wolf = db.by_name.find("test wolf");
+	auto wolf = db.by_name.find("test wolf");
 	CHECK(wolf != db.by_name.end());
 	if (wolf != db.by_name.end())
 	{
-		const spell_info_t	&s = db.spells[wolf->second[0]];
+		const spell_info_t &s = db.spells[wolf->second[0]];
 		CHECK_EQ(s.seconds, 2160);
 		CHECK(s.beneficial);
 		CHECK_EQ(s.class_mask, (uint16_t)((1 << CLASS_RNG) | (1 << CLASS_DRU) | (1 << CLASS_SHM) | (1 << CLASS_BST)));
@@ -1374,14 +1378,14 @@ void TestSpells ()
 	}
 	CHECK(db.by_land.count("You are test mesmerized."));
 	CHECK(db.by_fade.count("The test wolf leaves you."));
-	CHECK(!db.by_land.count(""));		// instant spells don't land
+	CHECK(!db.by_land.count(""));  // instant spells don't land
 }
 
 // feeds lines through the app's own hooks (no triggers here)
 void Feed (const char *body, int second, int minute = 0)
 {
-	std::string	line = Line(body, second, minute) + "\n";
-	log_event_t	ev;
+	std::string line = Line(body, second, minute) + "\n";
+	log_event_t ev;
 	Log_ParseLine(line.c_str(), (int)line.size(), &ev);
 	Buffs_Line(line.c_str(), (int)line.size(), ev, true);
 	Class_Line(line.c_str(), (int)line.size(), ev);
@@ -1401,7 +1405,7 @@ void TestBuffs ()
 	Feed("You begin casting Test Wolf.", 0);
 	Feed("You feel the spirit of the test wolf.", 0);
 	CHECK(active_buffs.size() == 1 && active_buffs[0].name == "Test Wolf");
-	CHECK(Buffs_Prefs()["Test Wolf"].speak);		// a long buff warns by default
+	CHECK(Buffs_Prefs()["Test Wolf"].speak);  // a long buff warns by default
 	Feed("The test wolf leaves you.", 30);
 	CHECK(active_buffs.empty());
 
@@ -1410,7 +1414,7 @@ void TestBuffs ()
 	Feed("A test guard has been test mesmerized.", 2, 5);
 	Feed("Bob has been test mesmerized.", 3, 5);
 	CHECK(target_timers.size() == 1 && target_timers[0].target == "a test guard");
-	CHECK(Buffs_TargetPrefs()["Test Mez"].warn);	// detrimental on a mob warns
+	CHECK(Buffs_TargetPrefs()["Test Mez"].warn);  // detrimental on a mob warns
 	Feed("Your Test Mez spell has worn off of a test guard.", 20, 5);
 	CHECK(target_timers.empty());
 
@@ -1436,9 +1440,10 @@ void TestBuffs ()
 void TestBuffCasters ()
 {
 	printf("own buffs\n");
-	Buffs_Init(fixtures + "/eq/Logs/eqlog_Tester_testserver.txt");		// fresh: no casts from other tests
+	Buffs_Init(fixtures + "/eq/Logs/eqlog_Tester_testserver.txt");  // fresh: no casts from other tests
 	active_buffs.clear();
-	auto	length = [] { return active_buffs.empty() ? -1 : (int)(active_buffs.back().end - active_buffs.back().start); };
+	auto length = []
+	{ return active_buffs.empty() ? -1 : (int)(active_buffs.back().end - active_buffs.back().start); };
 
 	// someone else's buff on you: no timer (a trigger can time it)
 	Feed("Druey begins casting Test Wolf.", 0, 0);
@@ -1452,7 +1457,7 @@ void TestBuffCasters ()
 	Feed("You begin casting Test Wolf.", 0, 3);
 	Feed("You feel the spirit of the test wolf.", 3, 3);
 	CHECK_EQ(length(), Buffs_DataLength("Test Wolf"));
-	Feed("The test wolf leaves you.", 3, 13);						// ran short
+	Feed("The test wolf leaves you.", 3, 13);  // ran short
 	CHECK(active_buffs.empty());
 	Feed("You begin casting Test Wolf.", 0, 14);
 	Feed("You feel the spirit of the test wolf.", 3, 14);
@@ -1464,20 +1469,21 @@ void TestBuffCasters ()
 	CHECK(!active_buffs.empty() && active_buffs.back().name == "Test Stance Discipline");
 	CHECK_EQ(length(), 30);
 	CHECK(!Buffs_DiscMarks().empty() && Buffs_DiscMarks().back().name == "Test Stance Discipline");
-	size_t	marks_before = Buffs_DiscMarks().size();
+	size_t marks_before = Buffs_DiscMarks().size();
 	Feed("You begin casting Test Wolf.", 1, 20);
 	Feed("You feel the spirit of the test wolf.", 2, 20);
-	CHECK_EQ(Buffs_DiscMarks().size(), marks_before);		// a cast buff isn't a discipline mark
+	CHECK_EQ(Buffs_DiscMarks().size(), marks_before);  // a cast buff isn't a discipline mark
 	Feed("Your test stance fades.", 30, 20);
 	CHECK(active_buffs.size() == 1 && active_buffs[0].name == "Test Wolf");
 	active_buffs.clear();
 
 	// your spells on others: always the spell file's 24 s
-	auto	mez_length = [] { return target_timers.empty() ? -1 : (int)(target_timers.back().end - target_timers.back().start); };
+	auto mez_length = []
+	{ return target_timers.empty() ? -1 : (int)(target_timers.back().end - target_timers.back().start); };
 	Feed("You begin casting Test Mez.", 0, 52);
 	Feed("A test guard has been test mesmerized.", 2, 52);
 	CHECK_EQ(mez_length(), 24);
-	Feed("Your Test Mez spell has worn off of a test guard.", 32, 52);		// ran 30 s
+	Feed("Your Test Mez spell has worn off of a test guard.", 32, 52);  // ran 30 s
 	Feed("You begin casting Test Mez.", 0, 53);
 	Feed("A test guard has been test mesmerized.", 2, 53);
 	CHECK_EQ(mez_length(), 24);
@@ -1489,7 +1495,7 @@ void TestClasses ()
 	printf("classes\n");
 	Feed("Druey begins casting Test Wolf.", 0, 10);
 	Feed("Druey begins casting Test Wolf.", 1, 10);
-	CHECK_EQ(Class_Of("Druey"), -1);		// four classes share it: not sure yet
+	CHECK_EQ(Class_Of("Druey"), -1);  // four classes share it: not sure yet
 	Feed("Enchy begins casting Test Mez.", 2, 10);
 	Feed("Enchy begins casting Test Mez.", 3, 10);
 	CHECK_EQ(Class_Of("Enchy"), (int)CLASS_ENC);
@@ -1508,23 +1514,23 @@ void TestClasses ()
 void TestShare ()
 {
 	printf("share\n");
-	fight_t	f;
+	fight_t f;
 	f.name = "Big Boss";
 	f.start = 0;
 	f.end = 59;
 	for (int i = 0; i < 40; i++)
 	{
-		combatant_t	&c = f.people["Player" + std::to_string(i)];
+		combatant_t &c = f.people["Player" + std::to_string(i)];
 		c.dmg_melee = 10000 - i * 100;
 	}
 	f.people["Big Boss"].is_npc = true;
-	std::string	line = Share_ChatLine(f, MODE_DAMAGE, 200);
+	std::string line = Share_ChatLine(f, MODE_DAMAGE, 200);
 	CHECK(line.size() <= 200);
 	CHECK(line.rfind("Big Boss 1:00 |", 0) == 0);
 	CHECK(line.find("1. Player0 ") != std::string::npos);
 	for (char c : line)
 		CHECK((unsigned char)c >= 32 && (unsigned char)c < 127);
-	std::string	table = Share_Table(f, MODE_DAMAGE);
+	std::string table = Share_Table(f, MODE_DAMAGE);
 	CHECK(table.find("Rank\tName\tDamage") != std::string::npos);
 }
 
@@ -1533,12 +1539,12 @@ void TestHistory ()
 	printf("history\n");
 
 	// write a fight and read it back
-	fight_t	a;
+	fight_t a;
 	a.name = "Big Boss";
 	a.start = 1000;
 	a.end = 1059;
 	a.killed = true;
-	combatant_t	&p = a.people["Bob"];
+	combatant_t &p = a.people["Bob"];
 	p.dmg_melee = 600;
 	p.max_hit = 90;
 	p.max_hit_with = "slash";
@@ -1550,16 +1556,16 @@ void TestHistory ()
 	p.damage_by["slash"] = { 600, 10, 2, 90 };
 	a.people["Big Boss"].is_npc = true;
 
-	char	path[] = "/tmp/eqlp_fight_XXXXXX";
-	int		fd = mkstemp(path);
-	FILE	*f = fdopen(fd, "w+");
+	char path[] = "/tmp/eqlp_fight_XXXXXX";
+	int fd = mkstemp(path);
+	FILE *f = fdopen(fd, "w+");
 	CHECK(f != nullptr);
 	if (!f)
 		return;
 	Fight_Write(f, a);
 	Fight_Write(f, a);
 	rewind(f);
-	fight_t	b;
+	fight_t b;
 	CHECK(Fight_Read(f, &b));
 	CHECK_EQ(b.name, "Big Boss");
 	CHECK(b.killed && b.start == 1000 && b.end == 1059);
@@ -1577,36 +1583,36 @@ void TestHistory ()
 	unlink(path);
 
 	// combining: 60 s + 30 s fights 10 min apart average over 90 s, not the span
-	fight_t	c = a;
+	fight_t c = a;
 	c.start = 1600;
 	c.end = 1629;
-	std::vector<const fight_t *>	two = { &a, &c };
-	fight_t	both = Fight_Merge(two);
+	std::vector<const fight_t *> two = { &a, &c };
+	fight_t both = Fight_Merge(two);
 	CHECK_EQ(both.Seconds(), 90);
 	CHECK_EQ(both.people["Bob"].dmg_melee, 1200);
 	// overlapping fights (adds) count their shared time once
-	fight_t	add = a;
+	fight_t add = a;
 	add.start = 1030;
 	add.end = 1079;
-	std::vector<const fight_t *>	overlap = { &a, &add };
+	std::vector<const fight_t *> overlap = { &a, &add };
 	CHECK_EQ(Fight_Merge(overlap).Seconds(), 80);
 
 	// a block cut short by a crash is skipped; the fights around it still read
 	{
-		char	cut_path[] = "/tmp/eqlp_cut_XXXXXX";
-		int		cut_fd = mkstemp(cut_path);
-		FILE	*cut = fdopen(cut_fd, "w+");
+		char cut_path[] = "/tmp/eqlp_cut_XXXXXX";
+		int cut_fd = mkstemp(cut_path);
+		FILE *cut = fdopen(cut_fd, "w+");
 		CHECK(cut != nullptr);
 		if (!cut)
 			return;
 		Fight_Write(cut, a);
-		fprintf(cut, "F\t5000\t5100\t0\tHalf Written\nP\tGhost\t0\t1\n");		// no "E"
+		fprintf(cut, "F\t5000\t5100\t0\tHalf Written\nP\tGhost\t0\t1\n");  // no "E"
 		Fight_Write(cut, c);
-		fprintf(cut, "F\t6000\t6100\t0\tBad Line\nP\tShort\t1\nE\n");			// damaged, then "E"
+		fprintf(cut, "F\t6000\t6100\t0\tBad Line\nP\tShort\t1\nE\n");  // damaged, then "E"
 		Fight_Write(cut, a);
 		rewind(cut);
-		int			read = 0;
-		fight_t		fight;
+		int read = 0;
+		fight_t fight;
 		while (Fight_Read(cut, &fight))
 		{
 			read++;
@@ -1620,18 +1626,18 @@ void TestHistory ()
 
 	// history: reading the same log again (a second session) keeps one copy
 	// of each fight
-	std::string	log = fixtures + "/eq/Logs/eqlog_Tester_testserver.txt";
-	session_t	*first = new session_t();
+	std::string log = fixtures + "/eq/Logs/eqlog_Tester_testserver.txt";
+	session_t *first = new session_t();
 	Session_Open(first, log.c_str(), "");
 	Fight_Tick(&first->log, 0, true);
 	History_Sync(first);
-	session_t	*second = new session_t();
+	session_t *second = new session_t();
 	Session_Open(second, log.c_str(), "");
 	Fight_Tick(&second->log, 0, true);
 	History_Sync(second);
-	const std::vector<std::string>	&days = History_Days();
+	const std::vector<std::string> &days = History_Days();
 	CHECK(!days.empty() && days[0] == "2026-11-28");
-	size_t	fights_saved = 0;
+	size_t fights_saved = 0;
 	if (!days.empty())
 	{
 		fights_saved = History_Day(days[0]).size();
@@ -1640,10 +1646,10 @@ void TestHistory ()
 	}
 
 	// a live read split a fight in two; a re-read sees one: no damage twice
-	session_t	*split = new session_t();
+	session_t *split = new session_t();
 	split->opens = 1;
-	fight_t		boss = second->log.done.back();		// Big Boss, 20:00:10..14
-	fight_t		half = boss;
+	fight_t boss = second->log.done.back();  // Big Boss, 20:00:10..14
+	fight_t half = boss;
 	half.end = boss.start + 1;
 	split->log.done = { half };
 	History_Sync(split);
@@ -1651,9 +1657,9 @@ void TestHistory ()
 		CHECK_EQ(History_Day(days[0]).size(), fights_saved);
 
 	// the same mob again the second the last one died (back to back pulls) is a new fight
-	session_t	*next_pull = new session_t();
+	session_t *next_pull = new session_t();
 	next_pull->opens = 1;
-	fight_t		again = boss;
+	fight_t again = boss;
 	again.start = boss.end;
 	again.end = boss.end + 3;
 	next_pull->log.done = { again };
@@ -1662,7 +1668,7 @@ void TestHistory ()
 		CHECK_EQ(History_Day(days[0]).size(), fights_saved + 1);
 
 	// a reopened log drops picks that would point at other fights
-	view_t	view = {};
+	view_t view = {};
 	view.pick = -1;
 	View_Update(&view, first);
 	view.picks = { 0, 1 };
@@ -1683,44 +1689,44 @@ void TestHistory ()
 // optional: a real log, melee total vs a plain text count
 void TestSample ()
 {
-	const char	*sample = getenv("EQLP_SAMPLE");
-	const char	*player = getenv("EQLP_SAMPLE_PLAYER");
+	const char *sample = getenv("EQLP_SAMPLE");
+	const char *player = getenv("EQLP_SAMPLE_PLAYER");
 	if (!sample || !player)
 		return;
 	printf("sample log %s\n", sample);
 	Log_SetPlayer(player);
 
 	// count "You <verb> X for N points of damage." by hand
-	FILE	*f = fopen(sample, "r");
+	FILE *f = fopen(sample, "r");
 	CHECK(f != nullptr);
 	if (!f)
 		return;
-	long long	by_hand = 0;
-	char		buf[1024];
+	long long by_hand = 0;
+	char buf[1024];
 	while (fgets(buf, sizeof(buf), f))
 	{
-		const char	*body = buf + 27;
-		const char	*end = strstr(body, " points of damage.");
-		const char	*point = strstr(body, " point of damage.");
+		const char *body = buf + 27;
+		const char *end = strstr(body, " points of damage.");
+		const char *point = strstr(body, " point of damage.");
 		if (strncmp(body, "You ", 4) || !strncmp(body, "You have taken", 14) || (!end && !point))
 			continue;
 		if (strstr(body, " damage by ") || strstr(body, "non-melee"))
 			continue;
-		const char	*num = end ? end : point;
+		const char *num = end ? end : point;
 		while (num > body && num[-1] >= '0' && num[-1] <= '9')
 			num--;
 		by_hand += atoll(num);
 	}
 	fclose(f);
 
-	session_t	*s = new session_t();
+	session_t *s = new session_t();
 	Session_Open(s, sample, "");
 	Log_SetPlayer(player);
 	Fight_Tick(&s->log, 0, true);
-	long long	parsed = 0;
+	long long parsed = 0;
 	for (const fight_t &fight : s->log.done)
 	{
-		auto	it = fight.people.find(player);
+		auto it = fight.people.find(player);
 		if (it != fight.people.end())
 			parsed += it->second.dmg_melee;
 	}
@@ -1744,7 +1750,7 @@ int main (int argc, char **argv)
 		fixtures = argv[1];
 
 	// settings go to a throwaway folder
-	char	dir[] = "/tmp/eqlp_tests_XXXXXX";
+	char dir[] = "/tmp/eqlp_tests_XXXXXX";
 	if (!mkdtemp(dir))
 		return 2;
 	setenv("XDG_CONFIG_HOME", dir, 1);
@@ -1764,7 +1770,7 @@ int main (int argc, char **argv)
 	TestHistory();
 	TestSample();
 
-	std::string	cleanup = std::string("rm -r -- '") + dir + "'";
+	std::string cleanup = std::string("rm -r -- '") + dir + "'";
 	if (system(cleanup.c_str()) != 0)
 		printf("note: could not remove %s\n", dir);
 

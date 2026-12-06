@@ -11,29 +11,29 @@
 
 namespace
 {
-const int	RECAP_SECONDS = 10;
-const int	SHOW_SECONDS = 20;
-const int	MOST_LINES = 8;
+const int RECAP_SECONDS = 10;
+const int SHOW_SECONDS = 20;
+const int MOST_LINES = 8;
 
 struct recap_line_t
 {
-	time_t		when = 0;
-	std::string	text;
-	bool		heal = false;
+	time_t when = 0;
+	std::string text;
+	bool heal = false;
 };
 
 struct recap_t
 {
-	time_t		died = 0;
-	uint64_t	until_ms = 0;
-	bool		built = false;
-	std::string	killer;
-	int64_t		taken = 0, healed = 0;
-	std::vector<recap_line_t>	lines;		// newest first
-	std::string	worst;					// "Emperor Ssraeshza 4,120 (62%)"
+	time_t died = 0;
+	uint64_t until_ms = 0;
+	bool built = false;
+	std::string killer;
+	int64_t taken = 0, healed = 0;
+	std::vector<recap_line_t> lines;  // newest first
+	std::string worst;  // "Emperor Ssraeshza 4,120 (62%)"
 };
 
-recap_t	recap;
+recap_t recap;
 
 bool IsDamage (uint8_t type)
 {
@@ -43,20 +43,20 @@ bool IsDamage (uint8_t type)
 // walks back from the newest record over the seconds before the death
 void Build (const session_t *session)
 {
-	const record_store_t	&store = session->log.records;
-	std::string				you = Log_Player();
-	std::map<std::string, int64_t>	by_attacker;
+	const record_store_t &store = session->log.records;
+	std::string you = Log_Player();
+	std::map<std::string, int64_t> by_attacker;
 	for (size_t index = store.events.size(); index-- > 0;)
 	{
-		const event_record_t	&record = store.events[index];
+		const event_record_t &record = store.events[index];
 		if (record.when > recap.died)
 			continue;
 		if (record.when < recap.died - RECAP_SECONDS)
 			break;
 		if (store.Name(record.target) != you)
 			continue;
-		std::string	source = record.source ? store.Name(record.source) : std::string("?");
-		std::string	what = record.spell ? store.Name(record.spell) : std::string();
+		std::string source = record.source ? store.Name(record.source) : std::string("?");
+		std::string what = record.spell ? store.Name(record.spell) : std::string();
 		if (IsDamage(record.type) && record.amount > 0)
 		{
 			recap.taken += record.amount;
@@ -73,11 +73,12 @@ void Build (const session_t *session)
 		else if (record.type == EV_DEATH && recap.killer.empty() && record.source)
 			recap.killer = source;
 	}
-	auto	worst = std::max_element(by_attacker.begin(), by_attacker.end(),
-		[](const auto &a, const auto &b) { return a.second < b.second; });
+	auto worst = std::max_element(by_attacker.begin(), by_attacker.end(),
+		[] (const auto &a, const auto &b)
+		{ return a.second < b.second; });
 	if (worst != by_attacker.end() && recap.taken > 0)
 	{
-		char	share[32];
+		char share[32];
 		snprintf(share, sizeof(share), " (%d%%)", (int)(100 * worst->second / recap.taken));
 		recap.worst = worst->first + " " + Fmt_Num((double)worst->second) + share;
 	}
@@ -98,11 +99,11 @@ void DeathRecap_Line (const log_event_t &event, bool live)
 // your last death in the open log, or a sample when there is none
 void DeathRecap_ShowLast (const session_t *session)
 {
-	const record_store_t	&store = session->log.records;
-	std::string				you = Log_Player();
+	const record_store_t &store = session->log.records;
+	std::string you = Log_Player();
 	for (size_t index = store.events.size(); index-- > 0;)
 	{
-		const event_record_t	&record = store.events[index];
+		const event_record_t &record = store.events[index];
 		if (record.type == EV_DEATH && store.Name(record.target) == you)
 		{
 			recap = recap_t();
@@ -130,10 +131,10 @@ bool DeathRecap_Draw (const session_t *session, float width)
 		return false;
 	if (!recap.built)
 		Build(session);
-	ImDrawList	*draw = ImGui::GetWindowDrawList();
-	ImVec2		top = ImGui::GetCursorScreenPos();
-	int			lines = 2 + (int)recap.lines.size() + (recap.worst.empty() ? 0 : 1);
-	float		height = lines * ImGui::GetTextLineHeightWithSpacing() + 8;
+	ImDrawList *draw = ImGui::GetWindowDrawList();
+	ImVec2 top = ImGui::GetCursorScreenPos();
+	int lines = 2 + (int)recap.lines.size() + (recap.worst.empty() ? 0 : 1);
+	float height = lines * ImGui::GetTextLineHeightWithSpacing() + 8;
 	draw->AddRectFilled(top, ImVec2(top.x + width, top.y + height), IM_COL32(40, 0, 0, 170), 4.0f);
 	draw->AddRect(top, ImVec2(top.x + width, top.y + height), IM_COL32(200, 60, 50, 220), 4.0f);
 	ImGui::SetCursorScreenPos(ImVec2(top.x + 6, top.y + 4));

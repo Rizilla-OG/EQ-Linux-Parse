@@ -23,21 +23,21 @@ enum json_type_t
 
 struct json_t
 {
-	json_type_t	type = JSON_NULL;
-	bool		boolean = false;
-	double		number = 0;
-	std::string	text;
-	std::vector<json_t>							items;		// array
-	std::vector<std::pair<std::string, json_t>>	members;	// object, in file order
+	json_type_t type = JSON_NULL;
+	bool boolean = false;
+	double number = 0;
+	std::string text;
+	std::vector<json_t> items;  // array
+	std::vector<std::pair<std::string, json_t>> members;  // object, in file order
 
-	const json_t	&Get (const char *key) const;
-	const std::string	&Str () const	{ return text; }
-	double		Num () const			{ return type == JSON_NUMBER ? number : 0; }
-	bool		Bool () const			{ return type == JSON_BOOL ? boolean : type == JSON_NUMBER && number != 0; }
+	const json_t &Get (const char *key) const;
+	const std::string &Str () const { return text; }
+	double Num () const { return type == JSON_NUMBER ? number : 0; }
+	bool Bool () const { return type == JSON_BOOL ? boolean : type == JSON_NUMBER && number != 0; }
 };
 
 // false (and *error set) on malformed input
-bool	Json_Parse (const char *text, size_t len, json_t *out, std::string *error);
+bool Json_Parse (const char *text, size_t len, json_t *out, std::string *error);
 
 // the tree as JSON text again (objects keep their order, two-space indents)
-std::string	Json_Write (const json_t &value);
+std::string Json_Write (const json_t &value);

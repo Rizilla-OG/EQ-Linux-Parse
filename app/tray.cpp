@@ -14,9 +14,9 @@
 
 namespace
 {
-SDL_Tray		*tray;
-SDL_TrayEntry	*lock_entry, *meter_entry, *alerts_entry;
-bool			show_asked;			// "Show EQ-Linux-Parse" was clicked
+SDL_Tray *tray;
+SDL_TrayEntry *lock_entry, *meter_entry, *alerts_entry;
+bool show_asked;  // "Show EQ-Linux-Parse" was clicked
 
 void SDLCALL Show (void *, SDL_TrayEntry *)
 {
@@ -51,7 +51,7 @@ void SDLCALL Quit (void *, SDL_TrayEntry *)
 
 SDL_TrayEntry *Add (SDL_TrayMenu *menu, const char *label, SDL_TrayEntryFlags flags, SDL_TrayCallback callback)
 {
-	SDL_TrayEntry	*entry = SDL_InsertTrayEntryAt(menu, -1, label, flags);
+	SDL_TrayEntry *entry = SDL_InsertTrayEntryAt(menu, -1, label, flags);
 	if (entry && callback)
 		SDL_SetTrayEntryCallback(entry, callback, nullptr);
 	return entry;
@@ -63,9 +63,9 @@ bool Tray_Init ()
 	tray = SDL_CreateTray(App_Icon(), "EQ-Linux-Parse");
 	if (!tray)
 		return false;
-	SDL_TrayMenu	*menu = SDL_CreateTrayMenu(tray);
+	SDL_TrayMenu *menu = SDL_CreateTrayMenu(tray);
 	Add(menu, "Show EQ-Linux-Parse", SDL_TRAYENTRY_BUTTON, Show);
-	Add(menu, nullptr, SDL_TRAYENTRY_BUTTON, nullptr);		// a separator
+	Add(menu, nullptr, SDL_TRAYENTRY_BUTTON, nullptr);  // a separator
 	lock_entry = Add(menu, "Lock overlays", SDL_TRAYENTRY_CHECKBOX, ToggleLock);
 	meter_entry = Add(menu, "DPS meter", SDL_TRAYENTRY_CHECKBOX, ToggleMeter);
 	alerts_entry = Add(menu, "Alerts window", SDL_TRAYENTRY_CHECKBOX, ToggleAlerts);
@@ -85,14 +85,17 @@ bool Tray_Frame ()
 {
 	if (!tray)
 		return false;
-	struct { SDL_TrayEntry *entry; bool on; } checks[] =
-		{ { lock_entry, cfg.overlay_locked }, { meter_entry, cfg.overlay_on }, { alerts_entry, cfg.alerts_on } };
+	struct
+	{
+		SDL_TrayEntry *entry;
+		bool on;
+	} checks[] = { { lock_entry, cfg.overlay_locked }, { meter_entry, cfg.overlay_on }, { alerts_entry, cfg.alerts_on } };
 	for (auto &check : checks)
 	{
 		if (check.entry && SDL_GetTrayEntryChecked(check.entry) != check.on)
 			SDL_SetTrayEntryChecked(check.entry, check.on);
 	}
-	bool	asked = show_asked;
+	bool asked = show_asked;
 	show_asked = false;
 	return asked;
 }

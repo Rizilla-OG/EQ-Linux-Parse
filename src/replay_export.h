@@ -16,14 +16,14 @@
 
 struct replay_look_t
 {
-	std::vector<std::string>	tags;		// per replay player: "ENC" ("" = class not known)
-	std::vector<std::string>	colors;		// per replay player: "#7b54b3"
-	std::string					you;		// the logging character, outlined
-	std::string					when;		// "2026-11-28 20:15:38"
+	std::vector<std::string> tags;  // per replay player: "ENC" ("" = class not known)
+	std::vector<std::string> colors;  // per replay player: "#7b54b3"
+	std::string you;  // the logging character, outlined
+	std::string when;  // "2026-11-28 20:15:38"
 };
 
-bool	Replay_ExportHtml (const replay_t &replay, const record_store_t &store, const replay_look_t &look,
+bool Replay_ExportHtml (const replay_t &replay, const record_store_t &store, const replay_look_t &look,
 	const std::string &path, std::string *error);
 
 // the JSON the page carries (also what the tests read back)
-std::string	Replay_ExportData (const replay_t &replay, const record_store_t &store, const replay_look_t &look);
+std::string Replay_ExportData (const replay_t &replay, const record_store_t &store, const replay_look_t &look);

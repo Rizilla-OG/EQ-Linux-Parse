@@ -19,7 +19,7 @@ void WriteAbilities (FILE *file, char kind, const std::string &who, const std::u
 // splits line at tabs in place; returns how many fields
 int SplitTabs (char *line, char **fields, int most)
 {
-	int	field_count = 0;
+	int field_count = 0;
 	fields[field_count++] = line;
 	for (char *cursor = line; *cursor && field_count < most; cursor++)
 	{
@@ -33,15 +33,15 @@ int SplitTabs (char *line, char **fields, int most)
 }
 
 // fields one "P" line holds: tag, name, 16 numbers and words, the avoids, 4 more
-const int	PERSON_FIELDS = 18 + MISS_ABSORB + 1 + 4;
+const int PERSON_FIELDS = 18 + MISS_ABSORB + 1 + 4;
 
 // one "P" line into its combatant; false when it's cut short
 bool ReadPerson (char **fields, int field_count, fight_t *fight)
 {
 	if (field_count < PERSON_FIELDS)
 		return false;
-	combatant_t	&person = fight->people[fields[1]];
-	int			at = 2;
+	combatant_t &person = fight->people[fields[1]];
+	int at = 2;
 	person.is_npc = atoi(fields[at++]) != 0;
 	person.first_active = (time_t)atoll(fields[at++]);
 	person.last_active = (time_t)atoll(fields[at++]);
@@ -79,8 +79,8 @@ bool ReadAbility (char **fields, int field_count, fight_t *fight, bool heal)
 {
 	if (field_count < 7)
 		return false;
-	combatant_t		&person = fight->people[fields[1]];
-	ability_stats_t	&ability = heal ? person.heals_by[fields[2]] : person.damage_by[fields[2]];
+	combatant_t &person = fight->people[fields[1]];
+	ability_stats_t &ability = heal ? person.heals_by[fields[2]] : person.damage_by[fields[2]];
 	ability.total = atoll(fields[3]);
 	ability.count = atoi(fields[4]);
 	ability.crits = atoi(fields[5]);
@@ -115,14 +115,14 @@ void Fight_Write (FILE *file, const fight_t &fight)
 bool Fight_Read (FILE *file, fight_t *fight)
 {
 	*fight = fight_t();
-	char	line[2048];
-	char	*fields[40];
-	bool	started = false;		// inside a block
-	bool	broken = false;			// that block had a bad line
+	char line[2048];
+	char *fields[40];
+	bool started = false;  // inside a block
+	bool broken = false;  // that block had a bad line
 	while (fgets(line, sizeof(line), file))
 	{
 		line[strcspn(line, "\r\n")] = 0;
-		int	field_count = SplitTabs(line, fields, 40);
+		int field_count = SplitTabs(line, fields, 40);
 		switch (line[0])
 		{
 		case 'F':

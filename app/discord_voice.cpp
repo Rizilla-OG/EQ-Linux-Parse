@@ -33,15 +33,15 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-extern char	**environ;
+extern char **environ;
 
 namespace fs = std::filesystem;
 
 namespace
 {
 // eqlp: Discord's StreamKit overlay app; anyone can sign in with it, no developer app needed
-const char *const	STREAMKIT_CLIENT_ID = "207646673902501888";
-const uint64_t		RETRY_MS = 10000;
+const char *const STREAMKIT_CLIENT_ID = "207646673902501888";
+const uint64_t RETRY_MS = 10000;
 
 enum
 {
@@ -52,51 +52,54 @@ enum
 	OP_PONG = 4,
 };
 
-int							socket_fd = -1;
-uint64_t					next_try_ms;
-std::string					read_buffer;
-std::string					status = "Off";
-std::string					channel_id;		// the voice channel we follow ("" = none)
-std::string					channel_name;
-std::vector<voice_member_t>	members;
+int socket_fd = -1;
+uint64_t next_try_ms;
+std::string read_buffer;
+std::string status = "Off";
+std::string channel_id;  // the voice channel we follow ("" = none)
+std::string channel_name;
+std::vector<voice_member_t> members;
 
 // a curl in the background: the token trade or an avatar download
 struct fetch_t
 {
-	pid_t		pid = -1;
-	int			out_fd = -1;		// stdout, for the token trade
-	std::string	output;
-	std::string	avatar_user;		// "" = token trade
-	std::string	avatar_path;
+	pid_t pid = -1;
+	int out_fd = -1;  // stdout, for the token trade
+	std::string output;
+	std::string avatar_user;  // "" = token trade
+	std::string avatar_path;
 };
-std::vector<fetch_t>	fetches;
+std::vector<fetch_t> fetches;
 
 std::string StateDir ()
 {
-	const char	*xdg = getenv("XDG_STATE_HOME");
-	const char	*home = getenv("HOME");
+	const char *xdg = getenv("XDG_STATE_HOME");
+	const char *home = getenv("HOME");
 	return xdg && *xdg ? std::string(xdg) + "/eq-linux-parse" : std::string(home ? home : ".") + "/.local/state/eq-linux-parse";
 }
 
 std::string AvatarDir ()
 {
-	const char	*xdg = getenv("XDG_CACHE_HOME");
-	const char	*home = getenv("HOME");
+	const char *xdg = getenv("XDG_CACHE_HOME");
+	const char *home = getenv("HOME");
 	return (xdg && *xdg ? std::string(xdg) : std::string(home ? home : ".") + "/.cache") + "/eq-linux-parse/avatars";
 }
 
-std::string TokenPath ()	{ return StateDir() + "/discord_token"; }
+std::string TokenPath ()
+{
+	return StateDir() + "/discord_token";
+}
 
 std::string LoadToken ()
 {
-	FILE	*file = fopen(TokenPath().c_str(), "r");
+	FILE *file = fopen(TokenPath().c_str(), "r");
 	if (!file)
 		return "";
-	char	line[512] = "";
+	char line[512] = "";
 	if (!fgets(line, sizeof(line), file))
 		line[0] = 0;
 	fclose(file);
-	std::string	token = line;
+	std::string token = line;
 	while (!token.empty() && (token.back() == '\n' || token.back() == '\r'))
 		token.pop_back();
 	return token;
@@ -104,19 +107,19 @@ std::string LoadToken ()
 
 void SaveToken (const std::string &token)
 {
-	std::error_code	ec;
+	std::error_code ec;
 	fs::create_directories(StateDir(), ec);
-	int	fd = open(TokenPath().c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+	int fd = open(TokenPath().c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
 	if (fd < 0)
 		return;
-	ssize_t	wrote = write(fd, token.data(), token.size());
+	ssize_t wrote = write(fd, token.data(), token.size());
 	(void)wrote;
 	close(fd);
 }
 
 std::string Quote (const std::string &text)
 {
-	std::string	out = "\"";
+	std::string out = "\"";
 	for (char ch : text)
 	{
 		if (ch == '"' || ch == '\\')
@@ -131,7 +134,8 @@ std::string Quote (const std::string &text)
 bool SafeWord (const std::string &text)
 {
 	return !text.empty() && std::all_of(text.begin(), text.end(),
-		[](char ch) { return isalnum((unsigned char)ch) || ch == '_' || ch == '-' || ch == '.'; });
+								[] (char ch)
+								{ return isalnum((unsigned char)ch) || ch == '_' || ch == '-' || ch == '.'; });
 }
 
 void Disconnect (const char *why)
@@ -151,8 +155,8 @@ void SendFrame (int opcode, const std::string &json)
 {
 	if (socket_fd < 0)
 		return;
-	std::string	frame(8, '\0');
-	const uint32_t	header[2] = { (uint32_t)opcode, (uint32_t)json.size() };		// little-endian on x86/ARM
+	std::string frame(8, '\0');
+	const uint32_t header[2] = { (uint32_t)opcode, (uint32_t)json.size() };  // little-endian on x86/ARM
 	memcpy(&frame[0], header, 8);
 	frame += json;
 	// small frames into a local socket: a full buffer here means Discord is stuck
@@ -162,8 +166,8 @@ void SendFrame (int opcode, const std::string &json)
 
 void Command (const char *cmd, const std::string &args, const char *evt = nullptr)
 {
-	static unsigned	nonce;
-	std::string	json = std::string("{\"cmd\":\"") + cmd + "\",\"args\":" + args;
+	static unsigned nonce;
+	std::string json = std::string("{\"cmd\":\"") + cmd + "\",\"args\":" + args;
 	if (evt)
 		json += std::string(",\"evt\":\"") + evt + "\"";
 	json += ",\"nonce\":\"" + std::to_string(++nonce) + "\"}";
@@ -172,22 +176,22 @@ void Command (const char *cmd, const std::string &args, const char *evt = nullpt
 
 bool TryConnect ()
 {
-	std::vector<std::string>	dirs;
-	const char	*runtime = getenv("XDG_RUNTIME_DIR");
-	std::string	base = runtime && *runtime ? runtime : "/tmp";
+	std::vector<std::string> dirs;
+	const char *runtime = getenv("XDG_RUNTIME_DIR");
+	std::string base = runtime && *runtime ? runtime : "/tmp";
 	for (const char *sub : { "", "/app/com.discordapp.Discord", "/app/com.discordapp.DiscordCanary", "/snap.discord" })
 		dirs.push_back(base + sub);
 	for (const std::string &dir : dirs)
 	{
 		for (int index = 0; index < 10; index++)
 		{
-			std::string	path = dir + "/discord-ipc-" + std::to_string(index);
-			sockaddr_un	address = {};
+			std::string path = dir + "/discord-ipc-" + std::to_string(index);
+			sockaddr_un address = {};
 			if (path.size() >= sizeof(address.sun_path))
 				continue;
 			address.sun_family = AF_UNIX;
 			memcpy(address.sun_path, path.c_str(), path.size() + 1);
-			int	fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+			int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
 			if (fd < 0)
 				return false;
 			if (connect(fd, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == 0)
@@ -207,8 +211,8 @@ bool TryConnect ()
 // curl with an argument list (never a shell); stdout kept when out_fd is wanted
 fetch_t StartCurl (const std::vector<std::string> &args, const std::string &body, bool keep_output)
 {
-	fetch_t	fetch;
-	int		in[2] = { -1, -1 }, out[2] = { -1, -1 };
+	fetch_t fetch;
+	int in[2] = { -1, -1 }, out[2] = { -1, -1 };
 	if (pipe2(in, O_CLOEXEC) != 0)
 		return fetch;
 	if (keep_output && pipe2(out, O_CLOEXEC) != 0)
@@ -217,7 +221,7 @@ fetch_t StartCurl (const std::vector<std::string> &args, const std::string &body
 		close(in[1]);
 		return fetch;
 	}
-	posix_spawn_file_actions_t	actions;
+	posix_spawn_file_actions_t actions;
 	posix_spawn_file_actions_init(&actions);
 	posix_spawn_file_actions_adddup2(&actions, in[0], 0);
 	if (keep_output)
@@ -225,8 +229,9 @@ fetch_t StartCurl (const std::vector<std::string> &args, const std::string &body
 	else
 		posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
 	posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
-	std::vector<const char *>	argv = { "curl", "-q", "-s", "-f", "-m", "15" };
-	std::transform(args.begin(), args.end(), std::back_inserter(argv), [](const std::string &arg) { return arg.c_str(); });
+	std::vector<const char *> argv = { "curl", "-q", "-s", "-f", "-m", "15" };
+	std::transform(args.begin(), args.end(), std::back_inserter(argv), [] (const std::string &arg)
+		{ return arg.c_str(); });
 	argv.push_back(nullptr);
 	if (posix_spawnp(&fetch.pid, "curl", &actions, nullptr, const_cast<char *const *>(argv.data()), environ) != 0)
 		fetch.pid = -1;
@@ -234,7 +239,7 @@ fetch_t StartCurl (const std::vector<std::string> &args, const std::string &body
 	close(in[0]);
 	if (fetch.pid > 0 && !body.empty())
 	{
-		ssize_t	wrote = write(in[1], body.data(), body.size());
+		ssize_t wrote = write(in[1], body.data(), body.size());
 		(void)wrote;
 	}
 	close(in[1]);
@@ -255,8 +260,9 @@ fetch_t StartCurl (const std::vector<std::string> &args, const std::string &body
 // the code from "Authorize" becomes a token at StreamKit's token page
 void TradeCode (const std::string &code)
 {
-	fetch_t	fetch = StartCurl({ "-X", "POST", "-H", "Content-Type: application/json", "--data-binary", "@-", "--",
-		"https://streamkit.discord.com/overlay/token" }, "{\"code\":" + Quote(code) + "}", true);
+	fetch_t fetch = StartCurl({ "-X", "POST", "-H", "Content-Type: application/json", "--data-binary", "@-", "--",
+								  "https://streamkit.discord.com/overlay/token" },
+		"{\"code\":" + Quote(code) + "}", true);
 	if (fetch.pid > 0)
 		fetches.push_back(fetch);
 	else
@@ -267,19 +273,19 @@ void FetchAvatar (voice_member_t *member)
 {
 	if (!SafeWord(member->id) || !SafeWord(member->avatar))
 		return;
-	std::string	path = AvatarDir() + "/" + member->id + "_" + member->avatar + ".png";
-	std::error_code	ec;
+	std::string path = AvatarDir() + "/" + member->id + "_" + member->avatar + ".png";
+	std::error_code ec;
 	if (fs::exists(path, ec))
 	{
 		member->avatar_path = path;
 		return;
 	}
-	if (std::any_of(fetches.begin(), fetches.end(), [&path](const fetch_t &fetch) { return fetch.avatar_path == path; }))
-		return;		// already on its way
+	if (std::any_of(fetches.begin(), fetches.end(), [&path] (const fetch_t &fetch)
+			{ return fetch.avatar_path == path; }))
+		return;  // already on its way
 	fs::create_directories(AvatarDir(), ec);
-	std::string	part = path + ".part";
-	fetch_t	fetch = StartCurl({ "-o", part, "--", "https://cdn.discordapp.com/avatars/" + member->id + "/" + member->avatar
-		+ ".png?size=64" }, "", false);
+	std::string part = path + ".part";
+	fetch_t fetch = StartCurl({ "-o", part, "--", "https://cdn.discordapp.com/avatars/" + member->id + "/" + member->avatar + ".png?size=64" }, "", false);
 	fetch.avatar_user = member->id;
 	fetch.avatar_path = path;
 	if (fetch.pid > 0)
@@ -288,18 +294,19 @@ void FetchAvatar (voice_member_t *member)
 
 voice_member_t *FindMember (const std::string &id)
 {
-	auto	found = std::find_if(members.begin(), members.end(), [&id](const voice_member_t &member) { return member.id == id; });
+	auto found = std::find_if(members.begin(), members.end(), [&id] (const voice_member_t &member)
+		{ return member.id == id; });
 	return found == members.end() ? nullptr : &*found;
 }
 
 // a voice state (from GET_SELECTED_VOICE_CHANNEL or VOICE_STATE_*) into the list
 void TakeVoiceState (const json_t &data)
 {
-	const json_t	&user = data.Get("user");
-	const std::string	&id = user.Get("id").Str();
+	const json_t &user = data.Get("user");
+	const std::string &id = user.Get("id").Str();
 	if (id.empty())
 		return;
-	voice_member_t	*member = FindMember(id);
+	voice_member_t *member = FindMember(id);
 	if (!member)
 	{
 		members.push_back(voice_member_t());
@@ -307,13 +314,14 @@ void TakeVoiceState (const json_t &data)
 		member->id = id;
 	}
 	// eqlp: the server nickname, else the display name, else the user name
-	const std::string	&nick = data.Get("nick").Str();
-	const std::string	&global_name = user.Get("global_name").Str();
-	member->name = !nick.empty() ? nick : !global_name.empty() ? global_name : user.Get("username").Str();
-	const json_t	&state = data.Get("voice_state");
+	const std::string &nick = data.Get("nick").Str();
+	const std::string &global_name = user.Get("global_name").Str();
+	member->name = !nick.empty() ? nick : !global_name.empty() ? global_name
+															   : user.Get("username").Str();
+	const json_t &state = data.Get("voice_state");
 	member->muted = state.Get("mute").Bool() || state.Get("self_mute").Bool() || state.Get("suppress").Bool();
 	member->deafened = state.Get("deaf").Bool() || state.Get("self_deaf").Bool();
-	const std::string	&avatar = user.Get("avatar").Str();
+	const std::string &avatar = user.Get("avatar").Str();
 	if (avatar != member->avatar)
 	{
 		member->avatar = avatar;
@@ -324,7 +332,7 @@ void TakeVoiceState (const json_t &data)
 
 void FollowChannel (const std::string &id)
 {
-	static const char *const	events[] = { "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE",
+	static const char *const events[] = { "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE",
 		"SPEAKING_START", "SPEAKING_STOP" };
 	if (!channel_id.empty() && SafeWord(channel_id))
 	{
@@ -346,8 +354,7 @@ void FollowChannel (const std::string &id)
 void Authorize ()
 {
 	status = "Click Authorize in Discord";
-	Command("AUTHORIZE", std::string("{\"client_id\":\"") + STREAMKIT_CLIENT_ID
-		+ "\",\"scopes\":[\"rpc\",\"messages.read\",\"rpc.notifications.read\"],\"prompt\":\"none\"}");
+	Command("AUTHORIZE", std::string("{\"client_id\":\"") + STREAMKIT_CLIENT_ID + "\",\"scopes\":[\"rpc\",\"messages.read\",\"rpc.notifications.read\"],\"prompt\":\"none\"}");
 }
 
 void Authenticate (const std::string &token)
@@ -362,13 +369,13 @@ void Authenticate (const std::string &token)
 
 void HandleMessage (const json_t &message)
 {
-	const std::string	&cmd = message.Get("cmd").Str();
-	const std::string	&evt = message.Get("evt").Str();
-	const json_t		&data = message.Get("data");
+	const std::string &cmd = message.Get("cmd").Str();
+	const std::string &evt = message.Get("evt").Str();
+	const json_t &data = message.Get("data");
 
 	if (cmd == "DISPATCH" && evt == "READY")
 	{
-		std::string	token = LoadToken();
+		std::string token = LoadToken();
 		if (token.empty())
 			Authorize();
 		else
@@ -378,7 +385,7 @@ void HandleMessage (const json_t &message)
 	{
 		if (cmd == "AUTHENTICATE")
 		{
-			unlink(TokenPath().c_str());		// expired or taken back: ask again
+			unlink(TokenPath().c_str());  // expired or taken back: ask again
 			Authorize();
 		}
 		else if (cmd == "AUTHORIZE")
@@ -386,7 +393,7 @@ void HandleMessage (const json_t &message)
 	}
 	else if (cmd == "AUTHORIZE")
 	{
-		const std::string	&code = data.Get("code").Str();
+		const std::string &code = data.Get("code").Str();
 		if (code.empty())
 			Disconnect("Discord sign-in was refused");
 		else
@@ -403,7 +410,7 @@ void HandleMessage (const json_t &message)
 	}
 	else if (cmd == "GET_SELECTED_VOICE_CHANNEL")
 	{
-		const std::string	&id = data.Get("id").Str();
+		const std::string &id = data.Get("id").Str();
 		if (id.empty())
 		{
 			FollowChannel("");
@@ -411,7 +418,7 @@ void HandleMessage (const json_t &message)
 		}
 		if (id != channel_id)
 		{
-			FollowChannel(id);		// asks again once subscribed
+			FollowChannel(id);  // asks again once subscribed
 			return;
 		}
 		channel_name = data.Get("name").Str();
@@ -425,13 +432,15 @@ void HandleMessage (const json_t &message)
 		TakeVoiceState(data);
 	else if (evt == "VOICE_STATE_DELETE")
 	{
-		const std::string	&id = data.Get("user").Get("id").Str();
+		const std::string &id = data.Get("user").Get("id").Str();
 		members.erase(std::remove_if(members.begin(), members.end(),
-			[&](const voice_member_t &member) { return member.id == id; }), members.end());
+						  [&] (const voice_member_t &member)
+						  { return member.id == id; }),
+			members.end());
 	}
 	else if (evt == "SPEAKING_START" || evt == "SPEAKING_STOP")
 	{
-		voice_member_t	*member = FindMember(data.Get("user_id").Str());
+		voice_member_t *member = FindMember(data.Get("user_id").Str());
 		if (member)
 		{
 			member->speaking = evt == "SPEAKING_START";
@@ -442,10 +451,10 @@ void HandleMessage (const json_t &message)
 
 void ReadSocket ()
 {
-	char	chunk[16384];
+	char chunk[16384];
 	for (;;)
 	{
-		ssize_t	got = recv(socket_fd, chunk, sizeof(chunk), 0);
+		ssize_t got = recv(socket_fd, chunk, sizeof(chunk), 0);
 		if (got > 0)
 		{
 			read_buffer.append(chunk, (size_t)got);
@@ -461,7 +470,7 @@ void ReadSocket ()
 	}
 	while (socket_fd >= 0 && read_buffer.size() >= 8)
 	{
-		uint32_t	header[2];
+		uint32_t header[2];
 		memcpy(header, read_buffer.data(), 8);
 		if (header[1] > (16u << 20))
 		{
@@ -470,7 +479,7 @@ void ReadSocket ()
 		}
 		if (read_buffer.size() < 8 + (size_t)header[1])
 			break;
-		std::string	payload = read_buffer.substr(8, header[1]);
+		std::string payload = read_buffer.substr(8, header[1]);
 		read_buffer.erase(0, 8 + (size_t)header[1]);
 		if (header[0] == OP_PING)
 			SendFrame(OP_PONG, payload);
@@ -481,8 +490,8 @@ void ReadSocket ()
 		}
 		else if (header[0] == OP_FRAME)
 		{
-			json_t		message;
-			std::string	error;
+			json_t message;
+			std::string error;
 			if (Json_Parse(payload.data(), payload.size(), &message, &error))
 				HandleMessage(message);
 		}
@@ -493,25 +502,25 @@ void ReapFetches ()
 {
 	for (size_t index = 0; index < fetches.size();)
 	{
-		fetch_t	&fetch = fetches[index];
+		fetch_t &fetch = fetches[index];
 		if (fetch.out_fd >= 0)
 		{
-			char	chunk[4096];
-			ssize_t	got;
+			char chunk[4096];
+			ssize_t got;
 			while ((got = read(fetch.out_fd, chunk, sizeof(chunk))) > 0)
 				fetch.output.append(chunk, (size_t)got);
 		}
-		int	exit_status;
+		int exit_status;
 		if (waitpid(fetch.pid, &exit_status, WNOHANG) != fetch.pid)
 		{
 			index++;
 			continue;
 		}
-		bool	ok = WIFEXITED(exit_status) && WEXITSTATUS(exit_status) == 0;
+		bool ok = WIFEXITED(exit_status) && WEXITSTATUS(exit_status) == 0;
 		if (fetch.out_fd >= 0)
 		{
-			char	chunk[4096];
-			ssize_t	got;
+			char chunk[4096];
+			ssize_t got;
 			while ((got = read(fetch.out_fd, chunk, sizeof(chunk))) > 0)
 				fetch.output.append(chunk, (size_t)got);
 			close(fetch.out_fd);
@@ -519,9 +528,9 @@ void ReapFetches ()
 		if (fetch.avatar_user.empty())
 		{
 			// the token trade
-			json_t		reply;
-			std::string	error;
-			std::string	token;
+			json_t reply;
+			std::string error;
+			std::string token;
 			if (ok && Json_Parse(fetch.output.data(), fetch.output.size(), &reply, &error))
 				token = reply.Get("access_token").Str();
 			if (!token.empty() && socket_fd >= 0)
@@ -534,13 +543,13 @@ void ReapFetches ()
 		}
 		else
 		{
-			std::error_code	ec;
-			std::string	part = fetch.avatar_path + ".part";
+			std::error_code ec;
+			std::string part = fetch.avatar_path + ".part";
 			if (ok)
 				fs::rename(part, fetch.avatar_path, ec);
 			else
 				fs::remove(part, ec);
-			voice_member_t	*member = FindMember(fetch.avatar_user);
+			voice_member_t *member = FindMember(fetch.avatar_user);
 			if (ok && !ec && member)
 				member->avatar_path = fetch.avatar_path;
 		}
@@ -557,7 +566,7 @@ void Voice_Frame (uint64_t now_ms)
 		if (socket_fd >= 0)
 			Disconnect("Off");
 		status = "Off";
-		next_try_ms = 0;		// turned back on: try at once
+		next_try_ms = 0;  // turned back on: try at once
 		return;
 	}
 	if (socket_fd < 0)
@@ -589,8 +598,14 @@ void Voice_Shutdown ()
 	fetches.clear();
 }
 
-const std::vector<voice_member_t> &Voice_Members ()	{ return members; }
-const std::string &Voice_Status ()					{ return status; }
+const std::vector<voice_member_t> &Voice_Members ()
+{
+	return members;
+}
+const std::string &Voice_Status ()
+{
+	return status;
+}
 
 void Voice_SignOut ()
 {
@@ -604,10 +619,10 @@ void Voice_Demo ()
 {
 	// eqlp: screenshots and the settings preview: made-up people, no Discord needed
 	members.clear();
-	const char *const	names[] = { "Brakka", "Lyssandra", "Thornwick" };
+	const char *const names[] = { "Brakka", "Lyssandra", "Thornwick" };
 	for (int index = 0; index < 3; index++)
 	{
-		voice_member_t	member;
+		voice_member_t member;
 		member.id = "demo" + std::to_string(index);
 		member.name = names[index];
 		member.speaking = index != 2;

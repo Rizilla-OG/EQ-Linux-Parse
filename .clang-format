@@ -1,0 +1,34 @@
+# id Software style, as in q2arpg: tabs to indent, Allman braces, a space
+# before the ( of a function's own name where it's declared or defined
+# ("void Foo (int x)") but not in calls. The pre-commit hook formats changed lines.
+BasedOnStyle: Microsoft
+Language: Cpp
+Standard: c++17
+UseTab: ForContinuationAndIndentation
+IndentWidth: 4
+TabWidth: 4
+BreakBeforeBraces: Allman
+ColumnLimit: 0
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortLambdasOnASingleLine: All
+AllowShortBlocksOnASingleLine: Never
+PointerAlignment: Right
+SortIncludes: Never
+IndentCaseLabels: false
+NamespaceIndentation: None
+SpaceAfterCStyleCast: false
+SpaceBeforeParens: Custom
+SpaceBeforeParensOptions:
+  AfterFunctionDeclarationName: true
+  AfterFunctionDefinitionName: true
+  AfterControlStatements: true
+AlignAfterOpenBracket: DontAlign
+ContinuationIndentWidth: 4
+AlignTrailingComments: false
+SpacesBeforeTrailingComments: 2
+FixNamespaceComments: false
+AlignConsecutiveMacros: None
+AlignConsecutiveDeclarations: None
+AlignConsecutiveAssignments: None
+Cpp11BracedListStyle: false

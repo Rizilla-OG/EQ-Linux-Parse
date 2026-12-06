@@ -12,14 +12,14 @@
 
 struct xml_node_t
 {
-	std::string				name;
-	std::string				text;		// the text directly inside, trimmed
-	std::vector<xml_node_t>	children;
+	std::string name;
+	std::string text;  // the text directly inside, trimmed
+	std::vector<xml_node_t> children;
 
-	const xml_node_t	&Child (const char *child_name) const;
-	std::string			Text (const char *child_name) const	{ return Child(child_name).text; }
-	bool				Flag (const char *child_name) const;	// "True"/"true" -> true
+	const xml_node_t &Child (const char *child_name) const;
+	std::string Text (const char *child_name) const { return Child(child_name).text; }
+	bool Flag (const char *child_name) const;  // "True"/"true" -> true
 };
 
 // false (and *error set) on malformed input; *root is the document element
-bool	Xml_Parse (const std::string &text, xml_node_t *root, std::string *error);
+bool Xml_Parse (const std::string &text, xml_node_t *root, std::string *error);

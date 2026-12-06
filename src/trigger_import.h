@@ -12,11 +12,11 @@
 
 struct trigger_import_t
 {
-	std::vector<trigger_t>	triggers;	// all come in turned off
-	int						folders = 0;
-	int						skipped_overlays = 0;
-	int						missing_sounds = 0;		// GINA triggers that played sound files (not in the pack)
-	std::string				error;
+	std::vector<trigger_t> triggers;  // all come in turned off
+	int folders = 0;
+	int skipped_overlays = 0;
+	int missing_sounds = 0;  // GINA triggers that played sound files (not in the pack)
+	std::string error;
 };
 
-bool	Trig_Import (const char *path, trigger_import_t *result);
+bool Trig_Import (const char *path, trigger_import_t *result);

@@ -40,8 +40,7 @@ namespace
 {
 // the system's fonts (Arch, Debian/Ubuntu, Fedora); the AppImage brings its
 // own Noto Sans in share/eq-linux-parse next to bin/, tried first
-const char	*const font_paths[] =
-{
+const char *const font_paths[] = {
 	"/usr/share/fonts/noto/NotoSans-Regular.ttf",
 	"/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
 	"/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
@@ -56,13 +55,13 @@ const char	*const font_paths[] =
 // or in the source tree for a build that isn't installed; null when not found
 SDL_Surface *App_Icon ()
 {
-	static SDL_Surface	*icon;
-	static bool			looked;
+	static SDL_Surface *icon;
+	static bool looked;
 	if (!looked)
 	{
 		looked = true;
-		const char	*base = SDL_GetBasePath();
-		std::vector<std::string>	paths;
+		const char *base = SDL_GetBasePath();
+		std::vector<std::string> paths;
 		if (base)
 			paths.push_back(std::string(base) + "../share/eq-linux-parse/icon.png");
 #ifdef EQLP_SOURCE_DIR
@@ -86,14 +85,14 @@ void SetIcon (SDL_Window *window)
 // the font shipped beside the program (AppImage: usr/bin/../share/eq-linux-parse/)
 std::string BundledFont ()
 {
-	const char	*base = SDL_GetBasePath();
+	const char *base = SDL_GetBasePath();
 	return base ? std::string(base) + "../share/eq-linux-parse/NotoSans-Regular.ttf" : std::string();
 }
 
-std::mutex	picked_lock;
-std::string	picked_files[NUM_PICKS];		// one slot per dialog purpose
-std::string	imgui_ini_path;
-int			alerts_hit_test;		// eqlp: its address, as hit-test data, marks an alerts window
+std::mutex picked_lock;
+std::string picked_files[NUM_PICKS];  // one slot per dialog purpose
+std::string imgui_ini_path;
+int alerts_hit_test;  // eqlp: its address, as hit-test data, marks an alerts window
 
 // overlay hit test: while unlocked the top strip drags, the corner resizes
 // cppcheck-suppress constParameterCallback ; SDL_HitTest fixes the signature
@@ -102,13 +101,13 @@ SDL_HitTestResult SDLCALL OverlayHitTest (SDL_Window *window, const SDL_Point *a
 	if (cfg.overlay_locked)
 		return SDL_HITTEST_NORMAL;
 
-	int	w, h;
+	int w, h;
 	SDL_GetWindowSize(window, &w, &h);
 	if (area->x >= w - 16 && area->y >= h - 16)
 		return SDL_HITTEST_RESIZE_BOTTOMRIGHT;
 	// the meter keeps its mode button at the left of the strip clickable;
 	// the alerts window drags from anywhere
-	bool	alerts = data == &alerts_hit_test;
+	bool alerts = data == &alerts_hit_test;
 	if (alerts || (area->y < 22 && area->x > 48))
 		return SDL_HITTEST_DRAGGABLE;
 	return SDL_HITTEST_NORMAL;
@@ -119,14 +118,14 @@ void SDLCALL OpenDialogDone (void *purpose, const char *const *files, int)
 {
 	if (!files || !files[0])
 		return;
-	std::lock_guard<std::mutex>	hold(picked_lock);
+	std::lock_guard<std::mutex> hold(picked_lock);
 	picked_files[reinterpret_cast<intptr_t>(purpose)] = files[0];
 }
 
 void Style ()
 {
 	ImGui::StyleColorsDark();
-	ImGuiStyle	&style = ImGui::GetStyle();
+	ImGuiStyle &style = ImGui::GetStyle();
 	style.WindowRounding = 0;
 	style.FrameRounding = 3;
 	style.TabRounding = 3;
@@ -159,12 +158,13 @@ bool OpenWindow (ui_window_t *win, const char *title, int x, int y, int width, i
 
 	win->imgui = ImGui::CreateContext();
 	ImGui::SetCurrentContext(win->imgui);
-	ImGuiIO	&io = ImGui::GetIO();
+	ImGuiIO &io = ImGui::GetIO();
 	io.IniFilename = transparent ? nullptr : imgui_ini_path.c_str();
-	std::vector<std::string>	fonts = { BundledFont() };
+	std::vector<std::string> fonts = { BundledFont() };
 	fonts.insert(fonts.end(), std::begin(font_paths), std::end(font_paths));
-	auto	font = std::find_if(fonts.begin(), fonts.end(),
-		[](const std::string &path) { return !path.empty() && SDL_GetPathInfo(path.c_str(), nullptr); });
+	auto font = std::find_if(fonts.begin(), fonts.end(),
+		[] (const std::string &path)
+		{ return !path.empty() && SDL_GetPathInfo(path.c_str(), nullptr); });
 	if (font != fonts.end())
 		io.Fonts->AddFontFromFileTTF(font->c_str(), transparent ? cfg.font_size - 1 : cfg.font_size);
 	Style();
@@ -188,8 +188,7 @@ void CloseWindow (ui_window_t *win)
 
 bool OpenOverlay (ui_window_t *win)
 {
-	SDL_WindowFlags	flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT
-		| SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
+	SDL_WindowFlags flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT | SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
 	if (!OpenWindow(win, "EQ overlay", cfg.overlay_x, cfg.overlay_y, cfg.overlay_w, cfg.overlay_h, flags, true))
 		return false;
 	SDL_SetWindowHitTest(win->window, OverlayHitTest, nullptr);
@@ -200,11 +199,12 @@ bool OpenOverlay (ui_window_t *win)
 // and keep their places in the settings
 void SyncExtraAlerts (std::vector<ui_window_t> &extras, bool shown)
 {
-	std::vector<alert_window_t>	wanted = shown ? AlertWindows_Get() : std::vector<alert_window_t>();
+	std::vector<alert_window_t> wanted = shown ? AlertWindows_Get() : std::vector<alert_window_t>();
 	for (size_t index = 0; index < extras.size();)
 	{
-		bool	keep = std::any_of(wanted.begin(), wanted.end(),
-			[&](const alert_window_t &window) { return window.name == extras[index].name; });
+		bool keep = std::any_of(wanted.begin(), wanted.end(),
+			[&] (const alert_window_t &window)
+			{ return window.name == extras[index].name; });
 		if (!keep)
 		{
 			CloseWindow(&extras[index]);
@@ -215,12 +215,12 @@ void SyncExtraAlerts (std::vector<ui_window_t> &extras, bool shown)
 	}
 	for (const alert_window_t &window : wanted)
 	{
-		bool	open = std::any_of(extras.begin(), extras.end(), [&](const ui_window_t &win) { return win.name == window.name; });
+		bool open = std::any_of(extras.begin(), extras.end(), [&] (const ui_window_t &win)
+			{ return win.name == window.name; });
 		if (open)
 			continue;
-		ui_window_t		win = {};
-		SDL_WindowFlags	flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT
-			| SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
+		ui_window_t win = {};
+		SDL_WindowFlags flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT | SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
 		if (!OpenWindow(&win, ("EQ alerts: " + window.name).c_str(), window.x, window.y, window.w, window.h, flags, true))
 			continue;
 		win.kind = WINDOW_ALERTS;
@@ -233,7 +233,7 @@ void SyncExtraAlerts (std::vector<ui_window_t> &extras, bool shown)
 // writes where the extra alert windows are now into the settings
 void SaveExtraPlaces (const std::vector<ui_window_t> &extras)
 {
-	std::vector<alert_window_t>	windows = AlertWindows_Get();
+	std::vector<alert_window_t> windows = AlertWindows_Get();
 	for (alert_window_t &window : windows)
 	{
 		for (const ui_window_t &win : extras)
@@ -250,8 +250,7 @@ void SaveExtraPlaces (const std::vector<ui_window_t> &extras)
 
 bool OpenFct (ui_window_t *win)
 {
-	SDL_WindowFlags	flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT
-		| SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
+	SDL_WindowFlags flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT | SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
 	if (!OpenWindow(win, "EQ combat text", cfg.fct_x, cfg.fct_y, cfg.fct_w, cfg.fct_h, flags, true))
 		return false;
 	win->kind = WINDOW_FCT;
@@ -261,8 +260,7 @@ bool OpenFct (ui_window_t *win)
 
 bool OpenVoice (ui_window_t *win)
 {
-	SDL_WindowFlags	flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT
-		| SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
+	SDL_WindowFlags flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT | SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
 	if (!OpenWindow(win, "EQ Discord voice", cfg.voice_x, cfg.voice_y, cfg.voice_w, cfg.voice_h, flags, true))
 		return false;
 	win->kind = WINDOW_VOICE;
@@ -281,8 +279,7 @@ void CloseVoice (ui_window_t *win)
 
 bool OpenAlerts (ui_window_t *win)
 {
-	SDL_WindowFlags	flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT
-		| SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
+	SDL_WindowFlags flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP | SDL_WINDOW_TRANSPARENT | SDL_WINDOW_UTILITY | SDL_WINDOW_RESIZABLE;
 	if (!OpenWindow(win, "EQ alerts", cfg.alerts_x, cfg.alerts_y, cfg.alerts_w, cfg.alerts_h, flags, true))
 		return false;
 	win->kind = WINDOW_ALERTS;
@@ -291,9 +288,9 @@ bool OpenAlerts (ui_window_t *win)
 }
 
 // Copy image: the rectangle asked for, grabbed after the main window draws
-SDL_Rect				image_request;
-bool					image_requested;
-std::vector<uint8_t>	clipboard_png;			// what the clipboard hands out
+SDL_Rect image_request;
+bool image_requested;
+std::vector<uint8_t> clipboard_png;  // what the clipboard hands out
 
 const void *SDLCALL ClipboardPng (void *, const char *mime_type, size_t *size)
 {
@@ -310,20 +307,20 @@ void CopyImage (ui_window_t *win)
 {
 	image_requested = false;
 	// the rectangle is in window units; the renderer reads pixels (HiDPI: 2x)
-	float		density = SDL_GetWindowPixelDensity(win->window);
-	SDL_Rect	pixels = { (int)(image_request.x * density), (int)(image_request.y * density),
+	float density = SDL_GetWindowPixelDensity(win->window);
+	SDL_Rect pixels = { (int)(image_request.x * density), (int)(image_request.y * density),
 		(int)(image_request.w * density), (int)(image_request.h * density) };
-	SDL_Surface	*picture = SDL_RenderReadPixels(win->renderer, &pixels);
+	SDL_Surface *picture = SDL_RenderReadPixels(win->renderer, &pixels);
 	if (!picture)
 		return;
-	SDL_IOStream	*memory = SDL_IOFromDynamicMem();
+	SDL_IOStream *memory = SDL_IOFromDynamicMem();
 	if (memory && SDL_SavePNG_IO(picture, memory, false))
 	{
-		Sint64	size = SDL_GetIOSize(memory);
+		Sint64 size = SDL_GetIOSize(memory);
 		clipboard_png.resize((size_t)std::max<Sint64>(0, size));
 		SDL_SeekIO(memory, 0, SDL_IO_SEEK_SET);
 		SDL_ReadIO(memory, clipboard_png.data(), clipboard_png.size());
-		static const char	*const mime_types[] = { "image/png" };
+		static const char *const mime_types[] = { "image/png" };
 		SDL_SetClipboardData(ClipboardPng, nullptr, nullptr, mime_types, 1);
 	}
 	if (memory)
@@ -336,31 +333,31 @@ void CopyImage (ui_window_t *win)
 // as a PNG. The main window's table scrolls, so it can't be grabbed whole.
 struct parse_post_t
 {
-	view_t			*view = nullptr;
-	meter_mode_t	mode = {};
-	std::string		text;
+	view_t *view = nullptr;
+	meter_mode_t mode = {};
+	std::string text;
 };
-parse_post_t	parse_post;
-bool			parse_post_wanted;
+parse_post_t parse_post;
+bool parse_post_wanted;
 
 // the picture as a PNG at png_path; false when it can't be drawn
 bool DrawParsePicture (view_t *view, meter_mode_t mode, int width, const std::string &png_path)
 {
-	std::vector<meter_row_t>	rows;
+	std::vector<meter_row_t> rows;
 	Meter_Rows(view->fight, mode, &rows);
 	// eqlp: a guess on the tall side; the picture is cut at the table's real bottom
-	int	height = std::min(16000, (int)((rows.size() + 3) * (cfg.font_size + 8.0f)) + 60);
-	ui_window_t	hidden = {};
+	int height = std::min(16000, (int)((rows.size() + 3) * (cfg.font_size + 8.0f)) + 60);
+	ui_window_t hidden = {};
 	if (!OpenWindow(&hidden, "EQ parse picture", 0, 0, width, height, SDL_WINDOW_HIDDEN, false))
 		return false;
-	ImGui::GetIO().IniFilename = nullptr;		// never touch the main window's layout file
-	SDL_Texture	*target = SDL_CreateTexture(hidden.renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, width, height);
-	bool	saved = false;
+	ImGui::GetIO().IniFilename = nullptr;  // never touch the main window's layout file
+	SDL_Texture *target = SDL_CreateTexture(hidden.renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, width, height);
+	bool saved = false;
 	if (target)
 	{
 		SDL_SetRenderTarget(hidden.renderer, target);
-		float	bottom = 0;
-		for (int pass = 0; pass < 2; pass++)		// tables size their columns on the first frame
+		float bottom = 0;
+		for (int pass = 0; pass < 2; pass++)  // tables size their columns on the first frame
 		{
 			ImGui_ImplSDLRenderer3_NewFrame();
 			ImGui_ImplSDL3_NewFrame();
@@ -373,8 +370,8 @@ bool DrawParsePicture (view_t *view, meter_mode_t mode, int width, const std::st
 			SDL_RenderClear(hidden.renderer);
 			ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), hidden.renderer);
 		}
-		SDL_Rect	cut = { 0, 0, width, std::clamp((int)bottom + 6, 1, height) };
-		SDL_Surface	*picture = SDL_RenderReadPixels(hidden.renderer, &cut);
+		SDL_Rect cut = { 0, 0, width, std::clamp((int)bottom + 6, 1, height) };
+		SDL_Surface *picture = SDL_RenderReadPixels(hidden.renderer, &cut);
 		if (picture)
 		{
 			saved = SDL_SavePNG(picture, png_path.c_str());
@@ -390,20 +387,20 @@ bool DrawParsePicture (view_t *view, meter_mode_t mode, int width, const std::st
 void PostParse (ui_window_t *main_window, const std::string &shot_dir)
 {
 	parse_post_wanted = false;
-	int	width, height;
+	int width, height;
 	SDL_GetWindowSize(main_window->window, &width, &height);
 	width = std::clamp(width, 700, 1400);
 	if (!shot_dir.empty())
 	{
-		DrawParsePicture(parse_post.view, parse_post.mode, width, shot_dir + "/parse.png");		// screenshots: never posted
+		DrawParsePicture(parse_post.view, parse_post.mode, width, shot_dir + "/parse.png");  // screenshots: never posted
 		return;
 	}
-	const char	*xdg = getenv("XDG_CACHE_HOME");
-	const char	*home = getenv("HOME");
-	std::string	dir = (xdg && *xdg ? std::string(xdg) : std::string(home ? home : ".") + "/.cache") + "/eq-linux-parse";
-	std::error_code	ec;
+	const char *xdg = getenv("XDG_CACHE_HOME");
+	const char *home = getenv("HOME");
+	std::string dir = (xdg && *xdg ? std::string(xdg) : std::string(home ? home : ".") + "/.cache") + "/eq-linux-parse";
+	std::error_code ec;
 	std::filesystem::create_directories(dir, ec);
-	std::string	path = dir + "/parse-" + std::to_string(SDL_GetTicks()) + ".png";
+	std::string path = dir + "/parse-" + std::to_string(SDL_GetTicks()) + ".png";
 	if (DrawParsePicture(parse_post.view, parse_post.mode, width, path))
 		Webhook_PostImage(cfg.parse_webhook, parse_post.text, path);
 }
@@ -411,7 +408,7 @@ void PostParse (ui_window_t *main_window, const std::string &shot_dir)
 // saves what the window shows right now, before it's presented
 void SaveShot (ui_window_t *win, const std::string &path)
 {
-	SDL_Surface	*shot = SDL_RenderReadPixels(win->renderer, nullptr);
+	SDL_Surface *shot = SDL_RenderReadPixels(win->renderer, nullptr);
 	if (!shot)
 		return;
 	if (!SDL_SavePNG(shot, path.c_str()))
@@ -453,13 +450,14 @@ void DrawWindow (ui_window_t *win, session_t *session, view_t *view, bool *quit,
 
 void App_ShowOpenDialog (SDL_Window *parent, pick_t purpose)
 {
-	static const SDL_DialogFileFilter	log_filters[] = { { "EverQuest logs", "txt" }, { "All files", "*" } };
-	static const SDL_DialogFileFilter	pack_filters[] = { { "Trigger packs", "tgf;gz;gtp" }, { "All files", "*" } };
-	static const SDL_DialogFileFilter	sound_filters[] = { { "Sounds", "wav;ogg;mp3;flac" }, { "All files", "*" } };
-	static const SDL_DialogFileFilter	backup_filters[] = { { "Backups", "zip" }, { "All files", "*" } };
-	const SDL_DialogFileFilter	*filters = purpose == PICK_LOG ? log_filters : purpose == PICK_SOUND ? sound_filters
-		: purpose == PICK_BACKUP_OPEN ? backup_filters : pack_filters;
-	std::string	start = purpose == PICK_LOG ? cfg.log_path : "";
+	static const SDL_DialogFileFilter log_filters[] = { { "EverQuest logs", "txt" }, { "All files", "*" } };
+	static const SDL_DialogFileFilter pack_filters[] = { { "Trigger packs", "tgf;gz;gtp" }, { "All files", "*" } };
+	static const SDL_DialogFileFilter sound_filters[] = { { "Sounds", "wav;ogg;mp3;flac" }, { "All files", "*" } };
+	static const SDL_DialogFileFilter backup_filters[] = { { "Backups", "zip" }, { "All files", "*" } };
+	const SDL_DialogFileFilter *filters = purpose == PICK_LOG ? log_filters : purpose == PICK_SOUND     ? sound_filters
+																		  : purpose == PICK_BACKUP_OPEN ? backup_filters
+																										: pack_filters;
+	std::string start = purpose == PICK_LOG ? cfg.log_path : "";
 	SDL_ShowOpenFileDialog(OpenDialogDone, reinterpret_cast<void *>(static_cast<intptr_t>(purpose)), parent, filters, 2,
 		start.empty() ? nullptr : start.c_str(), false);
 }
@@ -467,44 +465,46 @@ void App_ShowOpenDialog (SDL_Window *parent, pick_t purpose)
 // where to save something, e.g. a backup; the answer comes back like a pick
 void App_ShowSaveDialog (SDL_Window *parent, pick_t purpose, const std::string &suggested_name)
 {
-	static const SDL_DialogFileFilter	backup_filters[] = { { "Backups", "zip" }, { "All files", "*" } };
-	static const SDL_DialogFileFilter	pack_filters[] = { { "Trigger packs", "gz" }, { "All files", "*" } };
-	static const SDL_DialogFileFilter	page_filters[] = { { "Web pages", "html" }, { "All files", "*" } };
-	const char		*home = getenv("HOME");
-	std::string		start = (home ? std::string(home) : std::string(".")) + "/" + suggested_name;
+	static const SDL_DialogFileFilter backup_filters[] = { { "Backups", "zip" }, { "All files", "*" } };
+	static const SDL_DialogFileFilter pack_filters[] = { { "Trigger packs", "gz" }, { "All files", "*" } };
+	static const SDL_DialogFileFilter page_filters[] = { { "Web pages", "html" }, { "All files", "*" } };
+	const char *home = getenv("HOME");
+	std::string start = (home ? std::string(home) : std::string(".")) + "/" + suggested_name;
 	SDL_ShowSaveFileDialog(OpenDialogDone, reinterpret_cast<void *>(static_cast<intptr_t>(purpose)), parent,
-		purpose == PICK_TRIGGER_EXPORT ? pack_filters : purpose == PICK_REPLAY_EXPORT ? page_filters : backup_filters, 2, start.c_str());
+		purpose == PICK_TRIGGER_EXPORT ? pack_filters : purpose == PICK_REPLAY_EXPORT ? page_filters
+																					  : backup_filters,
+		2, start.c_str());
 }
 
-bool	quit_requested;		// App_RequestQuit: the loop ends after this frame
+bool quit_requested;  // App_RequestQuit: the loop ends after this frame
 
 void App_RequestQuit ()
 {
 	quit_requested = true;
 }
 
-session_t	app_session;		// the log being followed
+session_t app_session;  // the log being followed
 
 bool App_OpenLog (const std::string &path, bool remember)
 {
 	if (path.empty() || access(path.c_str(), R_OK) != 0)
 		return false;
-	bool	other_log = path != app_session.path;
+	bool other_log = path != app_session.path;
 	Chat_Clear();
 	Exp_Clear();
 	Zone_Clear();
 	Recast_Clear();
 	BuffCheck_Clear();
 	Loot_Clear();
-	Buffs_Init(path);					// spell data first: the backlog read feeds buffs
+	Buffs_Init(path);  // spell data first: the backlog read feeds buffs
 	if (other_log)
 		Fight_ResetNames();
-	std::string	pets_path = Cfg_Dir() + "/pets.txt";
+	std::string pets_path = Cfg_Dir() + "/pets.txt";
 	if (!Session_Open(&app_session, path.c_str(), pets_path.c_str()))
 		return false;
 	current_log = path;
 	Alerts_SetPlayer(Log_Player());
-	Multi_Sync();			// the open log is never watched twice
+	Multi_Sync();  // the open log is never watched twice
 	if (remember)
 		cfg.log_path = path;
 	return true;
@@ -526,21 +526,21 @@ void App_RequestImageCopy (int x, int y, int w, int h)
 
 std::string App_TakePicked (pick_t purpose)
 {
-	std::lock_guard<std::mutex>	hold(picked_lock);
-	std::string	path;
+	std::lock_guard<std::mutex> hold(picked_lock);
+	std::string path;
 	path.swap(picked_files[purpose]);
 	return path;
 }
 
 int main (int argc, char **argv)
 {
-	std::string	log_arg, shot_dir, person_arg, player_arg, import_arg, fights_arg, day_arg;
-	int			fight_arg = -1, tab_arg = 0, replay_lines = 0;
-	bool		show_last_death = false;
+	std::string log_arg, shot_dir, person_arg, player_arg, import_arg, fights_arg, day_arg;
+	int fight_arg = -1, tab_arg = 0, replay_lines = 0;
+	bool show_last_death = false;
 	// options: "--triggers" stands alone, every other one takes a value
 	for (int i = 1; i < argc; i++)
 	{
-		const char	*option = argv[i];
+		const char *option = argv[i];
 		if (!strcmp(option, "--triggers"))
 		{
 			trigger_editor_open = true;
@@ -617,19 +617,31 @@ int main (int argc, char **argv)
 			fprintf(stderr, "%s needs a value\n", option);
 			break;
 		}
-		const char	*value = argv[++i];
-		if (!strcmp(option, "--log"))				log_arg = value;
-		else if (!strcmp(option, "--shot"))			shot_dir = value;
-		else if (!strcmp(option, "--fight"))		fight_arg = atoi(value);
-		else if (!strcmp(option, "--tab"))			tab_arg = atoi(value);
-		else if (!strcmp(option, "--replay-mode"))	UI_ReplaySetMode(atoi(value));
-		else if (!strcmp(option, "--person"))		person_arg = value;
-		else if (!strcmp(option, "--player"))		player_arg = value;
-		else if (!strcmp(option, "--fights"))		fights_arg = value;
-		else if (!strcmp(option, "--day"))			day_arg = value;
-		else if (!strcmp(option, "--zone"))			UI_SetFightZone(value);
-		else if (!strcmp(option, "--import"))		import_arg = value;
-		else if (!strcmp(option, "--replay"))		replay_lines = atoi(value);
+		const char *value = argv[++i];
+		if (!strcmp(option, "--log"))
+			log_arg = value;
+		else if (!strcmp(option, "--shot"))
+			shot_dir = value;
+		else if (!strcmp(option, "--fight"))
+			fight_arg = atoi(value);
+		else if (!strcmp(option, "--tab"))
+			tab_arg = atoi(value);
+		else if (!strcmp(option, "--replay-mode"))
+			UI_ReplaySetMode(atoi(value));
+		else if (!strcmp(option, "--person"))
+			person_arg = value;
+		else if (!strcmp(option, "--player"))
+			player_arg = value;
+		else if (!strcmp(option, "--fights"))
+			fights_arg = value;
+		else if (!strcmp(option, "--day"))
+			day_arg = value;
+		else if (!strcmp(option, "--zone"))
+			UI_SetFightZone(value);
+		else if (!strcmp(option, "--import"))
+			import_arg = value;
+		else if (!strcmp(option, "--replay"))
+			replay_lines = atoi(value);
 		else
 			fprintf(stderr, "unknown option %s\n", option);
 	}
@@ -663,10 +675,11 @@ int main (int argc, char **argv)
 
 	// open the log: command line, then saved path, then newest live log.
 	// The line hook goes in first so the backlog reaches spawns, buffs and the rest.
-	session_t			&session = app_session;
-	std::string			path = !log_arg.empty() ? log_arg : !cfg.log_path.empty() ? cfg.log_path : Session_FindLiveLog();
-	std::string			pets_path = Cfg_Dir() + "/pets.txt";
-	Spawns_Init(shot_dir.empty());		// before the backlog, which teaches it respawns
+	session_t &session = app_session;
+	std::string path = !log_arg.empty() ? log_arg : !cfg.log_path.empty() ? cfg.log_path
+																		  : Session_FindLiveLog();
+	std::string pets_path = Cfg_Dir() + "/pets.txt";
+	Spawns_Init(shot_dir.empty());  // before the backlog, which teaches it respawns
 	if (shot_dir.empty())
 		Setup_FirstRun();
 	Bests_Init(shot_dir.empty());
@@ -680,10 +693,10 @@ int main (int argc, char **argv)
 	if (!player_arg.empty())
 		Log_SetPlayer(player_arg.c_str());
 	if (!shot_dir.empty())
-		cfg.tts_engine = TTS_OFF;		// screenshots stay quiet
+		cfg.tts_engine = TTS_OFF;  // screenshots stay quiet
 	Alerts_Init();
 	Multi_Sync();
-	Multi_Recompile();		// watches opened with the log, before the triggers were loaded
+	Multi_Recompile();  // watches opened with the log, before the triggers were loaded
 	if (!import_arg.empty())
 		Triggers_Import(import_arg.c_str());
 	if (show_last_death)
@@ -691,8 +704,8 @@ int main (int argc, char **argv)
 	if (replay_lines > 0 && !session.path.empty())
 		Alerts_Replay(session.path.c_str(), replay_lines);
 
-	ui_window_t	main_window = {}, overlay = {}, alerts = {}, fct = {}, voice = {};
-	std::vector<ui_window_t>	extra_alerts;		// named alert windows
+	ui_window_t main_window = {}, overlay = {}, alerts = {}, fct = {}, voice = {};
+	std::vector<ui_window_t> extra_alerts;  // named alert windows
 	if (!OpenWindow(&main_window, "EQ-Linux-Parse", cfg.main_x, cfg.main_y, cfg.main_w, cfg.main_h, SDL_WINDOW_RESIZABLE, false))
 		return 1;
 	if (cfg.overlay_on || !shot_dir.empty())
@@ -702,11 +715,11 @@ int main (int argc, char **argv)
 	if (cfg.fct_on || !shot_dir.empty())
 		OpenFct(&fct);
 	if (!shot_dir.empty())
-		Voice_Demo();		// eqlp: screenshots show made-up talkers, never a real channel
+		Voice_Demo();  // eqlp: screenshots show made-up talkers, never a real channel
 	if (cfg.voice_on || !shot_dir.empty())
 		OpenVoice(&voice);
 
-	static view_t	main_view, overlay_view;
+	static view_t main_view, overlay_view;
 	main_view.pick = fight_arg;
 	main_view.tab = tab_arg;
 	main_view.force_tab = true;
@@ -714,15 +727,15 @@ int main (int argc, char **argv)
 	main_view.day = day_arg;
 	for (const char *p = fights_arg.c_str(); *p;)
 	{
-		char	*end;
-		long	n = strtol(p, &end, 10);
+		char *end;
+		long n = strtol(p, &end, 10);
 		if (end == p)
 			break;
 		main_view.picks.push_back((int)n);
 		p = *end == ',' ? end + 1 : end;
 	}
 	if (shot_dir.empty())
-		Tray_Init();		// no AppIndicator library: no tray, nothing else changes
+		Tray_Init();  // no AppIndicator library: no tray, nothing else changes
 	// eqlp: "Start hidden": in the tray when there is one, else minimized
 	// (the overlays and alerts still open as usual)
 	if (shot_dir.empty() && cfg.start_hidden && cfg.setup_done)
@@ -734,16 +747,16 @@ int main (int argc, char **argv)
 	}
 	overlay_view.pick = !shot_dir.empty() ? fight_arg : -1;
 
-	bool	quit = false;
-	int		frame = 0;
+	bool quit = false;
+	int frame = 0;
 	while (!quit)
 	{
 		// a fight going on: wake at the meter's frame rate; quiet: ten
 		// times a second, so the app idles near zero CPU beside the game
-		bool		fighting = !session.log.open.empty();
-		int			wait_ms = fighting ? 1000 / std::max(1, cfg.meter_fps) : 100;
-		SDL_Event	ev;
-		bool		have = SDL_WaitEventTimeout(&ev, wait_ms);
+		bool fighting = !session.log.open.empty();
+		int wait_ms = fighting ? 1000 / std::max(1, cfg.meter_fps) : 100;
+		SDL_Event ev;
+		bool have = SDL_WaitEventTimeout(&ev, wait_ms);
 		while (have)
 		{
 			if (ev.type == SDL_EVENT_QUIT)
@@ -759,12 +772,13 @@ int main (int argc, char **argv)
 				else if (voice.window && ev.window.windowID == SDL_GetWindowID(voice.window))
 					cfg.voice_on = false;
 				else if (std::any_of(extra_alerts.begin(), extra_alerts.end(),
-					[&](const ui_window_t &win) { return ev.window.windowID == SDL_GetWindowID(win.window); }))
+							 [&] (const ui_window_t &win)
+							 { return ev.window.windowID == SDL_GetWindowID(win.window); }))
 				{
 					// extra alert windows go away from Triggers > Alert windows, not Alt+F4
 				}
 				else if (Tray_Active() && cfg.close_to_tray)
-					SDL_HideWindow(main_window.window);		// still running, in the tray
+					SDL_HideWindow(main_window.window);  // still running, in the tray
 				else
 					quit = true;
 			}
@@ -784,18 +798,18 @@ int main (int argc, char **argv)
 		}
 
 		// a log picked in the file dialog
-		std::string	picked = App_TakePicked(PICK_LOG);
+		std::string picked = App_TakePicked(PICK_LOG);
 		if (!picked.empty() && !App_OpenLog(picked, true))
 			fprintf(stderr, "can't open %s\n", picked.c_str());
 
 		// a shorter log (cleared, archived) is read again in full, chat and loot too
 		if (Session_Shrank(&session))
 		{
-			std::string	same_log = session.path;		// a copy: opening resets the session
+			std::string same_log = session.path;  // a copy: opening resets the session
 			App_OpenLog(same_log, false);
 		}
 		Session_Poll(&session, SDL_GetTicks());
-		if (shot_dir.empty())			// screenshots never write history
+		if (shot_dir.empty())  // screenshots never write history
 			History_Sync(&session);
 		Multi_Poll(SDL_GetTicks());
 		Spawns_Frame();
@@ -841,12 +855,13 @@ int main (int argc, char **argv)
 		}
 
 		// locked overlays let clicks through to the game
-		bool	extras_shown = cfg.alerts_on || !shot_dir.empty();
+		bool extras_shown = cfg.alerts_on || !shot_dir.empty();
 		if (!extras_shown && !extra_alerts.empty())
-			SaveExtraPlaces(extra_alerts);		// keep their places before they close
+			SaveExtraPlaces(extra_alerts);  // keep their places before they close
 		SyncExtraAlerts(extra_alerts, extras_shown);
-		std::vector<ui_window_t *>	overlays = { &overlay, &alerts, &fct, &voice };
-		std::transform(extra_alerts.begin(), extra_alerts.end(), std::back_inserter(overlays), [](ui_window_t &win) { return &win; });
+		std::vector<ui_window_t *> overlays = { &overlay, &alerts, &fct, &voice };
+		std::transform(extra_alerts.begin(), extra_alerts.end(), std::back_inserter(overlays), [] (ui_window_t &win)
+			{ return &win; });
 		for (ui_window_t *win : overlays)
 		{
 			if (win->window && win->click_through != cfg.overlay_locked)
@@ -857,17 +872,17 @@ int main (int argc, char **argv)
 		}
 
 		// screenshot mode: let layout settle a few frames, then save and quit
-		bool	shoot = !shot_dir.empty() && frame == 4;
+		bool shoot = !shot_dir.empty() && frame == 4;
 		// the tray's "Show", or a second copy started: bring the window back
 		if (Tray_Frame() | Single_ShowAsked())
 		{
 			SDL_ShowWindow(main_window.window);
 			SDL_RaiseWindow(main_window.window);
 		}
-		if (!(SDL_GetWindowFlags(main_window.window) & SDL_WINDOW_HIDDEN))		// hidden in the tray: nothing to draw
+		if (!(SDL_GetWindowFlags(main_window.window) & SDL_WINDOW_HIDDEN))  // hidden in the tray: nothing to draw
 			DrawWindow(&main_window, &session, &main_view, &quit, shoot ? shot_dir + "/main.png" : "");
 		if (shoot && main_view.has_fight)
-			App_RequestParsePost(&main_view, MODE_DAMAGE, "");		// screenshots: the parse picture too
+			App_RequestParsePost(&main_view, MODE_DAMAGE, "");  // screenshots: the parse picture too
 		if (parse_post_wanted)
 			PostParse(&main_window, shot_dir);
 		if (overlay.window)
@@ -939,7 +954,7 @@ int main (int argc, char **argv)
 	// in place now, then start again
 	if (!app_restore_path.empty())
 	{
-		std::string	saved_to, error;
+		std::string saved_to, error;
 		if (!App_FinishRestore(&saved_to, &error))
 		{
 			fprintf(stderr, "restore failed: %s (your settings before it are in %s)\n", error.c_str(), saved_to.c_str());

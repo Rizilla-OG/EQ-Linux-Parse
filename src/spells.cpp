@@ -17,7 +17,7 @@ namespace
 // pointers to the first `want` '^' separated fields of line (cut in place)
 int Split (char *line, char **fields, int want)
 {
-	int	n = 0;
+	int n = 0;
 	fields[n++] = line;
 	for (char *p = line; *p && n < want; p++)
 	{
@@ -32,11 +32,10 @@ int Split (char *line, char **fields, int want)
 
 void TrimEnd (char *s)
 {
-	size_t	len = strlen(s);
+	size_t len = strlen(s);
 	while (len && (s[len - 1] == '\n' || s[len - 1] == '\r'))
 		s[--len] = 0;
 }
-
 
 // duration in seconds from formula and its tick cap. Formula 50 and up
 // (and 3600 / 3800 style specials) last until removed.
@@ -52,10 +51,10 @@ int Seconds (int formula, int ticks)
 
 std::string Spells_EqDirFromLog (const std::string &log_path)
 {
-	size_t	slash = log_path.rfind('/');
+	size_t slash = log_path.rfind('/');
 	if (slash == std::string::npos)
 		return ".";
-	std::string	dir = log_path.substr(0, slash);		// .../Logs
+	std::string dir = log_path.substr(0, slash);  // .../Logs
 	slash = dir.rfind('/');
 	return slash == std::string::npos ? "." : dir.substr(0, slash);
 }
@@ -64,26 +63,26 @@ bool Spells_Load (spell_db_t *db, const std::string &eq_dir)
 {
 	*db = spell_db_t();
 
-	FILE	*file = fopen((eq_dir + "/spells_us.txt").c_str(), "r");
+	FILE *file = fopen((eq_dir + "/spells_us.txt").c_str(), "r");
 	if (!file)
 		return false;
 
-	std::unordered_map<int, int>	index_of;		// spell id -> index in spells
-	static char						line[8192];
-	char							*field[52];
+	std::unordered_map<int, int> index_of;  // spell id -> index in spells
+	static char line[8192];
+	char *field[52];
 	while (fgets(line, sizeof(line), file))
 	{
 		if (Split(line, field, 52) < 52)
 			continue;
-		int			seconds = Seconds(atoi(field[11]), atoi(field[12]));
-		uint16_t	mask = 0;
+		int seconds = Seconds(atoi(field[11]), atoi(field[12]));
+		uint16_t mask = 0;
 		for (int c = 0; c < 16; c++)
 		{
 			if (atoi(field[36 + c]) < 255)
 				mask |= 1 << c;
 		}
 		// instant spells are kept only for class guessing: no duration, no texts
-		spell_info_t	spell;
+		spell_info_t spell;
 		spell.id = atoi(field[0]);
 		spell.name = field[1];
 		spell.seconds = seconds;
@@ -104,13 +103,13 @@ bool Spells_Load (spell_db_t *db, const std::string &eq_dir)
 			TrimEnd(line);
 			if (line[0] == '#' || Split(line, field, 6) < 6)
 				continue;
-			auto	it = index_of.find(atoi(field[0]));
+			auto it = index_of.find(atoi(field[0]));
 			if (it == index_of.end())
 				continue;
-			spell_info_t	&spell = db->spells[it->second];
+			spell_info_t &spell = db->spells[it->second];
 			spell.land_you = field[3];
 			spell.land_other = field[4];
-			char	*end = strchr(field[5], '^');		// the last field keeps a trailing '^'
+			char *end = strchr(field[5], '^');  // the last field keeps a trailing '^'
 			if (end)
 				*end = 0;
 			spell.fade = field[5];
@@ -120,7 +119,7 @@ bool Spells_Load (spell_db_t *db, const std::string &eq_dir)
 
 	for (int i = 0; i < (int)db->spells.size(); i++)
 	{
-		const spell_info_t	&spell = db->spells[i];
+		const spell_info_t &spell = db->spells[i];
 		if (spell.seconds != 0 && !spell.land_you.empty())
 			db->by_land[spell.land_you].push_back(i);
 		if (spell.seconds != 0 && !spell.fade.empty())

@@ -19,50 +19,50 @@
 #include <map>
 #include <set>
 
-bool	report_window_open;
-bool	report_print_text;			// --report-text: print the newest night's text and quit (checks, docs)
+bool report_window_open;
+bool report_print_text;  // --report-text: print the newest night's text and quit (checks, docs)
 
 namespace
 {
-const int	NIGHT_STARTS = 6 * 3600;		// a night's day changes at 6 am
+const int NIGHT_STARTS = 6 * 3600;  // a night's day changes at 6 am
 
 struct boss_t
 {
-	std::string	name, zone;
-	time_t		start = 0;
-	int			seconds = 0;	// fighting time
-	int			span = 0;		// start to end, for what happened during it
-	int64_t		total = 0;
-	std::string	top;			// "Kaelith 924, Orrin 776, Selveth 738"
-	int			deaths = 0;
+	std::string name, zone;
+	time_t start = 0;
+	int seconds = 0;  // fighting time
+	int span = 0;  // start to end, for what happened during it
+	int64_t total = 0;
+	std::string top;  // "Kaelith 924, Orrin 776, Selveth 738"
+	int deaths = 0;
 };
 
 struct death_t
 {
-	time_t		when = 0;
-	std::string	who, killer;
+	time_t when = 0;
+	std::string who, killer;
 };
 
 struct report_t
 {
-	std::string					night;		// "2026-11-28"
-	std::vector<boss_t>			bosses;
-	std::vector<death_t>		deaths;
-	std::vector<std::string>	loot;		// "Brakka: Shadowed Blade (Overlord Vexxa)"
-	std::vector<std::string>	randoms;	// "21:04 0-100: Brakka 97, Velka 85"
-	time_t						from = 0, to = 0;	// the window the report covers
-	bool						by_hand = false;	// raid start or end set by hand
-	time_t						auto_from = 0, auto_to = 0;	// you in the raid, first join to last leave
-	std::vector<attendee_t>		roster;		// in the raid when, by first join
-	std::map<std::string, int>	kills_attended;		// name -> boss kills they were in
-	int64_t						damage = 0;
+	std::string night;  // "2026-11-28"
+	std::vector<boss_t> bosses;
+	std::vector<death_t> deaths;
+	std::vector<std::string> loot;  // "Brakka: Shadowed Blade (Overlord Vexxa)"
+	std::vector<std::string> randoms;  // "21:04 0-100: Brakka 97, Velka 85"
+	time_t from = 0, to = 0;  // the window the report covers
+	bool by_hand = false;  // raid start or end set by hand
+	time_t auto_from = 0, auto_to = 0;  // you in the raid, first join to last leave
+	std::vector<attendee_t> roster;  // in the raid when, by first join
+	std::map<std::string, int> kills_attended;  // name -> boss kills they were in
+	int64_t damage = 0;
 };
 
 std::string NightOf (time_t when)
 {
-	time_t	shifted = when - NIGHT_STARTS;
-	tm		date;
-	char	text[16];
+	time_t shifted = when - NIGHT_STARTS;
+	tm date;
+	char text[16];
 	gmtime_r(&shifted, &date);
 	strftime(text, sizeof(text), "%Y-%m-%d", &date);
 	return text;
@@ -70,8 +70,8 @@ std::string NightOf (time_t when)
 
 std::string Clock (time_t when)
 {
-	tm		date;
-	char	text[16];
+	tm date;
+	char text[16];
 	gmtime_r(&when, &date);
 	strftime(text, sizeof(text), "%H:%M", &date);
 	return text;
@@ -79,7 +79,7 @@ std::string Clock (time_t when)
 
 std::string Length (int seconds)
 {
-	char	text[16];
+	char text[16];
 	snprintf(text, sizeof(text), "%d:%02d", seconds / 60, seconds % 60);
 	return text;
 }
@@ -87,7 +87,7 @@ std::string Length (int seconds)
 // "4:38" (hours) or "38m"
 std::string Hours (int seconds)
 {
-	char	text[16];
+	char text[16];
 	if (seconds >= 3600)
 		snprintf(text, sizeof(text), "%d:%02d", seconds / 3600, seconds / 60 % 60);
 	else
@@ -98,11 +98,11 @@ std::string Hours (int seconds)
 // "19:02-21:10, 21:25-end" for one person
 std::string Spans (const attendee_t &person)
 {
-	std::string	text;
+	std::string text;
 	for (size_t i = 0; i < person.spans.size(); i++)
 	{
 		text += (i ? ", " : "") + Clock(person.spans[i].first) + "-";
-		bool	last = i + 1 == person.spans.size();
+		bool last = i + 1 == person.spans.size();
 		text += last && person.still_in ? std::string("end") : Clock(person.spans[i].second);
 	}
 	return text;
@@ -111,7 +111,7 @@ std::string Spans (const attendee_t &person)
 // "LD 22:31, 23:05"
 std::string Linkdeads (const attendee_t &person)
 {
-	std::string	text;
+	std::string text;
 	for (size_t i = 0; i < person.linkdead.size(); i++)
 		text += (i ? ", " : "LD ") + Clock(person.linkdead[i]);
 	return text;
@@ -119,33 +119,37 @@ std::string Linkdeads (const attendee_t &person)
 
 std::vector<std::string> Nights (const session_t *session)
 {
-	std::set<std::string>	nights;
+	std::set<std::string> nights;
 	for (const fight_t &fight : session->log.done)
 	{
 		if (fight.killed)
 			nights.insert(NightOf(fight.start));
 	}
-	const std::vector<roster_event_t>	&events = Raid_Events();
+	const std::vector<roster_event_t> &events = Raid_Events();
 	std::transform(events.begin(), events.end(), std::inserter(nights, nights.end()),
-		[](const roster_event_t &event) { return NightOf(event.when); });
-	return std::vector<std::string>(nights.rbegin(), nights.rend());		// newest first
+		[] (const roster_event_t &event)
+		{ return NightOf(event.when); });
+	return std::vector<std::string>(nights.rbegin(), nights.rend());  // newest first
 }
 
 // eqlp: raid start and end set by hand per night (an XP group before or after
 // the raid stays out); 0 = automatic. Kept in raid_times.txt: night, from, to
-std::map<std::string, std::pair<time_t, time_t>>	raid_times;
-bool	raid_times_loaded;
+std::map<std::string, std::pair<time_t, time_t>> raid_times;
+bool raid_times_loaded;
 
-std::string RaidTimesPath ()	{ return Cfg_Dir() + "/raid_times.txt"; }
+std::string RaidTimesPath ()
+{
+	return Cfg_Dir() + "/raid_times.txt";
+}
 
 void LoadRaidTimes ()
 {
 	raid_times_loaded = true;
-	FILE	*file = fopen(RaidTimesPath().c_str(), "r");
+	FILE *file = fopen(RaidTimesPath().c_str(), "r");
 	if (!file)
 		return;
-	char		night[32];
-	long long	from, to;
+	char night[32];
+	long long from, to;
 	while (fscanf(file, "%31s %lld %lld", night, &from, &to) == 3)
 		raid_times[night] = { (time_t)from, (time_t)to };
 	fclose(file);
@@ -153,29 +157,28 @@ void LoadRaidTimes ()
 
 void SaveRaidTimes ()
 {
-	File_WriteAtomic(RaidTimesPath(), [](FILE *file)
-	{
+	File_WriteAtomic(RaidTimesPath(), [] (FILE *file)
+		{
 		for (const auto &[night, times] : raid_times)
 		{
 			if (times.first || times.second)
 				fprintf(file, "%s %lld %lld\n", night.c_str(), (long long)times.first, (long long)times.second);
-		}
-	});
+		} });
 }
 
 time_t NightStart (const std::string &night)
 {
-	tm	date = {};
+	tm date = {};
 	return strptime(night.c_str(), "%Y-%m-%d", &date) ? timegm(&date) + NIGHT_STARTS : 0;
 }
 
 // "19:30" on that night (before 6 am is after midnight); 0 when it isn't a time
 time_t ParseClock (const std::string &night, const std::string &text)
 {
-	int	hours, minutes;
+	int hours, minutes;
 	if (sscanf(text.c_str(), "%d:%d", &hours, &minutes) != 2 || hours < 0 || hours > 23 || minutes < 0 || minutes > 59)
 		return 0;
-	time_t	when = NightStart(night) - NIGHT_STARTS + hours * 3600 + minutes * 60;
+	time_t when = NightStart(night) - NIGHT_STARTS + hours * 3600 + minutes * 60;
 	return hours * 3600 + minutes * 60 < NIGHT_STARTS ? when + 24 * 3600 : when;
 }
 
@@ -183,17 +186,17 @@ void Build (const session_t *session, const std::string &night, report_t *report
 {
 	*report = report_t();
 	report->night = night;
-	const record_store_t	&store = session->log.records;
-	std::map<std::string, int>	&attended = report->kills_attended;
-	time_t	first = 0, last = 0;
+	const record_store_t &store = session->log.records;
+	std::map<std::string, int> &attended = report->kills_attended;
+	time_t first = 0, last = 0;
 
 	// the window: the whole night, or the raid times set by hand
 	if (!raid_times_loaded)
 		LoadRaidTimes();
-	time_t	night_start = NightStart(night);
-	time_t	from = night_start, to = night_start + 24 * 3600;
-	auto	set = raid_times.find(night);
-	bool	by_hand = set != raid_times.end() && (set->second.first || set->second.second);
+	time_t night_start = NightStart(night);
+	time_t from = night_start, to = night_start + 24 * 3600;
+	auto set = raid_times.find(night);
+	bool by_hand = set != raid_times.end() && (set->second.first || set->second.second);
 	if (by_hand && set->second.first)
 		from = set->second.first;
 	if (by_hand && set->second.second)
@@ -206,12 +209,12 @@ void Build (const session_t *session, const std::string &night, report_t *report
 	{
 		if (!raw.killed || raw.start < from || raw.start >= to || !Npc_IsNamed(raw.name))
 			continue;
-		fight_t	fight = Fight_FoldPets(raw, session->log.pets);		// pets count for their owners, as on the meter
+		fight_t fight = Fight_FoldPets(raw, session->log.pets);  // pets count for their owners, as on the meter
 		if (!first || fight.start < first)
 			first = fight.start;
 		last = std::max(last, fight.end);
-		boss_t	boss = { fight.name, Zone_At(fight.start), fight.start, fight.Seconds(), (int)(fight.end - fight.start), 0, "", 0 };
-		std::vector<meter_row_t>	rows;
+		boss_t boss = { fight.name, Zone_At(fight.start), fight.start, fight.Seconds(), (int)(fight.end - fight.start), 0, "", 0 };
+		std::vector<meter_row_t> rows;
 		Meter_Rows(fight, MODE_DAMAGE, &rows);
 		for (size_t i = 0; i < rows.size(); i++)
 		{
@@ -220,11 +223,12 @@ void Build (const session_t *session, const std::string &night, report_t *report
 			if (i < 3)
 				boss.top += (i ? ", " : "") + rows[i].name + " " + Fmt_Num(rows[i].per_second);
 		}
-		std::vector<meter_row_t>	healers;
+		std::vector<meter_row_t> healers;
 		Meter_Rows(fight, MODE_HEALING, &healers);
 		for (const meter_row_t &healer : healers)
 		{
-			bool	counted = std::any_of(rows.begin(), rows.end(), [&](const meter_row_t &row) { return row.name == healer.name; });
+			bool counted = std::any_of(rows.begin(), rows.end(), [&] (const meter_row_t &row)
+				{ return row.name == healer.name; });
 			if (!counted)
 				attended[healer.name]++;
 		}
@@ -237,19 +241,19 @@ void Build (const session_t *session, const std::string &night, report_t *report
 	{
 		for (size_t index = store.First(from); index < store.events.size(); index++)
 		{
-			const event_record_t	&record = store.events[index];
+			const event_record_t &record = store.events[index];
 			if (record_store_t::Past(record, to))
 				break;
 			if (record.type != EV_DEATH || record.when < from || record.when >= to)
 				continue;
-			std::string	who = store.Name(record.target);
+			std::string who = store.Name(record.target);
 			if (!Fight_IsPlayerName(who.c_str()))
 				continue;
 			report->deaths.push_back({ record.when, who, record.source ? store.Name(record.source) : "?" });
 		}
 		report->roster = Roster_Attendance(Raid_Events(), from, to, session->last_log_time);
 		// eqlp: raid loot only: what dropped while you were in the raid (the rest of the day is group loot)
-		const attendee_t	*you = nullptr;
+		const attendee_t *you = nullptr;
 		for (const attendee_t &person : report->roster)
 		{
 			if (person.name == Log_Player())
@@ -265,9 +269,9 @@ void Build (const session_t *session, const std::string &night, report_t *report
 		{
 			for (const auto &[span_from, span_to] : you->spans)
 			{
-				std::vector<std::string>	part = Loot_Between(span_from, span_to + 1, cfg.report_loot);
+				std::vector<std::string> part = Loot_Between(span_from, span_to + 1, cfg.report_loot);
 				report->loot.insert(report->loot.end(), part.begin(), part.end());
-				std::vector<std::string>	rolled = Rolls_Between(span_from, span_to + 1);
+				std::vector<std::string> rolled = Rolls_Between(span_from, span_to + 1);
 				report->randoms.insert(report->randoms.end(), rolled.begin(), rolled.end());
 			}
 		}
@@ -281,10 +285,10 @@ void Build (const session_t *session, const std::string &night, report_t *report
 	// each death goes to one kill: the biggest one going on then (pulls overlap)
 	for (const death_t &death : report->deaths)
 	{
-		boss_t	*during = nullptr;
+		boss_t *during = nullptr;
 		for (boss_t &boss : report->bosses)
 		{
-			bool	going_on = death.when >= boss.start && death.when <= boss.start + boss.span + 5;
+			bool going_on = death.when >= boss.start && death.when <= boss.start + boss.span + 5;
 			if (going_on && (!during || boss.total > during->total))
 				during = &boss;
 		}
@@ -296,9 +300,7 @@ void Build (const session_t *session, const std::string &night, report_t *report
 // the report as Discord-ready text (markdown); kills and deaths only when ticked
 std::string AsText (const report_t &report)
 {
-	std::string	text = "**Raid night " + report.night + "**" + (report.by_hand ? " (" + Clock(report.from) + "-" + Clock(report.to) + ")" : std::string())
-		+ ": " + std::to_string(report.roster.size()) + " in the raid, "
-		+ std::to_string(report.loot.size()) + " loot";
+	std::string text = "**Raid night " + report.night + "**" + (report.by_hand ? " (" + Clock(report.from) + "-" + Clock(report.to) + ")" : std::string()) + ": " + std::to_string(report.roster.size()) + " in the raid, " + std::to_string(report.loot.size()) + " loot";
 	if (cfg.report_kills)
 		text += ", " + std::to_string(report.bosses.size()) + " kills, " + Fmt_Num((double)report.damage) + " damage";
 	if (cfg.report_deaths)
@@ -309,8 +311,7 @@ std::string AsText (const report_t &report)
 		text += "\n__Kills__\n";
 		for (const boss_t &boss : report.bosses)
 		{
-			text += "- " + Clock(boss.start) + " **" + boss.name + "**" + (boss.zone.empty() ? "" : " (" + boss.zone + ")") + "  "
-				+ Length(boss.seconds) + ", " + Fmt_Num((double)boss.total / std::max(1, boss.seconds)) + " DPS";
+			text += "- " + Clock(boss.start) + " **" + boss.name + "**" + (boss.zone.empty() ? "" : " (" + boss.zone + ")") + "  " + Length(boss.seconds) + ", " + Fmt_Num((double)boss.total / std::max(1, boss.seconds)) + " DPS";
 			if (boss.deaths)
 				text += ", " + std::to_string(boss.deaths) + (boss.deaths == 1 ? " death" : " deaths");
 			text += "\n  top: " + boss.top + "\n";
@@ -340,12 +341,12 @@ std::string AsText (const report_t &report)
 		for (const attendee_t &person : report.roster)
 		{
 			text += "- " + person.name + " " + Spans(person) + " (" + Hours(person.seconds) + ")";
-			std::string	linkdead = Linkdeads(person);
+			std::string linkdead = Linkdeads(person);
 			if (!linkdead.empty())
 				text += ", " + linkdead;
 			if (cfg.report_kills)
 			{
-				auto	kills = report.kills_attended.find(person.name);
+				auto kills = report.kills_attended.find(person.name);
 				text += ", " + std::to_string(kills == report.kills_attended.end() ? 0 : kills->second) + " kills";
 			}
 			text += "\n";
@@ -357,14 +358,14 @@ std::string AsText (const report_t &report)
 // webhook posts take 2000 characters: split at line ends, sent in order
 void PostInParts (const std::string &url, const std::string &text)
 {
-	std::vector<std::string>	parts;
-	size_t	start = 0;
+	std::vector<std::string> parts;
+	size_t start = 0;
 	while (start < text.size())
 	{
-		size_t	end = std::min(text.size(), start + 1900);
+		size_t end = std::min(text.size(), start + 1900);
 		if (end < text.size())
 		{
-			size_t	line_end = text.rfind('\n', end);
+			size_t line_end = text.rfind('\n', end);
 			if (line_end != std::string::npos && line_end > start)
 				end = line_end + 1;
 		}
@@ -383,15 +384,15 @@ void UI_ReportWindow (const session_t *session, bool *open)
 		ImGui::End();
 		return;
 	}
-	static std::string	night;
-	static report_t		report;
-	static std::string	built_for;
-	static int			built_opens = -1;
-	static uint64_t		built_at;
-	static uint64_t		copied_until;
-	static std::string	copied_what;
+	static std::string night;
+	static report_t report;
+	static std::string built_for;
+	static int built_opens = -1;
+	static uint64_t built_at;
+	static uint64_t copied_until;
+	static std::string copied_what;
 
-	std::vector<std::string>	nights = Nights(session);
+	std::vector<std::string> nights = Nights(session);
 	if ((night.empty() || std::find(nights.begin(), nights.end(), night) == nights.end()) && !nights.empty())
 		night = nights[0];
 	ImGui::SetNextItemWidth(160);
@@ -408,17 +409,17 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	{
 		if (!raid_times_loaded)
 			LoadRaidTimes();
-		static std::string	from_text, to_text, texts_for;
-		auto	&times = raid_times[night];
+		static std::string from_text, to_text, texts_for;
+		auto &times = raid_times[night];
 		if (texts_for != night)
 		{
 			texts_for = night;
 			from_text = times.first ? Clock(times.first) : "";
 			to_text = times.second ? Clock(times.second) : "";
 		}
-		std::string	from_hint = report.auto_from ? Clock(report.auto_from) + " (auto)" : "start";
-		std::string	to_hint = report.auto_to ? Clock(report.auto_to) + " (auto)" : "end";
-		bool	changed = false;
+		std::string from_hint = report.auto_from ? Clock(report.auto_from) + " (auto)" : "start";
+		std::string to_hint = report.auto_to ? Clock(report.auto_to) + " (auto)" : "end";
+		bool changed = false;
 		ImGui::SameLine();
 		ImGui::TextDisabled("Raid from");
 		ImGui::SameLine();
@@ -449,7 +450,7 @@ void UI_ReportWindow (const session_t *session, bool *open)
 			from_text = times.first ? Clock(times.first) : "";
 			to_text = times.second ? Clock(times.second) : "";
 			SaveRaidTimes();
-			built_at = 0;	// rebuild now
+			built_at = 0;  // rebuild now
 		}
 	}
 
@@ -477,7 +478,7 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	ImGui::SameLine();
 	if (ImGui::Button("Copy image"))
 	{
-		ImVec2	pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+		ImVec2 pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
 		App_RequestImageCopy((int)pos.x, (int)pos.y, (int)size.x, (int)size.y);
 		copied_until = SDL_GetTicks() + 2500;
 		copied_what = "Copied this window as a picture";
@@ -510,8 +511,12 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	if (ImGui::IsItemHovered())
 		ImGui::SetTooltip("/random rolls, grouped by range, best first");
 	ImGui::TextDisabled("Loot:");
-	static const struct { const char *label; int bit; const char *help; } loot_kinds[] =
+	static const struct
 	{
+		const char *label;
+		int bit;
+		const char *help;
+	} loot_kinds[] = {
 		{ "Given", LOOT_GIVEN, "Handed out by the master looter" },
 		{ "Named mobs", LOOT_NAMED, "Looted off a named mob's corpse" },
 		{ "Need/greed rolls", LOOT_ROLLED, "Won on an advanced loot roll (often trash)" },
@@ -521,7 +526,7 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	{
 		ImGui::SameLine();
 		if (ImGui::CheckboxFlags(kind.label, &cfg.report_loot, kind.bit))
-			built_at = 0;	// rebuild now
+			built_at = 0;  // rebuild now
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("%s", kind.help);
 	}
@@ -555,19 +560,24 @@ void UI_ReportWindow (const session_t *session, bool *open)
 		for (const boss_t &boss : report.bosses)
 		{
 			ImGui::TableNextRow();
-			ImGui::TableNextColumn();	ImGui::TextDisabled("%s", Clock(boss.start).c_str());
-			ImGui::TableNextColumn();	ImGui::TextUnformatted(boss.name.c_str());
+			ImGui::TableNextColumn();
+			ImGui::TextDisabled("%s", Clock(boss.start).c_str());
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(boss.name.c_str());
 			if (!boss.zone.empty())
 			{
 				ImGui::SameLine();
 				ImGui::TextDisabled("%s", boss.zone.c_str());
 			}
-			ImGui::TableNextColumn();	ImGui::TextUnformatted(Length(boss.seconds).c_str());
-			ImGui::TableNextColumn();	ImGui::TextUnformatted(Fmt_Num((double)boss.total / std::max(1, boss.seconds)));
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Length(boss.seconds).c_str());
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Fmt_Num((double)boss.total / std::max(1, boss.seconds)));
 			ImGui::TableNextColumn();
 			if (boss.deaths)
 				ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), "%d", boss.deaths);
-			ImGui::TableNextColumn();	ImGui::TextUnformatted(boss.top.c_str());
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(boss.top.c_str());
 		}
 		ImGui::EndTable();
 	}
@@ -592,7 +602,7 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	if (!report.roster.empty())
 	{
 		ImGui::SeparatorText("Attendance");
-		int	columns = cfg.report_kills ? 5 : 4;
+		int columns = cfg.report_kills ? 5 : 4;
 		if (ImGui::BeginTable("roster", columns, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV))
 		{
 			ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 1.0f);
@@ -605,21 +615,23 @@ void UI_ReportWindow (const session_t *session, bool *open)
 			for (const attendee_t &person : report.roster)
 			{
 				ImGui::TableNextRow();
-				ImGui::TableNextColumn();	ImGui::TextUnformatted(person.name.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(person.name.c_str());
 				ImGui::TableNextColumn();
 				// more than one span: they dropped out and came back
 				if (person.spans.size() > 1)
 					ImGui::TextColored(ImVec4(1.0f, 0.82f, 0.35f, 1.0f), "%s", Spans(person).c_str());
 				else
 					ImGui::TextUnformatted(Spans(person).c_str());
-				ImGui::TableNextColumn();	ImGui::TextUnformatted(Hours(person.seconds).c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(Hours(person.seconds).c_str());
 				ImGui::TableNextColumn();
 				if (!person.linkdead.empty())
 					ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), "%s", Linkdeads(person).c_str() + 3);
 				if (cfg.report_kills)
 				{
 					ImGui::TableNextColumn();
-					auto	kills = report.kills_attended.find(person.name);
+					auto kills = report.kills_attended.find(person.name);
 					ImGui::Text("%d", kills == report.kills_attended.end() ? 0 : kills->second);
 				}
 			}

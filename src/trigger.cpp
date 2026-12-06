@@ -22,20 +22,19 @@
 
 namespace
 {
-typedef std::vector<std::pair<std::string, std::string>>	values_t;	// capture name (lowercase) -> text
+typedef std::vector<std::pair<std::string, std::string>> values_t;  // capture name (lowercase) -> text
 
 bool IsRegexMeta (char c)
 {
 	return strchr("\\^$.|?*+()[]{}", c) != nullptr;
 }
 
-
 // one capture code: {C} {S} {S1} {N} {N2} {N>=50} {10<=N<=20} {TS}
 struct code_t
 {
-	char		kind = 0;	// 'C', 'S', 'N' or 'T' (TS)
-	std::string	group;		// "s1", "n", "ts"
-	std::vector<number_check_t>	checks;
+	char kind = 0;  // 'C', 'S', 'N' or 'T' (TS)
+	std::string group;  // "s1", "n", "ts"
+	std::vector<number_check_t> checks;
 };
 
 // reads an operator ("<", "<=", ">", ">=", "=", "==") into op; returns chars used
@@ -74,18 +73,18 @@ int ParseCode (const char *p, code_t *code)
 {
 	if (p[0] != '{')
 		return 0;
-	const char	*close = strchr(p, '}');
+	const char *close = strchr(p, '}');
 	if (!close || close - p > 32)
 		return 0;
 
 	// copy the inside without spaces, upper case
-	std::string	in;
+	std::string in;
 	for (const char *q = p + 1; q < close; q++)
 	{
 		if (*q != ' ')
 			in += (char)toupper((unsigned char)*q);
 	}
-	int	len = (int)(close - p) + 1;
+	int len = (int)(close - p) + 1;
 	code->checks.clear();
 
 	if (in == "C")
@@ -107,15 +106,15 @@ int ParseCode (const char *p, code_t *code)
 	}
 
 	// numbers: N, N1, N>=50, 10<=N<20
-	const char	*q = in.c_str();
-	number_check_t	left = {};
-	bool			has_left = false;
+	const char *q = in.c_str();
+	number_check_t left = {};
+	bool has_left = false;
 	if (isdigit((unsigned char)*q))
 	{
-		char	*end;
+		char *end;
 		left.value = strtod(q, &end);
 		q = end;
-		int	n = ReadOp(q, left.op);
+		int n = ReadOp(q, left.op);
 		if (!n)
 			return 0;
 		FlipOp(left.op);
@@ -125,7 +124,7 @@ int ParseCode (const char *p, code_t *code)
 	if (*q != 'N')
 		return 0;
 	q++;
-	std::string	group = "n";
+	std::string group = "n";
 	if (isdigit((unsigned char)*q))
 		group += *q++;
 	if (has_left)
@@ -135,12 +134,12 @@ int ParseCode (const char *p, code_t *code)
 	}
 	if (*q)
 	{
-		number_check_t	right = {};
-		int	n = ReadOp(q, right.op);
+		number_check_t right = {};
+		int n = ReadOp(q, right.op);
 		if (!n)
 			return 0;
 		q += n;
-		char	*end;
+		char *end;
 		right.value = strtod(q, &end);
 		if (end == q || *end)
 			return 0;
@@ -166,12 +165,12 @@ void AppendEscaped (std::string &out, const char *s, int len)
 // number tests found on the way go into checks
 std::string ToRegex (const std::string &pattern, bool regex, const std::string &player, std::vector<number_check_t> *checks)
 {
-	std::string	out;
-	const char	*p = pattern.c_str();
-	code_t		code;
+	std::string out;
+	const char *p = pattern.c_str();
+	code_t code;
 	while (*p)
 	{
-		int	len = ParseCode(p, &code);
+		int len = ParseCode(p, &code);
 		if (len)
 		{
 			if (code.kind == 'C')
@@ -198,18 +197,19 @@ std::string ToRegex (const std::string &pattern, bool regex, const std::string &
 // longest fixed text every match must contain, lowercased; "" if unsure
 std::string FixedText (const std::string &pattern, bool regex)
 {
-	std::string	best, run;
-	auto		keep = [&]() { if (run.size() > best.size()) best = run; run.clear(); };
-	const char	*p = pattern.c_str();
-	int			depth = 0;
+	std::string best, run;
+	auto keep = [&] ()
+	{ if (run.size() > best.size()) best = run; run.clear(); };
+	const char *p = pattern.c_str();
+	int depth = 0;
 
 	if (regex && pattern.find('|') != std::string::npos)
 		return "";
 
 	while (*p)
 	{
-		code_t	code;
-		int		code_len = ParseCode(p, &code);
+		code_t code;
+		int code_len = ParseCode(p, &code);
 		if (code_len)
 		{
 			keep();
@@ -222,7 +222,7 @@ std::string FixedText (const std::string &pattern, bool regex)
 			continue;
 		}
 
-		char	c = *p;
+		char c = *p;
 		if (c == '\\')
 		{
 			// \. \' etc are literal; \d \w \s \b and friends are not
@@ -248,7 +248,7 @@ std::string FixedText (const std::string &pattern, bool regex)
 			// skip a {m,n} count whole: its digits aren't text to look for
 			if (c == '{')
 			{
-				const char	*close = strchr(p, '}');
+				const char *close = strchr(p, '}');
 				p = close ? close + 1 : p + 1;
 			}
 			else
@@ -283,7 +283,7 @@ std::string FixedText (const std::string &pattern, bool regex)
 
 trigger_match_t Compile (const std::string &pattern, bool regex, const std::string &player, std::string *error)
 {
-	trigger_match_t	match = {};
+	trigger_match_t match = {};
 	if (pattern.empty())
 	{
 		if (error)
@@ -291,15 +291,15 @@ trigger_match_t Compile (const std::string &pattern, bool regex, const std::stri
 		return match;
 	}
 
-	std::string	source = ToRegex(pattern, regex, player, &match.checks);
-	int			err;
-	PCRE2_SIZE	err_at;
+	std::string source = ToRegex(pattern, regex, player, &match.checks);
+	int err;
+	PCRE2_SIZE err_at;
 	match.code = pcre2_compile((PCRE2_SPTR)source.c_str(), source.size(), PCRE2_CASELESS | PCRE2_DUPNAMES, &err, &err_at, nullptr);
 	if (!match.code)
 	{
 		if (error)
 		{
-			PCRE2_UCHAR	msg[256];
+			PCRE2_UCHAR msg[256];
 			pcre2_get_error_message(err, msg, sizeof(msg));
 			*error = std::string(reinterpret_cast<const char *>(msg)) + " at " + std::to_string(err_at);
 		}
@@ -309,15 +309,15 @@ trigger_match_t Compile (const std::string &pattern, bool regex, const std::stri
 	match.literal = FixedText(pattern, regex);
 
 	// name table: entries of [2-byte group number][name\0]
-	uint32_t	count = 0, entry_size = 0;
-	PCRE2_SPTR	table = nullptr;
+	uint32_t count = 0, entry_size = 0;
+	PCRE2_SPTR table = nullptr;
 	pcre2_pattern_info(match.code, PCRE2_INFO_NAMECOUNT, &count);
 	pcre2_pattern_info(match.code, PCRE2_INFO_NAMEENTRYSIZE, &entry_size);
 	pcre2_pattern_info(match.code, PCRE2_INFO_NAMETABLE, &table);
 	for (uint32_t i = 0; i < count; i++)
 	{
-		const unsigned char	*entry = table + i * entry_size;
-		int					group = (entry[0] << 8) | entry[1];
+		const unsigned char *entry = table + i * entry_size;
+		int group = (entry[0] << 8) | entry[1];
 		if ((int)match.group_names.size() <= group)
 			match.group_names.resize(group + 1);
 		match.group_names[group] = Str_Lower(reinterpret_cast<const char *>(entry) + 2);
@@ -337,11 +337,11 @@ void FreeMatch (trigger_match_t &match)
 // app, which matches every log line on the main thread
 pcre2_match_context *MatchLimits ()
 {
-	static pcre2_match_context	*limits;
+	static pcre2_match_context *limits;
 	if (!limits)
 	{
 		limits = pcre2_match_context_create(nullptr);
-		pcre2_set_match_limit(limits, 200000);		// a sane pattern on a log line uses a few hundred
+		pcre2_set_match_limit(limits, 200000);  // a sane pattern on a log line uses a few hundred
 		pcre2_set_depth_limit(limits, 10000);
 	}
 	return limits;
@@ -360,18 +360,18 @@ bool Match (const trigger_match_t &match, const char *body, int len, const char 
 	// number tests: every {N>=50} style condition must hold
 	if (match.checks.empty())
 		return true;
-	PCRE2_SIZE	*ov = pcre2_get_ovector_pointer(md);
-	int			pairs = (int)pcre2_get_ovector_count(md);
+	PCRE2_SIZE *ov = pcre2_get_ovector_pointer(md);
+	int pairs = (int)pcre2_get_ovector_count(md);
 	for (const number_check_t &c : match.checks)
 	{
 		for (int g = 1; g < (int)match.group_names.size() && g < pairs; g++)
 		{
 			if (match.group_names[g] != c.group || ov[2 * g] == PCRE2_UNSET)
 				continue;
-			double	n = atof(std::string(body + ov[2 * g], ov[2 * g + 1] - ov[2 * g]).c_str());
-			bool	ok = c.op[0] == '<' ? (c.op[1] ? n <= c.value : n < c.value)
-						: c.op[0] == '>' ? (c.op[1] ? n >= c.value : n > c.value)
-						: n == c.value;
+			double n = atof(std::string(body + ov[2 * g], ov[2 * g + 1] - ov[2 * g]).c_str());
+			bool ok = c.op[0] == '<'   ? (c.op[1] ? n <= c.value : n < c.value)
+					  : c.op[0] == '>' ? (c.op[1] ? n >= c.value : n > c.value)
+									   : n == c.value;
 			if (!ok)
 				return false;
 			break;
@@ -383,9 +383,9 @@ bool Match (const trigger_match_t &match, const char *body, int len, const char 
 // "90", "1:30", "1:02:03", "2m:10s" -> seconds; 0 when unreadable
 double TimeToSeconds (const std::string &text)
 {
-	double		total = 0, part = 0;
-	bool		any = false;
-	const char	*p = text.c_str();
+	double total = 0, part = 0;
+	bool any = false;
+	const char *p = text.c_str();
 	while (*p)
 	{
 		if (isdigit((unsigned char)*p))
@@ -395,7 +395,9 @@ double TimeToSeconds (const std::string &text)
 		}
 		else if (*p == 'd' || *p == 'h' || *p == 'm' || *p == 's')
 		{
-			total += part * (*p == 'd' ? 86400 : *p == 'h' ? 3600 : *p == 'm' ? 60 : 1);
+			total += part * (*p == 'd' ? 86400 : *p == 'h' ? 3600
+											 : *p == 'm'   ? 60
+														   : 1);
 			part = 0;
 		}
 		else if (*p == ':')
@@ -411,18 +413,18 @@ double TimeToSeconds (const std::string &text)
 // capture values of the last match, plus {C} and {L}
 values_t Values (const trigger_match_t &match, const char *body, int len, pcre2_match_data *md, const std::string &player)
 {
-	values_t	values;
+	values_t values;
 	values.push_back({ "c", player });
 	values.push_back({ "l", std::string(body, len) });
 
-	PCRE2_SIZE	*ov = pcre2_get_ovector_pointer(md);
-	uint32_t	pairs = pcre2_get_ovector_count(md);
+	PCRE2_SIZE *ov = pcre2_get_ovector_pointer(md);
+	uint32_t pairs = pcre2_get_ovector_count(md);
 	for (int g = 1; g < (int)match.group_names.size() && g < (int)pairs; g++)
 	{
 		if (match.group_names[g].empty() || ov[2 * g] == PCRE2_UNSET)
 			continue;
 		// with duplicate names the first group that took part wins
-		bool	have = false;
+		bool have = false;
 		for (const auto &v : values)
 			have |= v.first == match.group_names[g];
 		if (!have)
@@ -435,16 +437,17 @@ values_t Values (const trigger_match_t &match, const char *body, int len, pcre2_
 // codes stay as written
 std::string Expand (const std::string &text, const values_t &values)
 {
-	std::string	out;
-	size_t		i = 0;
+	std::string out;
+	size_t i = 0;
 	while (i < text.size())
 	{
-		size_t	open = text[i] == '$' && i + 1 < text.size() && text[i + 1] == '{' ? i + 1 : i;
-		size_t	close = text[open] == '{' ? text.find('}', open) : std::string::npos;
+		size_t open = text[i] == '$' && i + 1 < text.size() && text[i + 1] == '{' ? i + 1 : i;
+		size_t close = text[open] == '{' ? text.find('}', open) : std::string::npos;
 		if (close != std::string::npos)
 		{
-			std::string	key = Str_Lower(text.substr(open + 1, close - open - 1));
-			auto		found = std::find_if(values.begin(), values.end(), [&](const auto &v) { return v.first == key; });
+			std::string key = Str_Lower(text.substr(open + 1, close - open - 1));
+			auto found = std::find_if(values.begin(), values.end(), [&] (const auto &v)
+				{ return v.first == key; });
 			if (found != values.end())
 			{
 				out += found->second;
@@ -481,7 +484,7 @@ const char *Body (const char *line, int *len)
 // "\n" and "\r" in the file stand for line breaks inside a value
 std::string Escape (const std::string &s)
 {
-	std::string	out;
+	std::string out;
 	for (char c : s)
 	{
 		if (c == '\\')
@@ -489,7 +492,7 @@ std::string Escape (const std::string &s)
 		else if (c == '\n')
 			out += "\\n";
 		else if (c == '\r')
-			out += "\\r";		// packs from Windows hold \r\n
+			out += "\\r";  // packs from Windows hold \r\n
 		else
 			out += c;
 	}
@@ -498,13 +501,14 @@ std::string Escape (const std::string &s)
 
 std::string Unescape (const char *s)
 {
-	std::string	out;
+	std::string out;
 	for (; *s; s++)
 	{
 		if (*s == '\\' && s[1])
 		{
 			s++;
-			out += *s == 'n' ? '\n' : *s == 'r' ? '\r' : *s;
+			out += *s == 'n' ? '\n' : *s == 'r' ? '\r'
+												: *s;
 		}
 		else
 			out += *s;
@@ -515,64 +519,97 @@ std::string Unescape (const char *s)
 
 bool Trig_Load (std::vector<trigger_t> *triggers, const char *path)
 {
-	FILE	*file = fopen(path, "r");
+	FILE *file = fopen(path, "r");
 	if (!file)
 		return false;
 
 	triggers->clear();
-	trigger_t	*trigger = nullptr;
-	std::string	whole;
-	while (Log_ReadLine(file, &whole))		// values can be long: read whole lines
+	trigger_t *trigger = nullptr;
+	std::string whole;
+	while (Log_ReadLine(file, &whole))  // values can be long: read whole lines
 	{
 		whole.resize(strcspn(whole.c_str(), "\r\n"));
-		char	*line = &whole[0];
+		char *line = &whole[0];
 		if (!strcmp(line, "[trigger]"))
 		{
 			triggers->push_back(trigger_t());
 			trigger = &triggers->back();
 			continue;
 		}
-		char	*eq = strchr(line, '=');
+		char *eq = strchr(line, '=');
 		if (!trigger || !eq)
 			continue;
 		*eq = 0;
-		const char	*key = line;
-		std::string	value = Unescape(eq + 1);
-		float		number = (float)atof(value.c_str());
+		const char *key = line;
+		std::string value = Unescape(eq + 1);
+		float number = (float)atof(value.c_str());
 
-		if (!strcmp(key, "name"))					trigger->name = value;
-		else if (!strcmp(key, "group"))				trigger->group = value;
-		else if (!strcmp(key, "comments"))			trigger->comments = value;
-		else if (!strcmp(key, "enabled"))			trigger->enabled = number != 0;
-		else if (!strcmp(key, "pattern"))			trigger->pattern = value;
-		else if (!strcmp(key, "regex"))				trigger->regex = number != 0;
-		else if (!strcmp(key, "display"))			trigger->display = value;
-		else if (!strcmp(key, "speak"))				trigger->speak = value;
-		else if (!strcmp(key, "sound"))				trigger->sound = value;
-		else if (!strcmp(key, "priority"))			trigger->priority = (int)number;
-		else if (!strcmp(key, "window"))			trigger->window = value;
-		else if (!strcmp(key, "characters"))		trigger->characters = value;
-		else if (!strcmp(key, "var_action"))		trigger->var_action = (int)number;
-		else if (!strcmp(key, "var_name"))			trigger->var_name = value;
-		else if (!strcmp(key, "var_value"))			trigger->var_value = value;
-		else if (!strcmp(key, "condition"))			trigger->condition = value;
-		else if (!strcmp(key, "webhook_url"))		trigger->webhook_url = value;
-		else if (!strcmp(key, "webhook_text"))		trigger->webhook_text = value;
-		else if (!strcmp(key, "lockout"))			trigger->lockout = number;
-		else if (!strcmp(key, "timer_seconds"))		trigger->timer_seconds = number;
-		else if (!strcmp(key, "timer_name"))		trigger->timer_name = value;
-		else if (!strcmp(key, "timer_again"))		trigger->timer_again = (int)number;
-		else if (!strcmp(key, "timer_loops"))		trigger->timer_loops = (int)number;
-		else if (!strcmp(key, "warning_seconds"))	trigger->warning_seconds = number;
-		else if (!strcmp(key, "warning_display"))	trigger->warning_display = value;
-		else if (!strcmp(key, "warning_speak"))		trigger->warning_speak = value;
-		else if (!strcmp(key, "end_display"))		trigger->end_display = value;
-		else if (!strcmp(key, "end_speak"))			trigger->end_speak = value;
-		else if (!strcmp(key, "end_sound"))			trigger->end_sound = value;
-		else if (!strcmp(key, "end_early"))			trigger->end_early.push_back({ value, false });
-		else if (!strcmp(key, "end_early_re"))		trigger->end_early.push_back({ value, true });
-		else if (!strcmp(key, "previous_pattern"))	trigger->previous_pattern = value;
-		else if (!strcmp(key, "previous_regex"))	trigger->previous_regex = number != 0;
+		if (!strcmp(key, "name"))
+			trigger->name = value;
+		else if (!strcmp(key, "group"))
+			trigger->group = value;
+		else if (!strcmp(key, "comments"))
+			trigger->comments = value;
+		else if (!strcmp(key, "enabled"))
+			trigger->enabled = number != 0;
+		else if (!strcmp(key, "pattern"))
+			trigger->pattern = value;
+		else if (!strcmp(key, "regex"))
+			trigger->regex = number != 0;
+		else if (!strcmp(key, "display"))
+			trigger->display = value;
+		else if (!strcmp(key, "speak"))
+			trigger->speak = value;
+		else if (!strcmp(key, "sound"))
+			trigger->sound = value;
+		else if (!strcmp(key, "priority"))
+			trigger->priority = (int)number;
+		else if (!strcmp(key, "window"))
+			trigger->window = value;
+		else if (!strcmp(key, "characters"))
+			trigger->characters = value;
+		else if (!strcmp(key, "var_action"))
+			trigger->var_action = (int)number;
+		else if (!strcmp(key, "var_name"))
+			trigger->var_name = value;
+		else if (!strcmp(key, "var_value"))
+			trigger->var_value = value;
+		else if (!strcmp(key, "condition"))
+			trigger->condition = value;
+		else if (!strcmp(key, "webhook_url"))
+			trigger->webhook_url = value;
+		else if (!strcmp(key, "webhook_text"))
+			trigger->webhook_text = value;
+		else if (!strcmp(key, "lockout"))
+			trigger->lockout = number;
+		else if (!strcmp(key, "timer_seconds"))
+			trigger->timer_seconds = number;
+		else if (!strcmp(key, "timer_name"))
+			trigger->timer_name = value;
+		else if (!strcmp(key, "timer_again"))
+			trigger->timer_again = (int)number;
+		else if (!strcmp(key, "timer_loops"))
+			trigger->timer_loops = (int)number;
+		else if (!strcmp(key, "warning_seconds"))
+			trigger->warning_seconds = number;
+		else if (!strcmp(key, "warning_display"))
+			trigger->warning_display = value;
+		else if (!strcmp(key, "warning_speak"))
+			trigger->warning_speak = value;
+		else if (!strcmp(key, "end_display"))
+			trigger->end_display = value;
+		else if (!strcmp(key, "end_speak"))
+			trigger->end_speak = value;
+		else if (!strcmp(key, "end_sound"))
+			trigger->end_sound = value;
+		else if (!strcmp(key, "end_early"))
+			trigger->end_early.push_back({ value, false });
+		else if (!strcmp(key, "end_early_re"))
+			trigger->end_early.push_back({ value, true });
+		else if (!strcmp(key, "previous_pattern"))
+			trigger->previous_pattern = value;
+		else if (!strcmp(key, "previous_regex"))
+			trigger->previous_regex = number != 0;
 	}
 	fclose(file);
 	return true;
@@ -580,8 +617,8 @@ bool Trig_Load (std::vector<trigger_t> *triggers, const char *path)
 
 bool Trig_Save (const std::vector<trigger_t> &triggers, const char *path)
 {
-	return File_WriteAtomic(path, [&](FILE *file)
-	{
+	return File_WriteAtomic(path, [&] (FILE *file)
+		{
 		auto	text = [file](const char *key, const std::string &value)
 			{ if (!value.empty()) fprintf(file, "%s=%s\n", key, Escape(value).c_str()); };
 		auto	number = [file](const char *key, double value)
@@ -624,8 +661,7 @@ bool Trig_Save (const std::vector<trigger_t> &triggers, const char *path)
 			text("previous_pattern", trigger.previous_pattern);
 			number("previous_regex", trigger.previous_regex);
 			fprintf(file, "\n");
-		}
-	});
+		} });
 }
 
 void Trig_Free (trigger_engine_t *engine)
@@ -661,12 +697,12 @@ void Trig_Compile (trigger_engine_t *engine)
 	}
 
 	// lockout and {COUNTER} state carries over to the same triggers
-	std::unordered_map<int, std::pair<uint64_t, int>>	kept;
+	std::unordered_map<int, std::pair<uint64_t, int>> kept;
 	for (size_t i = 0; i < engine->compiled_ids.size() && i < engine->last_fired_ms.size(); i++)
 		kept[engine->compiled_ids[i]] = { engine->last_fired_ms[i], engine->counter[i] };
 
 	// only enabled triggers are compiled: a big imported pack is mostly off
-	size_t	n = engine->triggers.size();
+	size_t n = engine->triggers.size();
 	engine->compiled.resize(n);
 	engine->compiled_end.resize(n);
 	engine->compiled_previous.resize(n);
@@ -677,7 +713,7 @@ void Trig_Compile (trigger_engine_t *engine)
 	for (size_t i = 0; i < n; i++)
 	{
 		engine->compiled_ids[i] = engine->triggers[i].id;
-		auto	old = kept.find(engine->triggers[i].id);
+		auto old = kept.find(engine->triggers[i].id);
 		if (old != kept.end())
 		{
 			engine->last_fired_ms[i] = old->second.first;
@@ -686,7 +722,7 @@ void Trig_Compile (trigger_engine_t *engine)
 	}
 	for (size_t i = 0; i < n; i++)
 	{
-		const trigger_t	&trigger = engine->triggers[i];
+		const trigger_t &trigger = engine->triggers[i];
 		if (!trigger.enabled)
 			continue;
 		engine->compiled[i] = Compile(trigger.pattern, trigger.regex, engine->player, &engine->errors[i]);
@@ -702,12 +738,12 @@ void Trig_Compile (trigger_engine_t *engine)
 
 	// running timers follow their trigger by id; ones whose trigger went
 	// away or was turned off stop
-	std::unordered_map<int, int>	index_of;
+	std::unordered_map<int, int> index_of;
 	for (size_t i = 0; i < n; i++)
 		index_of[engine->triggers[i].id] = (int)i;
 	for (size_t i = 0; i < engine->timers.size();)
 	{
-		auto	found = index_of.find(engine->timers[i].trigger_id);
+		auto found = index_of.find(engine->timers[i].trigger_id);
 		if (found == index_of.end() || !engine->triggers[found->second].enabled)
 		{
 			engine->timers.erase(engine->timers.begin() + i);
@@ -723,13 +759,13 @@ namespace
 // "Rizilla, Fennick" holds name (any case)?
 bool NameInList (const std::string &list, const std::string &name)
 {
-	std::string	wanted = Str_Lower(name);
-	size_t		start = 0;
+	std::string wanted = Str_Lower(name);
+	size_t start = 0;
 	while (start <= list.size())
 	{
-		size_t		comma = list.find(',', start);
-		std::string	one = list.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
-		size_t		first = one.find_first_not_of(' '), last = one.find_last_not_of(' ');
+		size_t comma = list.find(',', start);
+		std::string one = list.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+		size_t first = one.find_first_not_of(' '), last = one.find_last_not_of(' ');
 		if (first != std::string::npos && Str_Lower(one.substr(first, last - first + 1)) == wanted)
 			return true;
 		if (comma == std::string::npos)
@@ -744,46 +780,54 @@ bool NameInList (const std::string &list, const std::string &name)
 // set reads as "".
 bool ConditionHolds (const std::string &condition, const std::unordered_map<std::string, std::string> &variables)
 {
-	static const char	*const ops[] = { ">=", "<=", "==", "!=", ">", "<", "=" };
+	static const char *const ops[] = { ">=", "<=", "==", "!=", ">", "<", "=" };
 	for (const char *op : ops)
 	{
-		size_t	at = condition.find(op);
+		size_t at = condition.find(op);
 		if (at == std::string::npos)
 			continue;
-		auto	trim = [](const std::string &text)
+		auto trim = [] (const std::string &text)
 		{
-			size_t	first = text.find_first_not_of(' '), last = text.find_last_not_of(' ');
+			size_t first = text.find_first_not_of(' '), last = text.find_last_not_of(' ');
 			return first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
 		};
-		std::string	name = Str_Lower(trim(condition.substr(0, at)));
-		std::string	want = trim(condition.substr(at + strlen(op)));
-		auto		found = variables.find(name);
-		std::string	have = found == variables.end() ? "" : found->second;
-		char		*have_end, *want_end;
-		double		have_number = strtod(have.c_str(), &have_end);
-		double		want_number = strtod(want.c_str(), &want_end);
-		bool		numbers = !have.empty() && !want.empty() && !*have_end && !*want_end;
-		int			order = numbers ? (have_number < want_number ? -1 : have_number > want_number ? 1 : 0)
-			: Str_Lower(have).compare(Str_Lower(want));
-		std::string	how = op;
-		if (how == ">=")	return order >= 0;
-		if (how == "<=")	return order <= 0;
-		if (how == "!=")	return order != 0;
-		if (how == ">")		return order > 0;
-		if (how == "<")		return order < 0;
-		return order == 0;		// "==" or "="
+		std::string name = Str_Lower(trim(condition.substr(0, at)));
+		std::string want = trim(condition.substr(at + strlen(op)));
+		auto found = variables.find(name);
+		std::string have = found == variables.end() ? "" : found->second;
+		char *have_end, *want_end;
+		double have_number = strtod(have.c_str(), &have_end);
+		double want_number = strtod(want.c_str(), &want_end);
+		bool numbers = !have.empty() && !want.empty() && !*have_end && !*want_end;
+		int order = numbers ? (have_number < want_number ? -1 : have_number > want_number ? 1
+																						  : 0)
+							: Str_Lower(have).compare(Str_Lower(want));
+		std::string how = op;
+		if (how == ">=")
+			return order >= 0;
+		if (how == "<=")
+			return order <= 0;
+		if (how == "!=")
+			return order != 0;
+		if (how == ">")
+			return order > 0;
+		if (how == "<")
+			return order < 0;
+		return order == 0;  // "==" or "="
 	}
-	return true;		// no operator: nothing to check
+	return true;  // no operator: nothing to check
 }
 
 // starts (or restarts) a timer for trigger i, following its fires-again rule
 void StartTimer (trigger_engine_t *engine, int i, const values_t &values, double seconds, uint64_t now_ms)
 {
-	const trigger_t	&trigger = engine->triggers[i];
-	std::string		name = Expand(trigger.timer_name.empty() ? trigger.name : trigger.timer_name, values);
-	auto			mine = [i](const live_timer_t &timer) { return timer.trigger == i; };
-	auto			same = [i, &name](const live_timer_t &timer) { return timer.trigger == i && timer.name == name; };
-	auto			&timers = engine->timers;
+	const trigger_t &trigger = engine->triggers[i];
+	std::string name = Expand(trigger.timer_name.empty() ? trigger.name : trigger.timer_name, values);
+	auto mine = [i] (const live_timer_t &timer)
+	{ return timer.trigger == i; };
+	auto same = [i, &name] (const live_timer_t &timer)
+	{ return timer.trigger == i && timer.name == name; };
+	auto &timers = engine->timers;
 
 	switch (trigger.timer_again)
 	{
@@ -805,7 +849,7 @@ void StartTimer (trigger_engine_t *engine, int i, const values_t &values, double
 		break;
 	}
 
-	live_timer_t	timer;
+	live_timer_t timer;
 	timer.name = name;
 	timer.trigger = i;
 	timer.trigger_id = trigger.id;
@@ -823,7 +867,8 @@ void StartTimer (trigger_engine_t *engine, int i, const values_t &values, double
 
 const std::string *Find (const values_t &values, const char *key)
 {
-	auto	found = std::find_if(values.begin(), values.end(), [&](const auto &v) { return v.first == key; });
+	auto found = std::find_if(values.begin(), values.end(), [&] (const auto &v)
+		{ return v.first == key; });
 	return found != values.end() ? &found->second : nullptr;
 }
 }
@@ -832,18 +877,19 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 {
 	if (!engine->match_data)
 		return 0;
-	int	fired = 0;
+	int fired = 0;
 
-	const char	*body = Body(line, &len);
-	static std::string	lower_line;		// kept between calls: no allocation per line
+	const char *body = Body(line, &len);
+	static std::string lower_line;  // kept between calls: no allocation per line
 	lower_line.assign(body, len);
-	std::transform(lower_line.begin(), lower_line.end(), lower_line.begin(), [](unsigned char ch) { return (char)tolower(ch); });
-	const char	*lower = lower_line.c_str();
+	std::transform(lower_line.begin(), lower_line.end(), lower_line.begin(), [] (unsigned char ch)
+		{ return (char)tolower(ch); });
+	const char *lower = lower_line.c_str();
 
 	// early enders first, so a line that restarts a timer can't also kill it
 	for (size_t i = 0; i < engine->timers.size();)
 	{
-		bool	ended = false;
+		bool ended = false;
 		for (const trigger_match_t &match : engine->compiled_end[engine->timers[i].trigger])
 			ended |= Match(match, body, len, lower, engine->match_data);
 		if (ended)
@@ -854,22 +900,22 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 
 	for (size_t i = 0; i < engine->triggers.size(); i++)
 	{
-		const trigger_t	&trigger = engine->triggers[i];
+		const trigger_t &trigger = engine->triggers[i];
 		if (!trigger.enabled || !Match(engine->compiled[i], body, len, lower, engine->match_data))
 			continue;
-		uint64_t	last = engine->last_fired_ms[i];
+		uint64_t last = engine->last_fired_ms[i];
 		if (trigger.lockout > 0 && last && now_ms - last < (uint64_t)(trigger.lockout * 1000))
 			continue;
-		values_t	values = Values(engine->compiled[i], body, len, engine->match_data, engine->player);
+		values_t values = Values(engine->compiled[i], body, len, engine->match_data, engine->player);
 
 		// the line before must match too; its captures fill in what this line's don't
-		const trigger_match_t	&previous = engine->compiled_previous[i];
+		const trigger_match_t &previous = engine->compiled_previous[i];
 		if (previous.code)
 		{
-			const std::string	&before = engine->previous_body;
+			const std::string &before = engine->previous_body;
 			if (before.empty() || !Match(previous, before.c_str(), (int)before.size(), engine->previous_lower.c_str(), engine->match_data))
 				continue;
-			values_t	earlier = Values(previous, before.c_str(), (int)before.size(), engine->match_data, engine->player);
+			values_t earlier = Values(previous, before.c_str(), (int)before.size(), engine->match_data, engine->player);
 			values.insert(values.end(), earlier.begin(), earlier.end());
 		}
 
@@ -884,14 +930,14 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 			continue;
 		if (trigger.var_action != VAR_NONE && !trigger.var_name.empty())
 		{
-			std::string	name = Str_Lower(trigger.var_name);
+			std::string name = Str_Lower(trigger.var_name);
 			if (trigger.var_action == VAR_SET)
 				engine->variables[name] = Expand(trigger.var_value, values);
 			else if (trigger.var_action == VAR_ADD)
 			{
-				double	step = trigger.var_value.empty() ? 1 : atof(Expand(trigger.var_value, values).c_str());
-				double	now_value = atof(engine->variables[name].c_str()) + step;
-				char	text[32];
+				double step = trigger.var_value.empty() ? 1 : atof(Expand(trigger.var_value, values).c_str());
+				double now_value = atof(engine->variables[name].c_str()) + step;
+				char text[32];
 				snprintf(text, sizeof(text), "%g", now_value);
 				// cppcheck-suppress autoVariables ; false positive: the std::string copies the buffer, no address is kept
 				engine->variables[name] = text;
@@ -903,8 +949,9 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 				if (value.first == "var:" + name)
 					value.second = engine->variables.count(name) ? engine->variables[name] : "";
 			}
-			if (!std::any_of(values.begin(), values.end(), [&](const auto &value) { return value.first == "var:" + name; })
-				&& engine->variables.count(name))
+			if (!std::any_of(values.begin(), values.end(), [&] (const auto &value)
+					{ return value.first == "var:" + name; }) &&
+				engine->variables.count(name))
 				values.push_back({ "var:" + name, engine->variables[name] });
 		}
 
@@ -916,14 +963,14 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 		PushAlert(engine, Expand(trigger.display, values), Expand(trigger.speak, values), trigger.sound, trigger.priority, now_ms, trigger.window);
 		if (!trigger.webhook_url.empty())
 		{
-			std::string	text = Expand(trigger.webhook_text.empty() ? trigger.display : trigger.webhook_text, values);
+			std::string text = Expand(trigger.webhook_text.empty() ? trigger.display : trigger.webhook_text, values);
 			if (!text.empty())
 				engine->webhooks.push_back({ trigger.webhook_url, text });
 		}
 
 		// {TS} in the line sets the length, else the trigger's own
-		double				seconds = trigger.timer_seconds;
-		const std::string	*ts = Find(values, "ts");
+		double seconds = trigger.timer_seconds;
+		const std::string *ts = Find(values, "ts");
 		if (ts && TimeToSeconds(*ts) > 0)
 			seconds = TimeToSeconds(*ts);
 		if (seconds > 0)
@@ -938,10 +985,10 @@ void Trig_Tick (trigger_engine_t *engine, uint64_t now_ms)
 {
 	for (size_t i = 0; i < engine->timers.size();)
 	{
-		live_timer_t	&timer = engine->timers[i];
-		const trigger_t	&trigger = engine->triggers[timer.trigger];
+		live_timer_t &timer = engine->timers[i];
+		const trigger_t &trigger = engine->triggers[timer.trigger];
 
-		values_t	values;
+		values_t values;
 		for (size_t k = 0; k + 1 < timer.captures.size(); k += 2)
 			values.push_back({ timer.captures[k], timer.captures[k + 1] });
 
@@ -957,7 +1004,7 @@ void Trig_Tick (trigger_engine_t *engine, uint64_t now_ms)
 			// repeating timers go round again
 			if (timer.loops_done < trigger.timer_loops)
 			{
-				uint64_t	length = timer.end_ms - timer.start_ms;
+				uint64_t length = timer.end_ms - timer.start_ms;
 				timer.loops_done++;
 				timer.start_ms = now_ms;
 				timer.end_ms = now_ms + length;
@@ -982,10 +1029,10 @@ bool Trig_TestLog (const trigger_t &trigger, const char *player, const char *pat
 {
 	hits->clear();
 	*matches = 0;
-	trigger_match_t	match = Compile(trigger.pattern, trigger.regex, player, error);
+	trigger_match_t match = Compile(trigger.pattern, trigger.regex, player, error);
 	if (!match.code)
 		return false;
-	trigger_match_t	previous = {};
+	trigger_match_t previous = {};
 	if (!trigger.previous_pattern.empty())
 	{
 		previous = Compile(trigger.previous_pattern, trigger.previous_regex, player, error);
@@ -995,7 +1042,7 @@ bool Trig_TestLog (const trigger_t &trigger, const char *player, const char *pat
 			return false;
 		}
 	}
-	FILE	*file = fopen(path, "rb");
+	FILE *file = fopen(path, "rb");
 	if (!file)
 	{
 		*error = std::string("can't open ") + path;
@@ -1004,21 +1051,22 @@ bool Trig_TestLog (const trigger_t &trigger, const char *player, const char *pat
 		return false;
 	}
 
-	pcre2_match_data	*md = pcre2_match_data_create(64, nullptr);
-	std::string			whole, lower, before, before_lower;
-	std::deque<trigger_hit_t>	newest;		// the last `keep` hits
-	long long			read = 0;
+	pcre2_match_data *md = pcre2_match_data_create(64, nullptr);
+	std::string whole, lower, before, before_lower;
+	std::deque<trigger_hit_t> newest;  // the last `keep` hits
+	long long read = 0;
 	while (Log_ReadLine(file, &whole))
 	{
 		if (stop && (++read & 4095) == 0 && stop->load())
 			break;
-		const char	*buf = whole.c_str();
-		int			len = (int)whole.size();
-		const char	*body = Body(buf, &len);
+		const char *buf = whole.c_str();
+		int len = (int)whole.size();
+		const char *body = Body(buf, &len);
 		lower.assign(body, len);
-		std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char ch) { return (char)tolower(ch); });
-		bool		hit = Match(match, body, len, lower.c_str(), md);
-		values_t	values;
+		std::transform(lower.begin(), lower.end(), lower.begin(), [] (unsigned char ch)
+			{ return (char)tolower(ch); });
+		bool hit = Match(match, body, len, lower.c_str(), md);
+		values_t values;
 		if (hit)
 			values = Values(match, body, len, md, player);
 		if (hit && previous.code)
@@ -1026,7 +1074,7 @@ bool Trig_TestLog (const trigger_t &trigger, const char *player, const char *pat
 			hit = !before.empty() && Match(previous, before.c_str(), (int)before.size(), before_lower.c_str(), md);
 			if (hit)
 			{
-				values_t	earlier = Values(previous, before.c_str(), (int)before.size(), md, player);
+				values_t earlier = Values(previous, before.c_str(), (int)before.size(), md, player);
 				values.insert(values.end(), earlier.begin(), earlier.end());
 			}
 		}
@@ -1036,7 +1084,7 @@ bool Trig_TestLog (const trigger_t &trigger, const char *player, const char *pat
 			continue;
 		(*matches)++;
 		values.push_back({ "counter", "1" });
-		int	full = (int)strcspn(buf, "\r\n");
+		int full = (int)strcspn(buf, "\r\n");
 		newest.push_back({ std::string(buf, full), Expand(trigger.display, values), Expand(trigger.speak, values) });
 		if (newest.size() > keep)
 			newest.pop_front();
@@ -1051,11 +1099,11 @@ bool Trig_TestLog (const trigger_t &trigger, const char *player, const char *pat
 
 trigger_test_t Trig_Test (const trigger_t &trigger, const char *player, const char *line, const char *previous_line)
 {
-	trigger_test_t	result = {};
-	trigger_match_t	match = Compile(trigger.pattern, trigger.regex, player, &result.error);
+	trigger_test_t result = {};
+	trigger_match_t match = Compile(trigger.pattern, trigger.regex, player, &result.error);
 	if (!match.code)
 		return result;
-	trigger_match_t	previous = {};
+	trigger_match_t previous = {};
 	if (!trigger.previous_pattern.empty())
 	{
 		previous = Compile(trigger.previous_pattern, trigger.previous_regex, player, &result.error);
@@ -1067,23 +1115,23 @@ trigger_test_t Trig_Test (const trigger_t &trigger, const char *player, const ch
 		}
 	}
 
-	int			len = (int)strlen(line);
-	const char	*body = Body(line, &len);
-	std::string	lower = Str_Lower(std::string(body, len));
-	pcre2_match_data	*md = pcre2_match_data_create(64, nullptr);
+	int len = (int)strlen(line);
+	const char *body = Body(line, &len);
+	std::string lower = Str_Lower(std::string(body, len));
+	pcre2_match_data *md = pcre2_match_data_create(64, nullptr);
 	result.matched = Match(match, body, len, lower.c_str(), md);
-	values_t	values;
+	values_t values;
 	if (result.matched)
 		values = Values(match, body, len, md, player);
 	if (result.matched && previous.code)
 	{
-		int			before_len = (int)strlen(previous_line);
-		const char	*before = Body(previous_line, &before_len);
-		std::string	before_lower = Str_Lower(std::string(before, before_len));
+		int before_len = (int)strlen(previous_line);
+		const char *before = Body(previous_line, &before_len);
+		std::string before_lower = Str_Lower(std::string(before, before_len));
 		result.matched = before_len > 0 && Match(previous, before, before_len, before_lower.c_str(), md);
 		if (result.matched)
 		{
-			values_t	earlier = Values(previous, before, before_len, md, player);
+			values_t earlier = Values(previous, before, before_len, md, player);
 			values.insert(values.end(), earlier.begin(), earlier.end());
 		}
 	}
@@ -1092,7 +1140,7 @@ trigger_test_t Trig_Test (const trigger_t &trigger, const char *player, const ch
 		values.push_back({ "counter", "1" });
 		result.display = Expand(trigger.display, values);
 		result.speak = Expand(trigger.speak, values);
-		const std::string	*ts = Find(values, "ts");
+		const std::string *ts = Find(values, "ts");
 		if (trigger.timer_seconds > 0 || (ts && TimeToSeconds(*ts) > 0))
 			result.timer_name = Expand(trigger.timer_name.empty() ? trigger.name : trigger.timer_name, values);
 	}
@@ -1104,13 +1152,11 @@ trigger_test_t Trig_Test (const trigger_t &trigger, const char *player, const ch
 
 std::string Trig_PatternFromLine (const std::string &body, const std::string &player)
 {
-	std::string	pattern;
-	int			numbers = 0;
+	std::string pattern;
+	int numbers = 0;
 	for (size_t at = 0; at < body.size();)
 	{
-		bool	name_here = !player.empty() && !body.compare(at, player.size(), player)
-			&& (at == 0 || !isalnum((unsigned char)body[at - 1]))
-			&& (at + player.size() == body.size() || !isalnum((unsigned char)body[at + player.size()]));
+		bool name_here = !player.empty() && !body.compare(at, player.size(), player) && (at == 0 || !isalnum((unsigned char)body[at - 1])) && (at + player.size() == body.size() || !isalnum((unsigned char)body[at + player.size()]));
 		if (name_here)
 		{
 			pattern += "{C}";

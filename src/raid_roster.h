@@ -16,33 +16,33 @@
 
 enum roster_kind_t
 {
-	ROSTER_JOIN,		// name joined
-	ROSTER_LEAVE,		// name left
-	ROSTER_LINKDEAD,	// name went linkdead (still in the raid)
-	ROSTER_YOU_OUT,		// you left or were removed: every span ends
+	ROSTER_JOIN,  // name joined
+	ROSTER_LEAVE,  // name left
+	ROSTER_LINKDEAD,  // name went linkdead (still in the raid)
+	ROSTER_YOU_OUT,  // you left or were removed: every span ends
 };
 
 struct roster_event_t
 {
-	time_t		when = 0;
-	int			kind = 0;		// roster_kind_t
-	std::string	name;		// "" for ROSTER_YOU_OUT
+	time_t when = 0;
+	int kind = 0;  // roster_kind_t
+	std::string name;  // "" for ROSTER_YOU_OUT
 };
 
 struct attendee_t
 {
-	std::string	name;
-	std::vector<std::pair<time_t, time_t>>	spans;		// in the raid, from..to
-	std::vector<time_t>	linkdead;
-	int			seconds = 0;		// all spans added up
-	bool		still_in = false;	// in the raid when the window (or the log) ends
+	std::string name;
+	std::vector<std::pair<time_t, time_t>> spans;  // in the raid, from..to
+	std::vector<time_t> linkdead;
+	int seconds = 0;  // all spans added up
+	bool still_in = false;  // in the raid when the window (or the log) ends
 };
 
 // a line's text after the "[timestamp] " part; false when it's not a raid line.
 // `you` is the log's character (for "You have joined the raid.")
-bool	Roster_ParseLine (const char *text, int len, const std::string &you, time_t when, roster_event_t *out);
+bool Roster_ParseLine (const char *text, int len, const std::string &you, time_t when, roster_event_t *out);
 
 // everyone in the raid between from and to (events in time order). Spans
 // are cut to the window; one still open ends at `log_end` (or `to`).
 // Sorted by first join.
-std::vector<attendee_t>	Roster_Attendance (const std::vector<roster_event_t> &events, time_t from, time_t to, time_t log_end);
+std::vector<attendee_t> Roster_Attendance (const std::vector<roster_event_t> &events, time_t from, time_t to, time_t log_end);

@@ -15,8 +15,8 @@
 
 namespace
 {
-const char	*const mode_words[NUM_MODES] = { "dmg", "healed", "taken" };
-const char	*const rate_words[NUM_MODES] = { "dps", "hps", "dtps" };
+const char *const mode_words[NUM_MODES] = { "dmg", "healed", "taken" };
+const char *const rate_words[NUM_MODES] = { "dps", "hps", "dtps" };
 
 void Clock (int seconds, char *buf, int size)
 {
@@ -26,7 +26,7 @@ void Clock (int seconds, char *buf, int size)
 // drops anything EQ chat can't show
 std::string Ascii (const std::string &s)
 {
-	std::string	out;
+	std::string out;
 	for (char c : s)
 	{
 		if ((unsigned char)c >= 32 && (unsigned char)c < 127)
@@ -39,14 +39,14 @@ std::string Ascii (const std::string &s)
 // fills {codes} in a share format from values; unknown codes stay as written
 std::string Fill (const std::string &format, const std::vector<std::pair<const char *, std::string>> &values)
 {
-	std::string	out;
+	std::string out;
 	for (size_t at = 0; at < format.size();)
 	{
-		size_t	close = format[at] == '{' ? format.find('}', at) : std::string::npos;
+		size_t close = format[at] == '{' ? format.find('}', at) : std::string::npos;
 		if (close != std::string::npos)
 		{
-			std::string	code = format.substr(at + 1, close - at - 1);
-			bool		found = false;
+			std::string code = format.substr(at + 1, close - at - 1);
+			bool found = false;
 			for (auto &[name, value] : values)
 			{
 				if (code == name)
@@ -69,41 +69,42 @@ std::string Fill (const std::string &format, const std::vector<std::pair<const c
 
 std::string Share_ChatLine (const fight_t &fight, meter_mode_t mode, int max_chars)
 {
-	std::vector<meter_row_t>	rows;
+	std::vector<meter_row_t> rows;
 	Meter_Rows(fight, mode, &rows);
 
-	int64_t	total = std::accumulate(rows.begin(), rows.end(), int64_t(0),
-		[](int64_t sum, const meter_row_t &row) { return sum + row.total; });
+	int64_t total = std::accumulate(rows.begin(), rows.end(), int64_t(0),
+		[] (int64_t sum, const meter_row_t &row)
+		{ return sum + row.total; });
 
-	char	clock[16];
+	char clock[16];
 	Clock(fight.Seconds(), clock, sizeof(clock));
-	std::string	head = Fill(cfg.share_head, {
-		{ "fight", fight.name + (fight.killed ? " (killed)" : "") },
-		{ "name", fight.name },
-		{ "killed", fight.killed ? "killed" : "" },
-		{ "time", clock },
-		{ "total", Fmt_Num((double)total) },
-		{ "what", mode_words[mode] },
-		{ "rate", Fmt_Num((double)total / fight.Seconds()) },
-		{ "per", rate_words[mode] },
-		{ "players", std::to_string(rows.size()) },
-	});
+	std::string head = Fill(cfg.share_head, {
+												{ "fight", fight.name + (fight.killed ? " (killed)" : "") },
+												{ "name", fight.name },
+												{ "killed", fight.killed ? "killed" : "" },
+												{ "time", clock },
+												{ "total", Fmt_Num((double)total) },
+												{ "what", mode_words[mode] },
+												{ "rate", Fmt_Num((double)total / fight.Seconds()) },
+												{ "per", rate_words[mode] },
+												{ "players", std::to_string(rows.size()) },
+											});
 
-	std::string	line = Ascii(head);
+	std::string line = Ascii(head);
 	for (int i = 0; i < (int)rows.size() && i < cfg.share_top; i++)
 	{
-		const meter_row_t	&row = rows[i];
-		char	percent[16];
+		const meter_row_t &row = rows[i];
+		char percent[16];
 		snprintf(percent, sizeof(percent), "%.0f", row.share * 100);
-		std::string	piece = Ascii(cfg.share_between + Fill(cfg.share_player, {
-			{ "n", std::to_string(i + 1) },
-			{ "name", row.name },
-			{ "class", Class_Short(Class_Of(row.name)) },
-			{ "total", Fmt_Num((double)row.total) },
-			{ "dps", Fmt_Num(row.per_second) },
-			{ "rate", Fmt_Num(row.per_second) },
-			{ "pct", percent },
-		}));
+		std::string piece = Ascii(cfg.share_between + Fill(cfg.share_player, {
+																				 { "n", std::to_string(i + 1) },
+																				 { "name", row.name },
+																				 { "class", Class_Short(Class_Of(row.name)) },
+																				 { "total", Fmt_Num((double)row.total) },
+																				 { "dps", Fmt_Num(row.per_second) },
+																				 { "rate", Fmt_Num(row.per_second) },
+																				 { "pct", percent },
+																			 }));
 		if ((int)(line.size() + piece.size()) > max_chars)
 			break;
 		line += piece;
@@ -113,26 +114,25 @@ std::string Share_ChatLine (const fight_t &fight, meter_mode_t mode, int max_cha
 
 std::string Share_Table (const fight_t &fight, meter_mode_t mode)
 {
-	std::vector<meter_row_t>	rows;
+	std::vector<meter_row_t> rows;
 	Meter_Rows(fight, mode, &rows);
 
-	char		clock[16];
+	char clock[16];
 	Clock(fight.Seconds(), clock, sizeof(clock));
-	std::string	out = fight.name + "\t" + clock + "\n";
+	std::string out = fight.name + "\t" + clock + "\n";
 
-	static const char	*const headers[NUM_MODES] =
-	{
+	static const char *const headers[NUM_MODES] = {
 		"Rank\tName\tDamage\tDPS\tPercent\tMelee\tNuke\tDoT\tDamage shield\tCrits\tMax hit\tMax hit with\n",
 		"Rank\tName\tHealed\tHPS\tPercent\tOverheal\tHealed in\n",
 		"Rank\tName\tTaken\tTaken per sec\tPercent\tMelee taken\tSpell taken\tHits taken\tMisses\tParries\tDodges\tRipostes\tBlocks\tDeaths\n",
 	};
 	out += headers[mode];
 
-	char	buf[512];
+	char buf[512];
 	for (int i = 0; i < (int)rows.size(); i++)
 	{
-		const meter_row_t	&row = rows[i];
-		const combatant_t	&person = fight.people.at(row.name);
+		const meter_row_t &row = rows[i];
+		const combatant_t &person = fight.people.at(row.name);
 		switch (mode)
 		{
 		case MODE_DAMAGE:

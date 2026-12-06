@@ -20,51 +20,75 @@
 
 namespace
 {
-char	log_player[LOG_NAME_LEN] = "You";
+char log_player[LOG_NAME_LEN] = "You";
 
 // melee verbs, third person ("Tibbet slashes") and first ("You slash")
 struct melee_verb_t
 {
-	const char	*third;
-	const char	*first;
+	const char *third;
+	const char *first;
 };
 
-const melee_verb_t	melee_verbs[] =
-{
-	{ "hits", "hit" },			{ "slashes", "slash" },		{ "crushes", "crush" },
-	{ "pierces", "pierce" },	{ "bashes", "bash" },		{ "kicks", "kick" },
-	{ "bites", "bite" },		{ "claws", "claw" },		{ "punches", "punch" },
-	{ "strikes", "strike" },	{ "backstabs", "backstab" },{ "frenzies on", "frenzy on" },
-	{ "smashes", "smash" },		{ "stings", "sting" },		{ "gores", "gore" },
-	{ "mauls", "maul" },		{ "rends", "rend" },		{ "slices", "slice" },
-	{ "shoots", "shoot" },		{ "slams", "slam" },		{ "sweeps", "sweep" },
-	{ "learns", "learn" },		{ "whips", "whip" },		{ "stabs", "stab" },
-	{ "burns", "burn" },		{ "tails", "tail" },		{ "flails", "flail" },
+const melee_verb_t melee_verbs[] = {
+	{ "hits", "hit" },
+	{ "slashes", "slash" },
+	{ "crushes", "crush" },
+	{ "pierces", "pierce" },
+	{ "bashes", "bash" },
+	{ "kicks", "kick" },
+	{ "bites", "bite" },
+	{ "claws", "claw" },
+	{ "punches", "punch" },
+	{ "strikes", "strike" },
+	{ "backstabs", "backstab" },
+	{ "frenzies on", "frenzy on" },
+	{ "smashes", "smash" },
+	{ "stings", "sting" },
+	{ "gores", "gore" },
+	{ "mauls", "maul" },
+	{ "rends", "rend" },
+	{ "slices", "slice" },
+	{ "shoots", "shoot" },
+	{ "slams", "slam" },
+	{ "sweeps", "sweep" },
+	{ "learns", "learn" },
+	{ "whips", "whip" },
+	{ "stabs", "stab" },
+	{ "burns", "burn" },
+	{ "tails", "tail" },
+	{ "flails", "flail" },
 };
 
-const int	num_melee_verbs = sizeof(melee_verbs) / sizeof(melee_verbs[0]);
+const int num_melee_verbs = sizeof(melee_verbs) / sizeof(melee_verbs[0]);
 
 // "(Critical Flurry)" words -> HIT_* bits. Longest names first so
 // "Wild Rampage" is not read as plain "Rampage".
 struct hit_tag_t
 {
-	const char	*word;
-	uint16_t	bit;
+	const char *word;
+	uint16_t bit;
 };
 
-const hit_tag_t	hit_tags[] =
-{
-	{ "Wild Rampage", HIT_WILDRAMPAGE },	{ "Rampage", HIT_RAMPAGE },
-	{ "Critical", HIT_CRIT },				{ "Crippling Blow", HIT_CRIT },
-	{ "Riposte", HIT_RIPOSTE },				{ "Flurry", HIT_FLURRY },
-	{ "Lucky", HIT_LUCKY },					{ "Twincast", HIT_TWINCAST },
-	{ "Finishing Blow", HIT_FINISHING },	{ "Double Bow Shot", HIT_DOUBLEBOW },
-	{ "Headshot", HIT_HEADSHOT },			{ "Assassinate", HIT_ASSASSINATE },
-	{ "Slay Undead", HIT_SLAY },			{ "Decapitate", HIT_SLAY },
-	{ "Deadly Strike", HIT_SLAY },			{ "Strikethrough", HIT_STRIKETHRU },
+const hit_tag_t hit_tags[] = {
+	{ "Wild Rampage", HIT_WILDRAMPAGE },
+	{ "Rampage", HIT_RAMPAGE },
+	{ "Critical", HIT_CRIT },
+	{ "Crippling Blow", HIT_CRIT },
+	{ "Riposte", HIT_RIPOSTE },
+	{ "Flurry", HIT_FLURRY },
+	{ "Lucky", HIT_LUCKY },
+	{ "Twincast", HIT_TWINCAST },
+	{ "Finishing Blow", HIT_FINISHING },
+	{ "Double Bow Shot", HIT_DOUBLEBOW },
+	{ "Headshot", HIT_HEADSHOT },
+	{ "Assassinate", HIT_ASSASSINATE },
+	{ "Slay Undead", HIT_SLAY },
+	{ "Decapitate", HIT_SLAY },
+	{ "Deadly Strike", HIT_SLAY },
+	{ "Strikethrough", HIT_STRIKETHRU },
 };
 
-const int	num_hit_tags = sizeof(hit_tags) / sizeof(hit_tags[0]);
+const int num_hit_tags = sizeof(hit_tags) / sizeof(hit_tags[0]);
 
 // copies src[0..len) into dst, cut to fit and always terminated
 void CopyN (char *dst, int dst_size, const char *src, int len)
@@ -84,14 +108,14 @@ bool StartsWith (const char *s, const char *prefix)
 
 bool EndsWith (const char *s, int len, const char *suffix)
 {
-	int	n = (int)strlen(suffix);
+	int n = (int)strlen(suffix);
 	return len >= n && memcmp(s + len - n, suffix, n) == 0;
 }
 
 // last occurrence of needle in s[0..len), or nullptr
 const char *FindLast (const char *s, int len, const char *needle)
 {
-	int	n = (int)strlen(needle);
+	int n = (int)strlen(needle);
 	for (int i = len - n; i >= 0; i--)
 	{
 		if (s[i] == needle[0] && memcmp(s + i, needle, n) == 0)
@@ -102,8 +126,7 @@ const char *FindLast (const char *s, int len, const char *needle)
 
 bool IsSelfWord (const char *s, int len)
 {
-	return (len == 3 && (memcmp(s, "You", 3) == 0 || memcmp(s, "YOU", 3) == 0 || memcmp(s, "you", 3) == 0))
-		|| (len == 4 && (memcmp(s, "YOUR", 4) == 0 || memcmp(s, "your", 4) == 0 || memcmp(s, "Your", 4) == 0));
+	return (len == 3 && (memcmp(s, "You", 3) == 0 || memcmp(s, "YOU", 3) == 0 || memcmp(s, "you", 3) == 0)) || (len == 4 && (memcmp(s, "YOUR", 4) == 0 || memcmp(s, "your", 4) == 0 || memcmp(s, "Your", 4) == 0));
 }
 
 bool IsReflexive (const char *s)
@@ -141,20 +164,20 @@ uint16_t StripHitTags (char *body, int *len)
 	if (*len < 4 || body[*len - 1] != ')')
 		return 0;
 
-	const char	*open = FindLast(body, *len, " (");
+	const char *open = FindLast(body, *len, " (");
 	if (!open || open == body || (open[-1] != '.' && open[-1] != '!'))
 		return 0;
 
-	uint16_t	flags = 0;
-	char		tags[128];
+	uint16_t flags = 0;
+	char tags[128];
 	CopyN(tags, sizeof(tags), open + 2, (int)(body + *len - 1 - (open + 2)));
 	for (int i = 0; i < num_hit_tags; i++)
 	{
-		char	*hit = strstr(tags, hit_tags[i].word);
+		char *hit = strstr(tags, hit_tags[i].word);
 		if (!hit)
 			continue;
 		flags |= hit_tags[i].bit;
-		memset(hit, '_', strlen(hit_tags[i].word));	// so "Rampage" can't match inside "Wild Rampage"
+		memset(hit, '_', strlen(hit_tags[i].word));  // so "Rampage" can't match inside "Wild Rampage"
 	}
 
 	*len = (int)(open - body);
@@ -168,10 +191,10 @@ bool SplitMeleeHead (const char *head, int len, log_event_t *event)
 {
 	if (StartsWith(head, "You "))
 	{
-		const char	*rest = head + 4;
+		const char *rest = head + 4;
 		for (int i = 0; i < num_melee_verbs; i++)
 		{
-			int	n = (int)strlen(melee_verbs[i].first);
+			int n = (int)strlen(melee_verbs[i].first);
 			if (strncmp(rest, melee_verbs[i].first, n) == 0 && rest[n] == ' ')
 			{
 				CopyName(event->source, "You", 3);
@@ -184,13 +207,13 @@ bool SplitMeleeHead (const char *head, int len, log_event_t *event)
 	}
 
 	// earliest verb wins: attacker names come first and rarely hold a verb
-	const char	*best = nullptr;
-	int			best_verb = -1;
-	char		key[32];
+	const char *best = nullptr;
+	int best_verb = -1;
+	char key[32];
 	for (int i = 0; i < num_melee_verbs; i++)
 	{
 		snprintf(key, sizeof(key), " %s ", melee_verbs[i].third);
-		const char	*at = strstr(head, key);
+		const char *at = strstr(head, key);
 		if (at && at < head + len && (!best || at < best))
 		{
 			best = at;
@@ -200,10 +223,10 @@ bool SplitMeleeHead (const char *head, int len, log_event_t *event)
 	if (!best)
 		return false;
 
-	int	verb_len = (int)strlen(melee_verbs[best_verb].third);
+	int verb_len = (int)strlen(melee_verbs[best_verb].third);
 	CopyName(event->source, head, (int)(best - head));
 	CopyN(event->spell, LOG_SPELL_LEN, melee_verbs[best_verb].first, (int)strlen(melee_verbs[best_verb].first));
-	const char	*target = best + 1 + verb_len + 1;
+	const char *target = best + 1 + verb_len + 1;
 	CopyName(event->target, target, (int)(head + len - target));
 	return true;
 }
@@ -211,12 +234,13 @@ bool SplitMeleeHead (const char *head, int len, log_event_t *event)
 // "X slashes Y for 87 points of damage."
 bool ParseMelee (const char *body, int len, log_event_t *event)
 {
-	const char	*suffix = EndsWith(body, len, " points of damage.") ? " points of damage."
-						: EndsWith(body, len, " point of damage.") ? " point of damage." : nullptr;
+	const char *suffix = EndsWith(body, len, " points of damage.")  ? " points of damage."
+						 : EndsWith(body, len, " point of damage.") ? " point of damage."
+																	: nullptr;
 	if (!suffix)
 		return false;
 
-	const char	*for_at = FindLast(body, len, " for ");
+	const char *for_at = FindLast(body, len, " for ");
 	if (!for_at)
 		return false;
 	if (!SplitMeleeHead(body, (int)(for_at - body), event))
@@ -231,12 +255,12 @@ bool ParseMelee (const char *body, int len, log_event_t *event)
 // "X hit Y for 512 points of fire damage by Tears of Solusek."
 bool ParseNuke (const char *body, int len, log_event_t *event)
 {
-	const char	*by = strstr(body, " damage by ");
+	const char *by = strstr(body, " damage by ");
 	if (!by || body[len - 1] != '.')
 		return false;
 
-	const char	*hit = strstr(body, " hit ");
-	const char	*for_at = strstr(body, " for ");
+	const char *hit = strstr(body, " hit ");
+	const char *for_at = strstr(body, " for ");
 	if (!hit || !for_at || hit > for_at || for_at > by)
 		return false;
 
@@ -257,8 +281,8 @@ bool ParseNuke (const char *body, int len, log_event_t *event)
 // "Y has taken 50 damage from your Splurt."
 bool ParseDot (const char *body, int len, log_event_t *event)
 {
-	const char	*taken = strstr(body, " has taken ");
-	int			skip = 11;
+	const char *taken = strstr(body, " has taken ");
+	int skip = 11;
 	if (!taken)
 	{
 		taken = strstr(body, " have taken ");
@@ -267,8 +291,8 @@ bool ParseDot (const char *body, int len, log_event_t *event)
 	if (!taken || body[len - 1] != '.')
 		return false;
 
-	const char	*num = taken + skip;
-	const char	*damage = strstr(num, " damage ");
+	const char *num = taken + skip;
+	const char *damage = strstr(num, " damage ");
 	if (!damage)
 		return false;
 
@@ -277,8 +301,8 @@ bool ParseDot (const char *body, int len, log_event_t *event)
 	CopyName(event->target, body, (int)(taken - body));
 	event->amount = event->full = atoi(num);
 
-	const char	*end = body + len - 1;
-	const char	*rest = damage + 8;
+	const char *end = body + len - 1;
+	const char *rest = damage + 8;
 	if (StartsWith(rest, "from your "))
 	{
 		CopyName(event->source, "You", 3);
@@ -286,7 +310,7 @@ bool ParseDot (const char *body, int len, log_event_t *event)
 	}
 	else if (StartsWith(rest, "from "))
 	{
-		const char	*by = FindLast(rest, (int)(end - rest), " by ");
+		const char *by = FindLast(rest, (int)(end - rest), " by ");
 		if (by)
 		{
 			CopyN(event->spell, LOG_SPELL_LEN, rest + 5, (int)(by - (rest + 5)));
@@ -308,11 +332,11 @@ bool ParseDamageShield (const char *body, int len, log_event_t *event)
 	if (!EndsWith(body, len, " points of non-melee damage.") && !EndsWith(body, len, " points of non-melee damage!"))
 		return false;
 
-	const char	*is = strstr(body, " is ");
+	const char *is = strstr(body, " is ");
 	if (!is)
-		is = strstr(body, " are ");		// "You are pierced by ..."
-	const char	*by = is ? strstr(is, " by ") : nullptr;
-	const char	*for_at = FindLast(body, len, " for ");
+		is = strstr(body, " are ");  // "You are pierced by ..."
+	const char *by = is ? strstr(is, " by ") : nullptr;
+	const char *for_at = FindLast(body, len, " for ");
 	if (!is || !by || !for_at || by > for_at)
 		return false;
 
@@ -322,8 +346,8 @@ bool ParseDamageShield (const char *body, int len, log_event_t *event)
 	event->amount = event->full = atoi(for_at + 5);
 
 	// owner: "X's thorns", or "YOUR thorns"
-	const char	*owner = by + 4;
-	const char	*poss = strstr(owner, "'s ");
+	const char *owner = by + 4;
+	const char *poss = strstr(owner, "'s ");
 	if (poss && poss < for_at)
 	{
 		CopyName(event->source, owner, (int)(poss - owner));
@@ -331,7 +355,7 @@ bool ParseDamageShield (const char *body, int len, log_event_t *event)
 	}
 	else
 	{
-		const char	*space = strchr(owner, ' ');
+		const char *space = strchr(owner, ' ');
 		if (space && space < for_at)
 		{
 			CopyName(event->source, owner, (int)(space - owner));
@@ -348,16 +372,16 @@ bool ParseDamageShield (const char *body, int len, log_event_t *event)
 // (that last "your" is not always ours: the caster named first wins)
 bool ParseBane (const char *body, int len, log_event_t *event)
 {
-	static const char	from_text[] = " points of non-melee damage from ";
-	const char	*extra = strstr(body, " taken an extra ");
+	static const char from_text[] = " points of non-melee damage from ";
+	const char *extra = strstr(body, " taken an extra ");
 	if (!extra || !EndsWith(body, len, " spell."))
 		return false;
-	const char	*from = strstr(extra, from_text);
+	const char *from = strstr(extra, from_text);
 	if (!from)
 		return false;
 
-	const char	*spell_start = from + sizeof(from_text) - 1;
-	const char	*spell_end = body + len - 7;	// before " spell."
+	const char *spell_start = from + sizeof(from_text) - 1;
+	const char *spell_end = body + len - 7;  // before " spell."
 	if (spell_end <= spell_start)
 		return false;
 
@@ -366,8 +390,8 @@ bool ParseBane (const char *body, int len, log_event_t *event)
 	event->amount = event->full = atoi(extra + 16);
 
 	// who took it, and maybe who did it
-	const char	*harmed = strstr(body, " has harmed ");
-	const char	*it = harmed ? strstr(harmed, ". It has") : nullptr;
+	const char *harmed = strstr(body, " has harmed ");
+	const char *it = harmed ? strstr(harmed, ". It has") : nullptr;
 	if (harmed && it && it < extra)
 	{
 		CopyName(event->source, body, (int)(harmed - body));
@@ -375,7 +399,7 @@ bool ParseBane (const char *body, int len, log_event_t *event)
 	}
 	else
 	{
-		const char	*subject_end = strstr(body, " has taken an extra ");
+		const char *subject_end = strstr(body, " has taken an extra ");
 		if (!subject_end)
 			subject_end = strstr(body, " have taken an extra ");
 		if (!subject_end)
@@ -384,7 +408,7 @@ bool ParseBane (const char *body, int len, log_event_t *event)
 	}
 
 	// whose spell: "your SPELL" or "X's SPELL"
-	const char	*owner_end = StartsWith(spell_start, "your ") ? nullptr : strstr(spell_start, "'s ");
+	const char *owner_end = StartsWith(spell_start, "your ") ? nullptr : strstr(spell_start, "'s ");
 	if (StartsWith(spell_start, "your "))
 	{
 		if (!event->source[0])
@@ -407,8 +431,8 @@ bool ParseBane (const char *body, int len, log_event_t *event)
 // "Y was hit by non-melee for 6734 points of damage."               (recourse, unknown)
 bool ParseSourceless (const char *body, int len, log_event_t *event)
 {
-	static const char	unknown_text[] = " was hit by non-melee for ";
-	const char	*unknown = strstr(body, unknown_text);
+	static const char unknown_text[] = " was hit by non-melee for ";
+	const char *unknown = strstr(body, unknown_text);
 	if (unknown && EndsWith(body, len, " points of damage."))
 	{
 		event->type = EV_NUKE;
@@ -421,15 +445,15 @@ bool ParseSourceless (const char *body, int len, log_event_t *event)
 
 	if (!EndsWith(body, len, " points of non-melee damage.") && !EndsWith(body, len, " points of non-melee damage!"))
 		return false;
-	const char	*verb = strstr(body, " was ");
+	const char *verb = strstr(body, " was ");
 	if (!verb)
 		verb = strstr(body, " are ");
-	const int	verb_len = 5;		// " was " and " are "
-	const char	*for_at = FindLast(body, len, " for ");
+	const int verb_len = 5;  // " was " and " are "
+	const char *for_at = FindLast(body, len, " for ");
 	if (!verb || !for_at || for_at < verb)
 		return false;
 	// a " by " means a damage shield with an owner (ParseDamageShield's)
-	const char	*by = strstr(verb, " by ");
+	const char *by = strstr(verb, " by ");
 	if (by && by < for_at)
 		return false;
 
@@ -447,11 +471,11 @@ bool ParseSourceless (const char *body, int len, log_event_t *event)
 bool ParseHeal (const char *body, int len, log_event_t *event)
 {
 	// divine intervention: "The gods have healed Tibbet for 3000 points of damage."
-	static const char	gods[] = "The gods have healed ";
+	static const char gods[] = "The gods have healed ";
 	if (StartsWith(body, gods) && EndsWith(body, len, " points of damage."))
 	{
-		const char	*name = body + sizeof(gods) - 1;
-		const char	*for_at = FindLast(body, len, " for ");
+		const char *name = body + sizeof(gods) - 1;
+		const char *for_at = FindLast(body, len, " for ");
 		if (!for_at || for_at < name)
 			return false;
 		event->type = EV_HEAL;
@@ -462,25 +486,25 @@ bool ParseHeal (const char *body, int len, log_event_t *event)
 		return true;
 	}
 
-	const char	*healed = strstr(body, " healed ");
-	const char	*hp = strstr(body, " hit points");
+	const char *healed = strstr(body, " healed ");
+	const char *hp = strstr(body, " hit points");
 	if (!healed || !hp || hp < healed)
 		return false;
 
-	const char	*for_at = strstr(healed, " for ");
+	const char *for_at = strstr(healed, " for ");
 	if (!for_at || for_at > hp)
 		return false;
 
 	event->type = EV_HEAL;
 	CopyName(event->source, body, (int)(healed - body));
 
-	const char	*target = healed + 8;
-	const char	*target_end = for_at;
-	const char	*over = strstr(target, " over time");
+	const char *target = healed + 8;
+	const char *target_end = for_at;
+	const char *over = strstr(target, " over time");
 	if (over && over < for_at)
 		target_end = over;
 
-	char	target_name[LOG_NAME_LEN];
+	char target_name[LOG_NAME_LEN];
 	CopyN(target_name, sizeof(target_name), target, (int)(target_end - target));
 	if (IsReflexive(target_name))
 		strcpy(event->target, event->source);
@@ -488,14 +512,14 @@ bool ParseHeal (const char *body, int len, log_event_t *event)
 		CopyName(event->target, target, (int)(target_end - target));
 
 	// "for A (B) hit points": A landed, B before the overheal cut
-	const char	*num = for_at + 5;
+	const char *num = for_at + 5;
 	event->amount = atoi(num);
 	event->full = event->amount;
-	const char	*paren = strchr(num, '(');
+	const char *paren = strchr(num, '(');
 	if (paren && paren < hp)
 		event->full = atoi(paren + 1);
 
-	const char	*by = strstr(hp, " by ");
+	const char *by = strstr(hp, " by ");
 	if (by)
 		CopyN(event->spell, LOG_SPELL_LEN, by + 4, (int)(body + len - 1 - (by + 4)));
 	return true;
@@ -508,11 +532,11 @@ bool ParseMiss (const char *body, int len, log_event_t *event)
 	if (body[len - 1] != '!')
 		return false;
 
-	const char	*but = FindLast(body, len, ", but ");
+	const char *but = FindLast(body, len, ", but ");
 	if (!but)
 		return false;
 
-	const char	*rest;
+	const char *rest;
 	if (StartsWith(body, "You try to "))
 	{
 		CopyName(event->source, "You", 3);
@@ -520,7 +544,7 @@ bool ParseMiss (const char *body, int len, log_event_t *event)
 	}
 	else
 	{
-		const char	*tries = strstr(body, " tries to ");
+		const char *tries = strstr(body, " tries to ");
 		if (!tries || tries > but)
 			return false;
 		CopyName(event->source, body, (int)(tries - body));
@@ -528,13 +552,13 @@ bool ParseMiss (const char *body, int len, log_event_t *event)
 	}
 
 	// verb is one word, except "frenzy on"
-	int	verb_len = StartsWith(rest, "frenzy on ") ? 9 : (int)(strchr(rest, ' ') ? strchr(rest, ' ') - rest : 0);
+	int verb_len = StartsWith(rest, "frenzy on ") ? 9 : (int)(strchr(rest, ' ') ? strchr(rest, ' ') - rest : 0);
 	if (verb_len <= 0 || rest + verb_len > but)
 		return false;
 	CopyN(event->spell, LOG_SPELL_LEN, rest, verb_len);
 	CopyName(event->target, rest + verb_len + 1, (int)(but - (rest + verb_len + 1)));
 
-	const char	*outcome = but + 6;
+	const char *outcome = but + 6;
 	if (EndsWith(body, len, " miss!") || EndsWith(body, len, " misses!"))
 		event->miss = MISS_MISS;
 	else if (EndsWith(body, len, " parries!") || EndsWith(body, len, " parry!"))
@@ -543,8 +567,7 @@ bool ParseMiss (const char *body, int len, log_event_t *event)
 		event->miss = MISS_DODGE;
 	else if (EndsWith(body, len, " ripostes!") || EndsWith(body, len, " riposte!"))
 		event->miss = MISS_RIPOSTE;
-	else if (EndsWith(body, len, " blocks!") || EndsWith(body, len, " block!")
-		|| strstr(outcome, "blocks with") || strstr(outcome, "block with"))
+	else if (EndsWith(body, len, " blocks!") || EndsWith(body, len, " block!") || strstr(outcome, "blocks with") || strstr(outcome, "block with"))
 		event->miss = MISS_BLOCK;
 	else if (strstr(outcome, "INVULNERABLE"))
 		event->miss = MISS_INVULN;
@@ -582,8 +605,8 @@ bool ParseDeath (const char *body, int len, log_event_t *event)
 	else
 	{
 		// "X has been slain by Y!" or "X was slain by Y!"
-		const char	*slain = strstr(body, " has been slain by ");
-		int			skip = 19;
+		const char *slain = strstr(body, " has been slain by ");
+		int skip = 19;
 		if (!slain)
 		{
 			slain = strstr(body, " was slain by ");
@@ -607,8 +630,8 @@ bool ParseResist (const char *body, int len, log_event_t *event)
 		return false;
 	if (StartsWith(body, "You resist "))
 	{
-		const char	*name = body + 11;
-		const char	*poss = FindLast(name, (int)(body + len - name), "'s ");
+		const char *name = body + 11;
+		const char *poss = FindLast(name, (int)(body + len - name), "'s ");
 		if (!poss)
 			return false;
 		event->type = EV_RESIST;
@@ -617,7 +640,7 @@ bool ParseResist (const char *body, int len, log_event_t *event)
 		CopyN(event->spell, LOG_SPELL_LEN, poss + 3, (int)(body + len - 1 - (poss + 3)));
 		return true;
 	}
-	const char	*your = strstr(body, " resisted your ");
+	const char *your = strstr(body, " resisted your ");
 	if (!your)
 		return false;
 	event->type = EV_RESIST;
@@ -635,11 +658,10 @@ bool ParseTaunt (const char *body, int len, log_event_t *event)
 {
 	static const struct
 	{
-		const char	*text;		// between the taunter and the mob
-		const char	*tail;		// after the mob
-		uint8_t		result;
-	}	forms[] =
-	{
+		const char *text;  // between the taunter and the mob
+		const char *tail;  // after the mob
+		uint8_t result;
+	} forms[] = {
 		{ " has captured ", "'s attention!", TAUNT_TOOK },
 		{ " capture ", "'s attention!", TAUNT_TOOK },
 		{ " was partially successful in capturing ", "'s attention.", TAUNT_PARTIAL },
@@ -648,11 +670,11 @@ bool ParseTaunt (const char *body, int len, log_event_t *event)
 	};
 	for (const auto &form : forms)
 	{
-		const char	*at = strstr(body, form.text);
+		const char *at = strstr(body, form.text);
 		if (!at || !EndsWith(body, len, form.tail))
 			continue;
-		const char	*mob = at + strlen(form.text);
-		const char	*mob_end = body + len - strlen(form.tail);
+		const char *mob = at + strlen(form.text);
+		const char *mob_end = body + len - strlen(form.tail);
 		if (mob_end <= mob)
 			continue;
 		event->type = EV_TAUNT;
@@ -669,26 +691,27 @@ bool ParseCast (const char *body, int len, log_event_t *event)
 {
 	static const struct
 	{
-		const char	*text;
-		uint8_t		kind;
-	}	forms[] =
-	{
-		{ " begins casting ", CAST_SPELL },		{ " begin casting ", CAST_SPELL },
-		{ " begins singing ", CAST_SONG },		{ " begin singing ", CAST_SONG },
-		{ " activates ", CAST_ABILITY },		{ " activate ", CAST_ABILITY },
+		const char *text;
+		uint8_t kind;
+	} forms[] = {
+		{ " begins casting ", CAST_SPELL },
+		{ " begin casting ", CAST_SPELL },
+		{ " begins singing ", CAST_SONG },
+		{ " begin singing ", CAST_SONG },
+		{ " activates ", CAST_ABILITY },
+		{ " activate ", CAST_ABILITY },
 	};
 
 	if (body[len - 1] != '.')
 		return false;
 	for (const auto &form : forms)
 	{
-		const char	*at = strstr(body, form.text);
+		const char *at = strstr(body, form.text);
 		if (!at)
 			continue;
-		int	n = (int)strlen(form.text);
+		int n = (int)strlen(form.text);
 		// "You activate" / "X activates" only from the start: "...activates" can sit in other text
-		if (form.kind == CAST_ABILITY && strchr(std::string(body, at - body).c_str(), ' ')
-			&& strncmp(body, "You ", 4) != 0)
+		if (form.kind == CAST_ABILITY && strchr(std::string(body, at - body).c_str(), ' ') && strncmp(body, "You ", 4) != 0)
 			return false;
 		event->type = EV_CAST;
 		event->miss = form.kind;
@@ -702,25 +725,30 @@ bool ParseCast (const char *body, int len, log_event_t *event)
 // "X tells the raid, '...'" etc. Only the speaker is kept; triggers read the raw line.
 bool ParseChat (const char *body, int len, log_event_t *event)
 {
-	static const char	*const forms[] =
-	{
-		" tells the raid, '", " tells the group, '", " tells the guild, '", " tells you, '",
-		" says, '", " shouts, '", " auctions, '", " says out of character, '",
+	static const char *const forms[] = {
+		" tells the raid, '",
+		" tells the group, '",
+		" tells the guild, '",
+		" tells you, '",
+		" says, '",
+		" shouts, '",
+		" auctions, '",
+		" says out of character, '",
 	};
 
 	if (body[len - 1] != '\'')
 		return false;
 	for (const char *const &form : forms)
 	{
-		const char	*at = strstr(body, form);
+		const char *at = strstr(body, form);
 		if (!at)
 			continue;
 		event->type = EV_CHAT;
 		CopyName(event->source, body, (int)(at - body));
 		// the channel ("raid", "group", "guild", "you", "says"...) so later
 		// stages can tell player chat from NPC speech
-		static const char	*const kinds[] = { "raid", "group", "guild", "you", "says", "shouts", "auctions", "ooc" };
-		const char			*kind = kinds[&form - forms];
+		static const char *const kinds[] = { "raid", "group", "guild", "you", "says", "shouts", "auctions", "ooc" };
+		const char *kind = kinds[&form - forms];
 		CopyN(event->spell, LOG_SPELL_LEN, kind, (int)strlen(kind));
 		return true;
 	}
@@ -737,12 +765,12 @@ bool ParseChat (const char *body, int len, log_event_t *event)
 // "Halvane says, 'My leader is Fennick.'" -- the pet's answer to /pet who leader
 bool ParsePetOwner (const char *body, int len, log_event_t *event)
 {
-	static const char	form[] = " says, 'My leader is ";
-	const char			*at = strstr(body, form);
+	static const char form[] = " says, 'My leader is ";
+	const char *at = strstr(body, form);
 	if (!at || !EndsWith(body, len, ".'"))
 		return false;
 
-	const char	*owner = at + sizeof(form) - 1;
+	const char *owner = at + sizeof(form) - 1;
 	event->type = EV_PET_OWNER;
 	CopyN(event->source, LOG_NAME_LEN, body, (int)(at - body));
 	CopyName(event->target, owner, (int)(body + len - 2 - owner));
@@ -751,7 +779,7 @@ bool ParsePetOwner (const char *body, int len, log_event_t *event)
 
 int MonthIndex (const char *m)
 {
-	static const char	months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+	static const char months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
 	for (int i = 0; i < 12; i++)
 	{
 		if (memcmp(months + i * 3, m, 3) == 0)
@@ -764,16 +792,16 @@ int MonthIndex (const char *m)
 long DaysFromCivil (int year, int month, int day)
 {
 	year -= month <= 2;
-	long	era = (year >= 0 ? year : year - 399) / 400;
-	long	yoe = year - era * 400;
-	long	doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
-	long	doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+	long era = (year >= 0 ? year : year - 399) / 400;
+	long yoe = year - era * 400;
+	long doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+	long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
 	return era * 146097 + doe - 719468;
 }
 
 int TwoDigits (const char *s)
 {
-	int	hi = s[0] == ' ' ? 0 : s[0] - '0';
+	int hi = s[0] == ' ' ? 0 : s[0] - '0';
 	return hi * 10 + (s[1] - '0');
 }
 }
@@ -796,15 +824,15 @@ time_t Log_ParseStamp (const char *line, int len)
 	if (len < 26 || line[0] != '[' || line[25] != ']')
 		return 0;
 
-	int	month = MonthIndex(line + 5);
+	int month = MonthIndex(line + 5);
 	if (month < 0)
 		return 0;
 
-	int	day = TwoDigits(line + 9);
-	int	hour = TwoDigits(line + 12);
-	int	minute = TwoDigits(line + 15);
-	int	second = TwoDigits(line + 18);
-	int	year = atoi(line + 21);
+	int day = TwoDigits(line + 9);
+	int hour = TwoDigits(line + 12);
+	int minute = TwoDigits(line + 15);
+	int second = TwoDigits(line + 18);
+	int year = atoi(line + 21);
 
 	return (time_t)DaysFromCivil(year, month + 1, day) * 86400 + hour * 3600 + minute * 60 + second;
 }
@@ -821,8 +849,8 @@ bool Log_ParseLine (const char *line, int len, log_event_t *out)
 		return false;
 
 	// working copy of the body so tags can be cut off in place
-	char	body[512];
-	int		body_len = len - 27;
+	char body[512];
+	int body_len = len - 27;
 	if (body_len > (int)sizeof(body) - 1)
 		body_len = (int)sizeof(body) - 1;
 	memcpy(body, line + 27, body_len);
@@ -837,13 +865,17 @@ bool Log_ParseLine (const char *line, int len, log_event_t *out)
 	}
 
 	// eqlp: you couldn't swing (melee range coach, uptime)
-	static const struct { const char *text; attack_fail_t why; } attack_fails[] =
+	static const struct
 	{
+		const char *text;
+		attack_fail_t why;
+	} attack_fails[] = {
 		{ "Your target is too far away, get closer!", ATTACK_TOO_FAR },
 		{ "You cannot see your target.", ATTACK_NO_SIGHT },
 		{ "You must first click on the being you wish to attack!", ATTACK_NO_TARGET },
 	};
-	const auto	fail = std::find_if(std::begin(attack_fails), std::end(attack_fails), [&](const auto &f) { return !strcmp(body, f.text); });
+	const auto fail = std::find_if(std::begin(attack_fails), std::end(attack_fails), [&] (const auto &f)
+		{ return !strcmp(body, f.text); });
 	if (fail != std::end(attack_fails))
 	{
 		out->type = EV_ATTACK_FAIL;
@@ -886,7 +918,7 @@ bool Log_ParseLine (const char *line, int len, log_event_t *out)
 		return true;
 
 	// nothing matched: blank the half-filled fields, keep the stamp
-	time_t	when = out->when;
+	time_t when = out->when;
 	memset(out, 0, sizeof(*out));
 	out->when = when;
 	return true;
@@ -894,8 +926,8 @@ bool Log_ParseLine (const char *line, int len, log_event_t *out)
 
 time_t Log_Now ()
 {
-	time_t	wall = time(nullptr);
-	tm		local;
+	time_t wall = time(nullptr);
+	tm local;
 	localtime_r(&wall, &local);
 	return timegm(&local);
 }
@@ -903,7 +935,7 @@ time_t Log_Now ()
 bool Log_ReadLine (FILE *file, std::string *line)
 {
 	line->clear();
-	char	chunk[1024];
+	char chunk[1024];
 	while (fgets(chunk, sizeof(chunk), file))
 	{
 		line->append(chunk);
@@ -915,13 +947,13 @@ bool Log_ReadLine (FILE *file, std::string *line)
 
 bool Log_PlayerFromPath (const char *path, char *name, int name_size)
 {
-	const char	*base = strrchr(path, '/');
+	const char *base = strrchr(path, '/');
 	base = base ? base + 1 : path;
 	if (strncmp(base, "eqlog_", 6) != 0)
 		return false;
 
-	const char	*start = base + 6;
-	const char	*end = strchr(start, '_');
+	const char *start = base + 6;
+	const char *end = strchr(start, '_');
 	if (!end || end == start)
 		return false;
 	CopyN(name, name_size, start, (int)(end - start));

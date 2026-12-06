@@ -12,55 +12,116 @@
 
 namespace fs = std::filesystem;
 
-config_t	cfg =
-{
+config_t cfg = {
 	"",
-	SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1100, 680,
-	true, false,
-	60, 60, 300, 230,
-	0.55f, MODE_DAMAGE, 10,
-	16.0f, true, 450, "{fight} {time} | {total} {what} @{rate} {per}", "{n}. {name} {total}@{dps} {pct}%", " | ", 40,
-	true, 60, 320, 380, 260, 6.0f, 26.0f,
-	TTS_PIPER, "", "", 170, 1.0f, 0.8f,
-	true, false, 30,
-	"", "", false, 600, 200, 420, 420, true, true, true, 6,
-	true, true, false,
-	true, "", true,
-	true, true,
-	false, true,
+	SDL_WINDOWPOS_CENTERED,
+	SDL_WINDOWPOS_CENTERED,
+	1100,
+	680,
+	true,
+	false,
+	60,
+	60,
+	300,
+	230,
+	0.55f,
+	MODE_DAMAGE,
+	10,
+	16.0f,
+	true,
+	450,
+	"{fight} {time} | {total} {what} @{rate} {per}",
+	"{n}. {name} {total}@{dps} {pct}%",
+	" | ",
+	40,
+	true,
+	60,
+	320,
+	380,
+	260,
+	6.0f,
+	26.0f,
+	TTS_PIPER,
+	"",
+	"",
+	170,
+	1.0f,
+	0.8f,
+	true,
+	false,
+	30,
+	"",
+	"",
+	false,
+	600,
+	200,
+	420,
+	420,
+	true,
+	true,
+	true,
+	6,
+	true,
+	true,
+	false,
+	true,
+	"",
+	true,
+	true,
+	true,
+	false,
+	true,
 	"nexus;plane of knowledge;bazaar;guild lobby;guild hall;barter",
-	30, false,
+	30,
+	false,
 	"Haste=Quickness,Alacrity,Celerity,Swift Like the Wind,Augmentation,Aanya's Quickening;"
 	"Clarity=Clarity,Clarity II,Boon of the Clear Mind,Gift of Pure Thought;"
 	"SoW=Spirit of Wolf",
 	true,
 	true,
 	false,
-	false, false, 60, 330, 240, 170,
-	"", false, false, 3, true,
+	false,
+	false,
+	60,
+	330,
+	240,
+	170,
+	"",
+	false,
+	false,
+	3,
+	true,
 };
 
 namespace
 {
-std::string IniPath ()	{ return Cfg_Dir() + "/eq-linux-parse.ini"; }
+std::string IniPath ()
+{
+	return Cfg_Dir() + "/eq-linux-parse.ini";
+}
 
 struct cfg_key_t
 {
-	const char	*key;
-	char		kind;	// 's' string, 'i' int, 'b' bool, 'f' float
-	void		*value;
+	const char *key;
+	char kind;  // 's' string, 'i' int, 'b' bool, 'f' float
+	void *value;
 };
 
-const cfg_key_t	cfg_keys[] =
-{
+const cfg_key_t cfg_keys[] = {
 	{ "log_path", 's', &cfg.log_path },
-	{ "main_x", 'i', &cfg.main_x },				{ "main_y", 'i', &cfg.main_y },
-	{ "main_w", 'i', &cfg.main_w },				{ "main_h", 'i', &cfg.main_h },
-	{ "overlay_on", 'b', &cfg.overlay_on },		{ "overlay_locked", 'b', &cfg.overlay_locked },
-	{ "overlay_x", 'i', &cfg.overlay_x },		{ "overlay_y", 'i', &cfg.overlay_y },
-	{ "overlay_w", 'i', &cfg.overlay_w },		{ "overlay_h", 'i', &cfg.overlay_h },
+	{ "main_x", 'i', &cfg.main_x },
+	{ "main_y", 'i', &cfg.main_y },
+	{ "main_w", 'i', &cfg.main_w },
+	{ "main_h", 'i', &cfg.main_h },
+	{ "overlay_on", 'b', &cfg.overlay_on },
+	{ "overlay_locked", 'b', &cfg.overlay_locked },
+	{ "overlay_x", 'i', &cfg.overlay_x },
+	{ "overlay_y", 'i', &cfg.overlay_y },
+	{ "overlay_w", 'i', &cfg.overlay_w },
+	{ "overlay_h", 'i', &cfg.overlay_h },
 	{ "overlay_opacity", 'f', &cfg.overlay_opacity },
-	{ "overlay_mode", 'i', &cfg.overlay_mode },	{ "overlay_rows", 'i', &cfg.overlay_rows },
+	{ "overlay_mode", 'i', &cfg.overlay_mode },
+	{ "overlay_rows", 'i', &cfg.overlay_rows },
 	{ "font_size", 'f', &cfg.font_size },
 	{ "hide_small_fights", 'b', &cfg.hide_small_fights },
 	{ "share_max_chars", 'i', &cfg.share_max_chars },
@@ -69,12 +130,15 @@ const cfg_key_t	cfg_keys[] =
 	{ "share_between", 's', &cfg.share_between },
 	{ "share_top", 'i', &cfg.share_top },
 	{ "alerts_on", 'b', &cfg.alerts_on },
-	{ "alerts_x", 'i', &cfg.alerts_x },			{ "alerts_y", 'i', &cfg.alerts_y },
-	{ "alerts_w", 'i', &cfg.alerts_w },			{ "alerts_h", 'i', &cfg.alerts_h },
+	{ "alerts_x", 'i', &cfg.alerts_x },
+	{ "alerts_y", 'i', &cfg.alerts_y },
+	{ "alerts_w", 'i', &cfg.alerts_w },
+	{ "alerts_h", 'i', &cfg.alerts_h },
 	{ "alert_seconds", 'f', &cfg.alert_seconds },
 	{ "alert_font_size", 'f', &cfg.alert_font_size },
 	{ "tts_engine", 'i', &cfg.tts_engine },
-	{ "piper_dir", 's', &cfg.piper_dir },		{ "piper_voice", 's', &cfg.piper_voice },
+	{ "piper_dir", 's', &cfg.piper_dir },
+	{ "piper_voice", 's', &cfg.piper_voice },
 	{ "espeak_speed", 'i', &cfg.espeak_speed },
 	{ "piper_speed", 'f', &cfg.piper_speed },
 	{ "tts_volume", 'f', &cfg.tts_volume },
@@ -106,11 +170,15 @@ const cfg_key_t	cfg_keys[] =
 	{ "report_randoms", 'b', &cfg.report_randoms },
 	{ "voice_on", 'b', &cfg.voice_on },
 	{ "voice_everyone", 'b', &cfg.voice_everyone },
-	{ "voice_x", 'i', &cfg.voice_x },			{ "voice_y", 'i', &cfg.voice_y },
-	{ "voice_w", 'i', &cfg.voice_w },			{ "voice_h", 'i', &cfg.voice_h },
+	{ "voice_x", 'i', &cfg.voice_x },
+	{ "voice_y", 'i', &cfg.voice_y },
+	{ "voice_w", 'i', &cfg.voice_w },
+	{ "voice_h", 'i', &cfg.voice_h },
 	{ "fct_on", 'b', &cfg.fct_on },
-	{ "fct_x", 'i', &cfg.fct_x },				{ "fct_y", 'i', &cfg.fct_y },
-	{ "fct_w", 'i', &cfg.fct_w },				{ "fct_h", 'i', &cfg.fct_h },
+	{ "fct_x", 'i', &cfg.fct_x },
+	{ "fct_y", 'i', &cfg.fct_y },
+	{ "fct_w", 'i', &cfg.fct_w },
+	{ "fct_h", 'i', &cfg.fct_h },
 	{ "class_colors", 'b', &cfg.class_colors },
 	{ "class_tags", 'b', &cfg.class_tags },
 	{ "target_timers", 'b', &cfg.target_timers },
@@ -121,10 +189,10 @@ const cfg_key_t	cfg_keys[] =
 
 std::string Cfg_Dir ()
 {
-	const char	*xdg = getenv("XDG_CONFIG_HOME");
-	const char	*home = getenv("HOME");
-	std::string	dir = xdg && *xdg ? std::string(xdg) + "/eq-linux-parse" : std::string(home ? home : ".") + "/.config/eq-linux-parse";
-	std::error_code	ec;
+	const char *xdg = getenv("XDG_CONFIG_HOME");
+	const char *home = getenv("HOME");
+	std::string dir = xdg && *xdg ? std::string(xdg) + "/eq-linux-parse" : std::string(home ? home : ".") + "/.config/eq-linux-parse";
+	std::error_code ec;
 	fs::create_directories(dir, ec);
 	return dir;
 }
@@ -132,8 +200,8 @@ std::string Cfg_Dir ()
 // where Piper was installed: ~/.local/share/eq-linux-parse
 std::string Cfg_DataDir ()
 {
-	const char	*xdg = getenv("XDG_DATA_HOME");
-	const char	*home = getenv("HOME");
+	const char *xdg = getenv("XDG_DATA_HOME");
+	const char *home = getenv("HOME");
 	return xdg && *xdg ? std::string(xdg) + "/eq-linux-parse" : std::string(home ? home : ".") + "/.local/share/eq-linux-parse";
 }
 
@@ -142,31 +210,39 @@ void Cfg_Load ()
 	cfg.piper_dir = Cfg_DataDir() + "/piper";
 	cfg.piper_voice = Cfg_DataDir() + "/voices/en_US-amy-medium.onnx";
 
-	FILE	*file = fopen(IniPath().c_str(), "r");
+	FILE *file = fopen(IniPath().c_str(), "r");
 	if (!file)
 		return;
 
-	std::string	text;
-	bool		saw_setup = false;		// settings from before the setup existed: don't show it
-	while (Log_ReadLine(file, &text))		// whole lines, however long (watched_logs, alert_windows)
+	std::string text;
+	bool saw_setup = false;  // settings from before the setup existed: don't show it
+	while (Log_ReadLine(file, &text))  // whole lines, however long (watched_logs, alert_windows)
 	{
 		text.erase(text.find_last_not_of("\r\n") + 1);
-		size_t	eq = text.find('=');
+		size_t eq = text.find('=');
 		if (eq == std::string::npos)
 			continue;
-		std::string	key = text.substr(0, eq);
+		std::string key = text.substr(0, eq);
 		saw_setup |= key == "setup_done";
-		const char	*value = text.c_str() + eq + 1;
+		const char *value = text.c_str() + eq + 1;
 		for (const cfg_key_t &k : cfg_keys)
 		{
 			if (key != k.key)
 				continue;
 			switch (k.kind)
 			{
-			case 's':	*static_cast<std::string *>(k.value) = value; break;
-			case 'i':	*static_cast<int *>(k.value) = atoi(value); break;
-			case 'b':	*static_cast<bool *>(k.value) = atoi(value) != 0; break;
-			case 'f':	*static_cast<float *>(k.value) = (float)atof(value); break;
+			case 's':
+				*static_cast<std::string *>(k.value) = value;
+				break;
+			case 'i':
+				*static_cast<int *>(k.value) = atoi(value);
+				break;
+			case 'b':
+				*static_cast<bool *>(k.value) = atoi(value) != 0;
+				break;
+			case 'f':
+				*static_cast<float *>(k.value) = (float)atof(value);
+				break;
 			}
 		}
 	}
@@ -181,7 +257,7 @@ void Cfg_Load ()
 	cfg.overlay_opacity = SDL_clamp(cfg.overlay_opacity, 0.0f, 1.0f);
 	cfg.font_size = SDL_clamp(cfg.font_size, 10.0f, 32.0f);
 	cfg.meter_fps = SDL_clamp(cfg.meter_fps, 10, 60);
-	if (cfg.piper_dir.empty())			// empty means the default (Settings says so)
+	if (cfg.piper_dir.empty())  // empty means the default (Settings says so)
 		cfg.piper_dir = Cfg_DataDir() + "/piper";
 	if (cfg.piper_voice.empty())
 		cfg.piper_voice = Cfg_DataDir() + "/voices/en_US-amy-medium.onnx";
@@ -196,8 +272,8 @@ void Cfg_Load ()
 
 void Cfg_Save ()
 {
-	File_WriteAtomic(IniPath(), [](FILE *file)
-	{
+	File_WriteAtomic(IniPath(), [] (FILE *file)
+		{
 		for (const cfg_key_t &setting : cfg_keys)
 		{
 			switch (setting.kind)
@@ -207,6 +283,5 @@ void Cfg_Save ()
 			case 'b':	fprintf(file, "%s=%d\n", setting.key, *static_cast<const bool *>(setting.value) ? 1 : 0); break;
 			case 'f':	fprintf(file, "%s=%.3f\n", setting.key, *static_cast<const float *>(setting.value)); break;
 			}
-		}
-	});
+		} });
 }

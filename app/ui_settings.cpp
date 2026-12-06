@@ -9,7 +9,7 @@
 #include "imgui_stdlib.h"
 #include "speech.h"
 
-bool	settings_window_open;
+bool settings_window_open;
 
 namespace
 {
@@ -26,14 +26,14 @@ enum section_t
 	NUM_SECTIONS
 };
 
-const char	*const section_names[NUM_SECTIONS] = { "General", "Overlay", "Alerts", "Voice", "Timers", "Buffs", "Sharing", "Boxing" };
+const char *const section_names[NUM_SECTIONS] = { "General", "Overlay", "Alerts", "Voice", "Timers", "Buffs", "Sharing", "Boxing" };
 
-bool	changed;		// something was edited this frame: save
+bool changed;  // something was edited this frame: save
 
 // a setting with a line under it saying what it does
 bool Check (const char *label, bool *value, const char *help)
 {
-	bool	edited = ImGui::Checkbox(label, value);
+	bool edited = ImGui::Checkbox(label, value);
 	if (help && help[0])
 	{
 		ImGui::Indent(28);
@@ -78,15 +78,13 @@ void General ()
 	Help(cfg.log_path.empty() ? "Following the newest eqlog_*.txt in EverQuest's Logs folder." : "Staying on this log.");
 
 	ImGui::SeparatorText("Tray");
-	Check("Start hidden", &cfg.start_hidden, Tray_Active()
-		? "The main window starts in the tray; its icon's menu shows it. Overlays and alerts open as usual."
-		: "The main window starts minimized. Overlays and alerts open as usual.");
+	Check("Start hidden", &cfg.start_hidden, Tray_Active() ? "The main window starts in the tray; its icon's menu shows it. Overlays and alerts open as usual." : "The main window starts minimized. Overlays and alerts open as usual.");
 	if (Tray_Active())
 		Check("Closing the window keeps it running in the tray", &cfg.close_to_tray,
 			"The tray icon's menu shows it again, locks the overlays, silences speech or quits.");
 	else
 		Help("No tray icon: it needs the AppIndicator library (libayatana-appindicator on Arch, "
-			"libayatana-appindicator3-1 on Debian/Ubuntu). Install it and start EQ-Linux-Parse again.");
+			 "libayatana-appindicator3-1 on Debian/Ubuntu). Install it and start EQ-Linux-Parse again.");
 
 	ImGui::SeparatorText("Meters");
 	Check("Class colors", &cfg.class_colors, "Meter bars in each class's color.");
@@ -103,7 +101,7 @@ void Overlay ()
 	Check("Show the DPS meter", &cfg.overlay_on, "A see-through meter over the game.");
 	Check("Lock in place", &cfg.overlay_locked, "Locked overlays let the mouse click through to EverQuest. Unlock to drag and resize them.");
 	Check("Hide the meter when there's no fight", &cfg.overlay_autohide, "Locked: it disappears 30 s after a fight and comes back with the next.");
-	static const char	*const modes[] = { "Damage", "Healing", "Tanking" };
+	static const char *const modes[] = { "Damage", "Healing", "Tanking" };
 	ImGui::SetNextItemWidth(200);
 	changed |= ImGui::Combo("Shows", &cfg.overlay_mode, modes, NUM_MODES);
 	ImGui::SetNextItemWidth(200);
@@ -116,13 +114,13 @@ void Overlay ()
 	ImGui::SliderInt("Overlay frame rate", &cfg.meter_fps, 10, 60);
 	SaveWhenDone();
 	Help("How often the overlays (the meter, alerts, combat text) redraw while a fight goes on. Outside fights "
-		"it's 10 a second, to stay light beside the game.");
+		 "it's 10 a second, to stay light beside the game.");
 	Check("Exp and AA line", &cfg.exp_overlay, "\"AA 6.0/h  next ~4m  81 kills/h\" under the title.");
 	ImGui::SeparatorText("Floating combat text");
 	Check("Show combat text", &cfg.fct_on, "Your hits rise in the middle, damage taken on the left, heals on the right.");
 	ImGui::SeparatorText("Discord voice");
 	Check("Show who's talking", &cfg.voice_on, "Avatar and name pop up while someone talks in your Discord voice channel. "
-		"Needs the Discord desktop app; the first time, Discord asks you to Authorize.");
+											   "Needs the Discord desktop app; the first time, Discord asks you to Authorize.");
 	Check("Show everyone in the channel", &cfg.voice_everyone, "Everyone listed, dimmed; whoever talks lights up.");
 	ImGui::TextDisabled("Discord: %s", Voice_Status().c_str());
 	ImGui::SameLine();
@@ -163,7 +161,7 @@ void Voice ()
 	ImGui::InputText("##piperdir", &cfg.piper_dir);
 	if (ImGui::IsItemDeactivatedAfterEdit())
 	{
-		if (cfg.piper_dir.empty())		// empty means the default
+		if (cfg.piper_dir.empty())  // empty means the default
 			cfg.piper_dir = Cfg_DataDir() + "/piper";
 		changed = true;
 		Speech_Start();
@@ -243,7 +241,7 @@ void Sharing ()
 	ImGui::InputTextWithHint("##parse_webhook", "https://discord.com/api/webhooks/...", &cfg.parse_webhook);
 	SaveWhenDone();
 	Help("Your parse channel's webhook (channel settings > Integrations > Webhooks). The fight's Post to Discord button "
-		"sends a picture of the whole table there. Empty: no button.");
+		 "sends a picture of the whole table there. Empty: no button.");
 	ImGui::SeparatorText("Raid night report");
 	ImGui::SetNextItemWidth(-1);
 	ImGui::InputTextWithHint("##webhook", "https://discord.com/api/webhooks/...", &cfg.report_webhook);
@@ -254,7 +252,7 @@ void Sharing ()
 void Boxing ()
 {
 	if (Check("Add their fights to the parse", &cfg.box_merge,
-		"Each ticked character counts from their own log, and their lines in yours aren't counted, so nothing counts twice."))
+			"Each ticked character counts from their own log, and their lines in yours aren't counted, so nothing counts twice."))
 		Multi_Sync();
 	if (ImGui::Button("Characters..."))
 		characters_window_open = true;
@@ -271,7 +269,7 @@ void UI_SettingsWindow (bool *open)
 		ImGui::End();
 		return;
 	}
-	static int	section = SECTION_GENERAL;
+	static int section = SECTION_GENERAL;
 	changed = false;
 
 	ImGui::BeginChild("sections", ImVec2(130, 0), ImGuiChildFlags_Borders);
@@ -285,14 +283,30 @@ void UI_SettingsWindow (bool *open)
 	ImGui::BeginChild("section", ImVec2(0, 0));
 	switch (section)
 	{
-	case SECTION_GENERAL:	General(); break;
-	case SECTION_OVERLAY:	Overlay(); break;
-	case SECTION_ALERTS:	Alerts(); break;
-	case SECTION_VOICE:		Voice(); break;
-	case SECTION_TIMERS:	Timers(); break;
-	case SECTION_BUFFS:		Buffs(); break;
-	case SECTION_SHARING:	Sharing(); break;
-	case SECTION_BOXING:	Boxing(); break;
+	case SECTION_GENERAL:
+		General();
+		break;
+	case SECTION_OVERLAY:
+		Overlay();
+		break;
+	case SECTION_ALERTS:
+		Alerts();
+		break;
+	case SECTION_VOICE:
+		Voice();
+		break;
+	case SECTION_TIMERS:
+		Timers();
+		break;
+	case SECTION_BUFFS:
+		Buffs();
+		break;
+	case SECTION_SHARING:
+		Sharing();
+		break;
+	case SECTION_BOXING:
+		Boxing();
+		break;
 	}
 	ImGui::EndChild();
 	ImGui::End();

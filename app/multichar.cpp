@@ -20,31 +20,31 @@
 
 namespace fs = std::filesystem;
 
-bool	characters_window_open;
+bool characters_window_open;
 
 namespace
 {
 struct watched_t
 {
-	std::string			path;
-	std::string			player;
-	FILE				*file = nullptr;
-	long long			offset = 0;
-	std::string			partial;
-	trigger_engine_t	engine;
+	std::string path;
+	std::string player;
+	FILE *file = nullptr;
+	long long offset = 0;
+	std::string partial;
+	trigger_engine_t engine;
 };
 
-std::vector<std::unique_ptr<watched_t>>	watched;
+std::vector<std::unique_ptr<watched_t>> watched;
 
 // the watch list in the settings: paths joined by '|'
 std::vector<std::string> WatchList ()
 {
-	std::vector<std::string>	paths;
-	size_t	start = 0;
+	std::vector<std::string> paths;
+	size_t start = 0;
 	while (start < cfg.watched_logs.size())
 	{
-		size_t	bar = cfg.watched_logs.find('|', start);
-		std::string	path = cfg.watched_logs.substr(start, bar == std::string::npos ? std::string::npos : bar - start);
+		size_t bar = cfg.watched_logs.find('|', start);
+		std::string path = cfg.watched_logs.substr(start, bar == std::string::npos ? std::string::npos : bar - start);
 		if (!path.empty())
 			paths.push_back(path);
 		if (bar == std::string::npos)
@@ -73,24 +73,24 @@ void Poll (watched_t &watch, uint64_t now_ms)
 {
 	if (!watch.file)
 		return;
-	std::error_code	ec;
-	long long		size = (long long)fs::file_size(watch.path, ec);
+	std::error_code ec;
+	long long size = (long long)fs::file_size(watch.path, ec);
 	if (ec)
 		return;
-	if (size < watch.offset)		// cleared or archived: follow from its new end
+	if (size < watch.offset)  // cleared or archived: follow from its new end
 		watch.offset = size;
 	if (size > watch.offset)
 	{
 		fseeko(watch.file, watch.offset, SEEK_SET);
-		char	buffer[1 << 15];
-		size_t	got;
+		char buffer[1 << 15];
+		size_t got;
 		while ((got = fread(buffer, 1, sizeof(buffer), watch.file)) > 0)
 		{
 			watch.offset += (long long)got;
-			const char	*cursor = buffer, *end = buffer + got;
+			const char *cursor = buffer, *end = buffer + got;
 			while (cursor < end)
 			{
-				const char	*newline = static_cast<const char *>(memchr(cursor, '\n', end - cursor));
+				const char *newline = static_cast<const char *>(memchr(cursor, '\n', end - cursor));
 				if (!newline)
 				{
 					watch.partial.append(cursor, end - cursor);
@@ -111,7 +111,7 @@ void Poll (watched_t &watch, uint64_t now_ms)
 	// hand what fired to the shared alerts, with the character's name
 	for (alert_t &alert : watch.engine.alerts)
 	{
-		std::string	tag = "[" + watch.player + "] ";
+		std::string tag = "[" + watch.player + "] ";
 		if (!alert.display.empty())
 			alert.display = tag + alert.display;
 		if (!alert.speak.empty())
@@ -139,28 +139,29 @@ void SyncBoxed ()
 
 void Multi_Sync ()
 {
-	std::vector<std::string>	wanted = WatchList();
+	std::vector<std::string> wanted = WatchList();
 	// drop watches no longer wanted (or now the open log)
-	watched.erase(std::remove_if(watched.begin(), watched.end(), [&](const std::unique_ptr<watched_t> &watch)
-	{
+	watched.erase(std::remove_if(watched.begin(), watched.end(), [&] (const std::unique_ptr<watched_t> &watch)
+					  {
 		bool	keep = std::find(wanted.begin(), wanted.end(), watch->path) != wanted.end() && watch->path != current_log;
 		if (!keep && watch->file)
 			fclose(watch->file);
 		if (!keep)
 			Trig_Free(&watch->engine);
-		return !keep;
-	}), watched.end());
+		return !keep; }),
+		watched.end());
 	// open new ones, starting at their end
 	for (const std::string &path : wanted)
 	{
 		if (path == current_log)
 			continue;
-		bool	have = std::any_of(watched.begin(), watched.end(), [&](const std::unique_ptr<watched_t> &watch) { return watch->path == path; });
+		bool have = std::any_of(watched.begin(), watched.end(), [&] (const std::unique_ptr<watched_t> &watch)
+			{ return watch->path == path; });
 		if (have)
 			continue;
-		auto	watch = std::make_unique<watched_t>();
+		auto watch = std::make_unique<watched_t>();
 		watch->path = path;
-		char	name[LOG_NAME_LEN];
+		char name[LOG_NAME_LEN];
 		watch->player = Log_PlayerFromPath(path.c_str(), name, sizeof(name)) ? name : fs::path(path).stem().string();
 		watch->file = fopen(path.c_str(), "rb");
 		if (!watch->file)
@@ -200,12 +201,12 @@ void Multi_Shutdown ()
 // every watched character's running timers, named "[Fennick] Mez"
 std::vector<Multi_timer_t> Multi_Timers ()
 {
-	std::vector<Multi_timer_t>	out;
+	std::vector<Multi_timer_t> out;
 	for (auto &watch : watched)
 	{
 		for (const live_timer_t &timer : watch->engine.timers)
 		{
-			const trigger_t	&trigger = watch->engine.triggers[timer.trigger];
+			const trigger_t &trigger = watch->engine.triggers[timer.trigger];
 			out.push_back({ "[" + watch->player + "] " + timer.name, timer.start_ms, timer.end_ms, trigger.warning_seconds });
 		}
 	}
@@ -222,40 +223,40 @@ void UI_CharactersWindow (bool *open)
 		return;
 	}
 	ImGui::TextWrapped("Tick other characters' logs to run your triggers on them too (for boxing). "
-		"Their alerts start with their name. The open log always runs triggers.");
+					   "Their alerts start with their name. The open log always runs triggers.");
 	if (ImGui::Checkbox("Add their fights to the parse", &cfg.box_merge))
 		SyncBoxed();
 	ImGui::SameLine();
 	ImGui::TextDisabled("(?)");
 	if (ImGui::IsItemHovered())
 		ImGui::SetTooltip("Each ticked character's own log counts for what they did and what was done to them,\n"
-			"so their numbers are whole even when your log missed some. From the time they're ticked on.");
+						  "so their numbers are whole even when your log missed some. From the time they're ticked on.");
 	ImGui::Separator();
 
-	std::vector<std::string>	logs;
-	std::error_code				ec;
-	fs::path					folder = fs::path(current_log).parent_path();
-	fs::directory_iterator		it(folder, ec), end;
+	std::vector<std::string> logs;
+	std::error_code ec;
+	fs::path folder = fs::path(current_log).parent_path();
+	fs::directory_iterator it(folder, ec), end;
 	for (; !ec && it != end; it.increment(ec))
 	{
-		std::string	name = it->path().filename().string();
+		std::string name = it->path().filename().string();
 		if (name.rfind("eqlog_", 0) == 0 && it->path().extension() == ".txt")
 			logs.push_back(it->path().string());
 	}
 	std::sort(logs.begin(), logs.end());
 
-	std::vector<std::string>	wanted = WatchList();
-	bool						changed = false;
+	std::vector<std::string> wanted = WatchList();
+	bool changed = false;
 	for (const std::string &path : logs)
 	{
-		char		name[LOG_NAME_LEN];
-		std::string	label = Log_PlayerFromPath(path.c_str(), name, sizeof(name)) ? name : path;
-		std::string	server = fs::path(path).stem().string();
-		size_t		underscore = server.rfind('_');
+		char name[LOG_NAME_LEN];
+		std::string label = Log_PlayerFromPath(path.c_str(), name, sizeof(name)) ? name : path;
+		std::string server = fs::path(path).stem().string();
+		size_t underscore = server.rfind('_');
 		if (underscore != std::string::npos)
 			label += "  (" + server.substr(underscore + 1) + ")";
-		bool	is_open = path == current_log;
-		bool	on = is_open || std::find(wanted.begin(), wanted.end(), path) != wanted.end();
+		bool is_open = path == current_log;
+		bool on = is_open || std::find(wanted.begin(), wanted.end(), path) != wanted.end();
 		ImGui::BeginDisabled(is_open);
 		if (ImGui::Checkbox((label + (is_open ? "  -- the open log" : "") + "##" + path).c_str(), &on))
 		{

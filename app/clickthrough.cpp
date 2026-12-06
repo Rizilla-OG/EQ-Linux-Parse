@@ -18,20 +18,20 @@ bool Window_SetClickThrough (SDL_Window *window, bool through)
 	if (!window || SDL_strcmp(SDL_GetCurrentVideoDriver(), "x11") != 0)
 		return false;
 
-	SDL_PropertiesID	props = SDL_GetWindowProperties(window);
-	Display				*display = static_cast<Display *>(SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr));
-	Window				xwindow = (Window)SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+	SDL_PropertiesID props = SDL_GetWindowProperties(window);
+	Display *display = static_cast<Display *>(SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr));
+	Window xwindow = (Window)SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
 	if (!display || !xwindow)
 		return false;
 
-	int	event_base, error_base;
+	int event_base, error_base;
 	if (!XShapeQueryExtension(display, &event_base, &error_base))
 		return false;
 
 	if (through)
-		XShapeCombineRectangles(display, xwindow, ShapeInput, 0, 0, nullptr, 0, ShapeSet, Unsorted);	// empty: no clicks land here
+		XShapeCombineRectangles(display, xwindow, ShapeInput, 0, 0, nullptr, 0, ShapeSet, Unsorted);  // empty: no clicks land here
 	else
-		XShapeCombineMask(display, xwindow, ShapeInput, 0, 0, None, ShapeSet);	// back to the whole window
+		XShapeCombineMask(display, xwindow, ShapeInput, 0, 0, None, ShapeSet);  // back to the whole window
 	XFlush(display);
 	return true;
 }

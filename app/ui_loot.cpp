@@ -24,28 +24,28 @@ namespace
 {
 struct loot_t
 {
-	time_t		when = 0;
-	std::string	who;
-	int			count = 0;
-	std::string	item;
-	std::string	from;			// "Vyzh`dra the Exiled" ("" when given)
-	bool		given = false;	// handed out by the master looter
-	bool		rolled = false;	// won a need or greed roll (advanced loot)
+	time_t when = 0;
+	std::string who;
+	int count = 0;
+	std::string item;
+	std::string from;  // "Vyzh`dra the Exiled" ("" when given)
+	bool given = false;  // handed out by the master looter
+	bool rolled = false;  // won a need or greed roll (advanced loot)
 };
 
 struct roll_t
 {
-	time_t		when = 0;
-	std::string	who;
-	int			low = 0, high = 0;
-	int			result = 0;
+	time_t when = 0;
+	std::string who;
+	int low = 0, high = 0;
+	int result = 0;
 };
 
-std::deque<loot_t>	loot;
-std::deque<roll_t>	rolls;
-std::string			pending_roller;		// waiting for the "It could have been..." line
-std::string			loot_filter;
-int					roll_window = 3;		// minutes of rolls ranked together
+std::deque<loot_t> loot;
+std::deque<roll_t> rolls;
+std::string pending_roller;  // waiting for the "It could have been..." line
+std::string loot_filter;
+int roll_window = 3;  // minutes of rolls ranked together
 
 std::string Body (const char *line, int len)
 {
@@ -57,28 +57,28 @@ std::string Body (const char *line, int len)
 
 void Loot_Line (const char *line, int len, time_t when)
 {
-	std::string	body = Body(line, len);
+	std::string body = Body(line, len);
 	if (body.size() < 10)
 		return;
 
 	// --X has looted a ITEM from MOB's corpse.--   /   --You have looted 2 ITEM from ...--
 	if (body.compare(0, 2, "--") == 0 && body.compare(body.size() - 2, 2, "--") == 0)
 	{
-		std::string	text = body.substr(2, body.size() - 4);
+		std::string text = body.substr(2, body.size() - 4);
 		if (!text.empty() && text.back() == '.')
 			text.pop_back();
-		size_t		looted = text.find(" looted ");
-		size_t		from = text.rfind(" from ");
+		size_t looted = text.find(" looted ");
+		size_t from = text.rfind(" from ");
 		if (looted == std::string::npos || from == std::string::npos || from < looted)
 			return;
-		loot_t		entry;
+		loot_t entry;
 		entry.when = when;
 		entry.who = text.substr(0, looted);
 		if (entry.who.size() > 4 && entry.who.compare(entry.who.size() - 4, 4, " has") == 0)
 			entry.who.resize(entry.who.size() - 4);
 		else if (entry.who == "You have")
 			entry.who = Log_Player();
-		std::string	what = text.substr(looted + 8, from - looted - 8);
+		std::string what = text.substr(looted + 8, from - looted - 8);
 		entry.count = 1;
 		if (what.compare(0, 2, "a ") == 0)
 			what = what.substr(2);
@@ -105,18 +105,19 @@ void Loot_Line (const char *line, int len, time_t when)
 	// A Glowing Orb was given to Fennick.   /   2 Spell: Shadow Ward were given to Fennick.
 	for (const char *tail : { " was given to ", " were given to " })
 	{
-		size_t	at = body.rfind(tail);
+		size_t at = body.rfind(tail);
 		if (at == std::string::npos || body.back() != '.')
 			continue;
-		std::string	who = body.substr(at + strlen(tail), body.size() - at - strlen(tail) - 1);
-		bool		name_ok = who.size() >= 3 && std::all_of(who.begin(), who.end(), [](char ch) { return isalpha((unsigned char)ch); });
+		std::string who = body.substr(at + strlen(tail), body.size() - at - strlen(tail) - 1);
+		bool name_ok = who.size() >= 3 && std::all_of(who.begin(), who.end(), [] (char ch)
+											  { return isalpha((unsigned char)ch); });
 		if (!name_ok)
 			return;
-		loot_t	entry;
+		loot_t entry;
 		entry.when = when;
 		entry.who = who;
 		entry.given = true;
-		std::string	what = body.substr(0, at);
+		std::string what = body.substr(0, at);
 		entry.count = 1;
 		if (what.compare(0, 2, "A ") == 0)
 			what = what.substr(2);
@@ -137,12 +138,12 @@ void Loot_Line (const char *line, int len, time_t when)
 	// Fennick won the need roll on 1 item(s): Glowing Orb with a roll of 871.   (or "greed")
 	for (const char *won : { " won the need roll on ", " won the greed roll on " })
 	{
-		size_t	at = body.find(won);
-		size_t	colon = body.find(" item(s): ");
-		size_t	with = body.rfind(" with a roll of ");
+		size_t at = body.find(won);
+		size_t colon = body.find(" item(s): ");
+		size_t with = body.rfind(" with a roll of ");
 		if (at == std::string::npos || colon == std::string::npos || with == std::string::npos || with < colon)
 			continue;
-		loot_t	entry;
+		loot_t entry;
 		entry.when = when;
 		entry.who = body.substr(0, at);
 		entry.rolled = true;
@@ -157,7 +158,7 @@ void Loot_Line (const char *line, int len, time_t when)
 	}
 
 	// **A Magic Die is rolled by Fennick.
-	static const char	rolled[] = "**A Magic Die is rolled by ";
+	static const char rolled[] = "**A Magic Die is rolled by ";
 	if (body.compare(0, sizeof(rolled) - 1, rolled) == 0)
 	{
 		pending_roller = body.substr(sizeof(rolled) - 1);
@@ -166,15 +167,15 @@ void Loot_Line (const char *line, int len, time_t when)
 		return;
 	}
 	// **It could have been any number from 0 to 100, but this time it turned up a 57.
-	static const char	could[] = "**It could have been any number from ";
+	static const char could[] = "**It could have been any number from ";
 	if (body.compare(0, sizeof(could) - 1, could) == 0 && !pending_roller.empty())
 	{
-		roll_t	roll;
+		roll_t roll;
 		roll.when = when;
 		roll.who = pending_roller;
 		if (sscanf(body.c_str() + sizeof(could) - 1, "%d to %d", &roll.low, &roll.high) != 2)
 			return;
-		size_t	up = body.rfind("turned up a ");
+		size_t up = body.rfind("turned up a ");
 		if (up == std::string::npos)
 			return;
 		roll.result = atoi(body.c_str() + up + 12);
@@ -187,18 +188,21 @@ void Loot_Line (const char *line, int len, time_t when)
 
 std::vector<std::string> Loot_Between (time_t from, time_t to, int kinds)
 {
-	std::vector<std::string>	out;
+	std::vector<std::string> out;
 	for (const loot_t &entry : loot)
 	{
 		if (entry.when < from || entry.when >= to)
 			continue;
 		// eqlp: raid loot = handed out by the master looter, or off a named mob
-		int	kind = entry.given ? LOOT_GIVEN : entry.rolled ? LOOT_ROLLED : Npc_IsNamed(entry.from) ? LOOT_NAMED : LOOT_OTHER;
+		int kind = entry.given ? LOOT_GIVEN : entry.rolled          ? LOOT_ROLLED
+										  : Npc_IsNamed(entry.from) ? LOOT_NAMED
+																	: LOOT_OTHER;
 		if (!(kinds & kind))
 			continue;
-		std::string	item = (entry.count > 1 ? std::to_string(entry.count) + " " : "") + entry.item;
-		std::string	source = entry.given ? std::string("given") : entry.rolled ? std::string("roll") : entry.from;
-		while (!source.empty() && source.back() == ' ')		// "Emperor Ssraeshza 's corpse"
+		std::string item = (entry.count > 1 ? std::to_string(entry.count) + " " : "") + entry.item;
+		std::string source = entry.given ? std::string("given") : entry.rolled ? std::string("roll")
+																			   : entry.from;
+		while (!source.empty() && source.back() == ' ')  // "Emperor Ssraeshza 's corpse"
 			source.pop_back();
 		out.push_back(entry.who + ": " + item + (source.empty() ? "" : " (" + source + ")"));
 	}
@@ -211,16 +215,16 @@ std::vector<std::string> Rolls_Between (time_t from, time_t to)
 {
 	struct group_t
 	{
-		time_t				first = 0;
-		int					low = 0, high = 0;
-		std::vector<const roll_t *>	rolls;
+		time_t first = 0;
+		int low = 0, high = 0;
+		std::vector<const roll_t *> rolls;
 	};
-	std::vector<group_t>	groups;
+	std::vector<group_t> groups;
 	for (const roll_t &roll : rolls)
 	{
 		if (roll.when < from || roll.when >= to)
 			continue;
-		group_t	*into = nullptr;
+		group_t *into = nullptr;
 		for (group_t &group : groups)
 		{
 			if (group.low == roll.low && group.high == roll.high && roll.when - group.first <= roll_window * 60)
@@ -233,15 +237,16 @@ std::vector<std::string> Rolls_Between (time_t from, time_t to)
 		}
 		into->rolls.push_back(&roll);
 	}
-	std::vector<std::string>	out;
+	std::vector<std::string> out;
 	for (group_t &group : groups)
 	{
-		std::stable_sort(group.rolls.begin(), group.rolls.end(), [](const roll_t *a, const roll_t *b) { return a->result > b->result; });
-		tm		date;
-		char	clock[16];
+		std::stable_sort(group.rolls.begin(), group.rolls.end(), [] (const roll_t *a, const roll_t *b)
+			{ return a->result > b->result; });
+		tm date;
+		char clock[16];
 		gmtime_r(&group.first, &date);
 		strftime(clock, sizeof(clock), "%H:%M", &date);
-		std::string	line = std::string(clock) + " " + std::to_string(group.low) + "-" + std::to_string(group.high) + ": ";
+		std::string line = std::string(clock) + " " + std::to_string(group.low) + "-" + std::to_string(group.high) + ": ";
 		for (size_t i = 0; i < group.rolls.size(); i++)
 			line += (i ? ", " : "") + group.rolls[i]->who + " " + std::to_string(group.rolls[i]->result);
 		out.push_back(line);
@@ -263,10 +268,9 @@ void UI_LootTab ()
 	ImGui::InputTextWithHint("##lootfilter", "filter by player, item or mob", &loot_filter);
 	ImGui::SameLine();
 	ImGui::TextDisabled("%zu items looted", loot.size());
-	std::string	wanted = Str_Lower(loot_filter);
+	std::string wanted = Str_Lower(loot_filter);
 
-	ImGuiTableFlags	flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV
-		| ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_Resizable;
+	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_Resizable;
 	if (!ImGui::BeginTable("loot", 5, flags))
 		return;
 	ImGui::TableSetupScrollFreeze(0, 1);
@@ -277,29 +281,34 @@ void UI_LootTab ()
 	ImGui::TableSetupColumn("From", ImGuiTableColumnFlags_WidthStretch, 2.0f);
 	ImGui::TableHeadersRow();
 	// newest first, filtered; only the rows on screen are drawn
-	std::vector<const loot_t *>	shown;
+	std::vector<const loot_t *> shown;
 	for (auto it = loot.rbegin(); it != loot.rend(); ++it)
 	{
 		if (wanted.empty() || Str_Lower(it->who + " " + it->item + " " + it->from).find(wanted) != std::string::npos)
 			shown.push_back(&*it);
 	}
-	ImGuiListClipper	clipper;
+	ImGuiListClipper clipper;
 	clipper.Begin((int)shown.size());
 	while (clipper.Step())
-	for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++)
-	{
-		const loot_t	*it = shown[row];
-		char	when[32];
-		tm		date;
-		gmtime_r(&it->when, &date);
-		strftime(when, sizeof(when), "%b %d %H:%M:%S", &date);
-		ImGui::TableNextRow();
-		ImGui::TableNextColumn();	ImGui::TextDisabled("%s", when);
-		ImGui::TableNextColumn();	ImGui::TextUnformatted(it->who.c_str());
-		ImGui::TableNextColumn();	ImGui::Text("%d", it->count);
-		ImGui::TableNextColumn();	ImGui::TextUnformatted(it->item.c_str());
-		ImGui::TableNextColumn();	ImGui::TextUnformatted(it->from.c_str());
-	}
+		for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++)
+		{
+			const loot_t *it = shown[row];
+			char when[32];
+			tm date;
+			gmtime_r(&it->when, &date);
+			strftime(when, sizeof(when), "%b %d %H:%M:%S", &date);
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			ImGui::TextDisabled("%s", when);
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(it->who.c_str());
+			ImGui::TableNextColumn();
+			ImGui::Text("%d", it->count);
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(it->item.c_str());
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(it->from.c_str());
+		}
 	ImGui::EndTable();
 }
 
@@ -314,8 +323,8 @@ void UI_RollsTab ()
 	ImGui::SliderInt("minutes ranked together", &roll_window, 1, 30);
 
 	// the newest roll's range, and every roll in it within the window, best first
-	const roll_t		&newest = rolls.back();
-	std::vector<roll_t>	round;
+	const roll_t &newest = rolls.back();
+	std::vector<roll_t> round;
 	for (auto it = rolls.rbegin(); it != rolls.rend(); ++it)
 	{
 		if (newest.when - it->when > roll_window * 60)
@@ -323,17 +332,17 @@ void UI_RollsTab ()
 		if (it->low == newest.low && it->high == newest.high)
 			round.push_back(*it);
 	}
-	std::stable_sort(round.begin(), round.end(), [](const roll_t &a, const roll_t &b) { return a.result > b.result; });
+	std::stable_sort(round.begin(), round.end(), [] (const roll_t &a, const roll_t &b)
+		{ return a.result > b.result; });
 	ImGui::Text("Latest round: %d to %d, %zu rolls", newest.low, newest.high, round.size());
 	for (size_t place = 0; place < round.size(); place++)
 	{
-		const roll_t	&roll = round[place];
-		ImVec4	color = place == 0 ? ImVec4(1.0f, 0.85f, 0.3f, 1) : ImVec4(0.85f, 0.85f, 0.85f, 1);
+		const roll_t &roll = round[place];
+		ImVec4 color = place == 0 ? ImVec4(1.0f, 0.85f, 0.3f, 1) : ImVec4(0.85f, 0.85f, 0.85f, 1);
 		ImGui::TextColored(color, "%zu. %-16s %d", place + 1, roll.who.c_str(), roll.result);
 	}
 	ImGui::SeparatorText("Every roll");
-	ImGuiTableFlags	flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV
-		| ImGuiTableFlags_SizingStretchProp;
+	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp;
 	if (!ImGui::BeginTable("rolls", 4, flags))
 		return;
 	ImGui::TableSetupScrollFreeze(0, 1);
@@ -342,21 +351,25 @@ void UI_RollsTab ()
 	ImGui::TableSetupColumn("Range");
 	ImGui::TableSetupColumn("Roll");
 	ImGui::TableHeadersRow();
-	ImGuiListClipper	clipper;
+	ImGuiListClipper clipper;
 	clipper.Begin((int)rolls.size());
 	while (clipper.Step())
-	for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++)
-	{
-		const auto	*it = &rolls[rolls.size() - 1 - row];		// newest first
-		char	when[32];
-		tm		date;
-		gmtime_r(&it->when, &date);
-		strftime(when, sizeof(when), "%b %d %H:%M:%S", &date);
-		ImGui::TableNextRow();
-		ImGui::TableNextColumn();	ImGui::TextDisabled("%s", when);
-		ImGui::TableNextColumn();	ImGui::TextUnformatted(it->who.c_str());
-		ImGui::TableNextColumn();	ImGui::Text("%d-%d", it->low, it->high);
-		ImGui::TableNextColumn();	ImGui::Text("%d", it->result);
-	}
+		for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++)
+		{
+			const auto *it = &rolls[rolls.size() - 1 - row];  // newest first
+			char when[32];
+			tm date;
+			gmtime_r(&it->when, &date);
+			strftime(when, sizeof(when), "%b %d %H:%M:%S", &date);
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			ImGui::TextDisabled("%s", when);
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(it->who.c_str());
+			ImGui::TableNextColumn();
+			ImGui::Text("%d-%d", it->low, it->high);
+			ImGui::TableNextColumn();
+			ImGui::Text("%d", it->result);
+		}
 	ImGui::EndTable();
 }

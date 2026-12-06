@@ -15,7 +15,7 @@
 
 #include <cstdio>
 
-void	Fight_Write (FILE *file, const fight_t &fight);
+void Fight_Write (FILE *file, const fight_t &fight);
 
 // reads the next fight; false at end of file (or a damaged block)
-bool	Fight_Read (FILE *file, fight_t *fight);
+bool Fight_Read (FILE *file, fight_t *fight);

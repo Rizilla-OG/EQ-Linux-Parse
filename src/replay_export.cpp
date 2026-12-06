@@ -15,7 +15,7 @@ namespace
 {
 json_t Text (const std::string &text)
 {
-	json_t	value;
+	json_t value;
 	value.type = JSON_STRING;
 	value.text = text;
 	return value;
@@ -23,7 +23,7 @@ json_t Text (const std::string &text)
 
 json_t Number (double number)
 {
-	json_t	value;
+	json_t value;
 	value.type = JSON_NUMBER;
 	value.number = number;
 	return value;
@@ -31,14 +31,14 @@ json_t Number (double number)
 
 json_t Array ()
 {
-	json_t	value;
+	json_t value;
 	value.type = JSON_ARRAY;
 	return value;
 }
 
 json_t Object ()
 {
-	json_t	value;
+	json_t value;
 	value.type = JSON_OBJECT;
 	return value;
 }
@@ -57,7 +57,7 @@ bool IsDamage (uint8_t type)
 }
 
 // the player page: plain DOM, every log name set with textContent
-const char	*const PAGE_TOP = R"PAGE(<!doctype html>
+const char *const PAGE_TOP = R"PAGE(<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -122,7 +122,7 @@ input[type=range]{width:100%;accent-color:#e8aa40;margin:10px 0 2px}
 </div>
 <script type="application/json" id="data">)PAGE";
 
-const char	*const PAGE_BOTTOM = R"PAGE(</script>
+const char *const PAGE_BOTTOM = R"PAGE(</script>
 <script>
 (function () {
 	var data = JSON.parse(document.getElementById('data').textContent);
@@ -343,17 +343,18 @@ const char	*const PAGE_BOTTOM = R"PAGE(</script>
 
 std::string Replay_ExportData (const replay_t &replay, const record_store_t &store, const replay_look_t &look)
 {
-	json_t	root = Object();
-	auto	set = [&](const char *key, json_t value) { root.members.push_back({ key, value }); };
+	json_t root = Object();
+	auto set = [&] (const char *key, json_t value)
+	{ root.members.push_back({ key, value }); };
 	set("fight", Text(replay.fight));
 	set("when", Text(look.when));
 	set("you", Text(look.you));
 	set("seconds", Number(replay.seconds));
 
-	json_t	players = Array();
+	json_t players = Array();
 	for (size_t i = 0; i < replay.players.size(); i++)
 	{
-		json_t	player = Object();
+		json_t player = Object();
 		player.members = { { "name", Text(replay.players[i]) },
 			{ "tag", Text(i < look.tags.size() ? look.tags[i] : "") },
 			{ "color", Text(i < look.colors.size() ? look.colors[i] : "#465a82") } };
@@ -362,19 +363,19 @@ std::string Replay_ExportData (const replay_t &replay, const record_store_t &sto
 	set("players", players);
 
 	// per mode, per player: [second, amount] for the seconds that had any
-	json_t	amounts = Array();
+	json_t amounts = Array();
 	for (int mode = 0; mode < NUM_REPLAY_MODES; mode++)
 	{
-		json_t	by_player = Array();
+		json_t by_player = Array();
 		for (const std::vector<int64_t> &running : replay.totals[mode])
 		{
-			json_t	pairs = Array();
+			json_t pairs = Array();
 			for (int second = 0; second < replay.seconds; second++)
 			{
-				int64_t	landed = running[second] - (second ? running[second - 1] : 0);
+				int64_t landed = running[second] - (second ? running[second - 1] : 0);
 				if (landed == 0)
 					continue;
-				json_t	pair = Array();
+				json_t pair = Array();
 				pair.items = { Number(second), Number((double)landed) };
 				pairs.items.push_back(pair);
 			}
@@ -385,13 +386,13 @@ std::string Replay_ExportData (const replay_t &replay, const record_store_t &sto
 	set("amounts", amounts);
 
 	// per mode: the by-spell rows as [player, spell] (empty for player modes)
-	json_t	spell_rows = Array();
+	json_t spell_rows = Array();
 	for (int mode = 0; mode < NUM_REPLAY_MODES; mode++)
 	{
-		json_t	rows = Array();
+		json_t rows = Array();
 		for (const replay_spell_row_t &row : replay.spell_rows[mode])
 		{
-			json_t	pair = Array();
+			json_t pair = Array();
 			pair.items = { Number(row.player), Text(row.spell) };
 			rows.items.push_back(pair);
 		}
@@ -400,27 +401,29 @@ std::string Replay_ExportData (const replay_t &replay, const record_store_t &sto
 	set("spellRows", spell_rows);
 
 	// events: [second, kind, source, target, spell, amount], names and spells by number
-	std::vector<std::string>				names, spells;
-	std::unordered_map<std::string, int>	name_index, spell_index;
-	auto	index_of = [](const std::string &text, std::vector<std::string> &list, std::unordered_map<std::string, int> &index)
+	std::vector<std::string> names, spells;
+	std::unordered_map<std::string, int> name_index, spell_index;
+	auto index_of = [] (const std::string &text, std::vector<std::string> &list, std::unordered_map<std::string, int> &index)
 	{
-		auto	found = index.find(text);
+		auto found = index.find(text);
 		if (found != index.end())
 			return found->second;
 		index[text] = (int)list.size();
 		list.push_back(text);
 		return (int)list.size() - 1;
 	};
-	json_t	events = Array();
+	json_t events = Array();
 	for (const replay_event_t &event : replay.events)
 	{
 		if (event.record >= store.events.size())
 			continue;
-		const event_record_t	&record = store.events[event.record];
-		int	kind = record.type == EV_HEAL ? KIND_HEAL : record.type == EV_DEATH ? KIND_DEATH : record.type == EV_CAST ? KIND_CAST : KIND_HIT;
+		const event_record_t &record = store.events[event.record];
+		int kind = record.type == EV_HEAL ? KIND_HEAL : record.type == EV_DEATH ? KIND_DEATH
+													: record.type == EV_CAST    ? KIND_CAST
+																				: KIND_HIT;
 		if (kind == KIND_HIT && !IsDamage(record.type))
 			continue;
-		json_t	row = Array();
+		json_t row = Array();
 		row.items = { Number(event.second), Number(kind),
 			Number(record.source ? index_of(store.Name(record.source), names, name_index) : -1),
 			Number(record.target ? index_of(store.Name(record.target), names, name_index) : -1),
@@ -429,13 +432,13 @@ std::string Replay_ExportData (const replay_t &replay, const record_store_t &sto
 		events.items.push_back(row);
 	}
 	// what each player did: [second, player, kind (replay_act_kind_t), spell, amount, target]
-	json_t	acts = Array();
+	json_t acts = Array();
 	for (const replay_act_t &act : replay.acts)
 	{
 		if (act.record >= store.events.size())
 			continue;
-		const event_record_t	&record = store.events[act.record];
-		json_t	row = Array();
+		const event_record_t &record = store.events[act.record];
+		json_t row = Array();
 		row.items = { Number(act.second), Number(act.player), Number(act.kind),
 			Number(index_of(record.spell ? store.Name(record.spell) : "?", spells, spell_index)),
 			Number(record.amount),
@@ -443,7 +446,7 @@ std::string Replay_ExportData (const replay_t &replay, const record_store_t &sto
 		acts.items.push_back(row);
 	}
 	set("acts", acts);
-	json_t	name_list = Array(), spell_list = Array();
+	json_t name_list = Array(), spell_list = Array();
 	for (const std::string &name : names)
 		name_list.items.push_back(Text(name));
 	for (const std::string &spell : spells)
@@ -452,10 +455,10 @@ std::string Replay_ExportData (const replay_t &replay, const record_store_t &sto
 	set("spells", spell_list);
 	set("events", events);
 
-	json_t	marks = Array();
+	json_t marks = Array();
 	for (const replay_mark_entry_t &mark : replay.marks)
 	{
-		json_t	row = Array();
+		json_t row = Array();
 		row.items = { Number(mark.second), Number(mark.kind), Text(mark.label) };
 		marks.items.push_back(row);
 	}
@@ -466,9 +469,9 @@ std::string Replay_ExportData (const replay_t &replay, const record_store_t &sto
 bool Replay_ExportHtml (const replay_t &replay, const record_store_t &store, const replay_look_t &look,
 	const std::string &path, std::string *error)
 {
-	std::string	data = Replay_ExportData(replay, store, look);
+	std::string data = Replay_ExportData(replay, store, look);
 	// inside a <script> element "</" could end it early: "<\/" means the same in JSON
-	std::string	safe;
+	std::string safe;
 	safe.reserve(data.size());
 	for (size_t i = 0; i < data.size(); i++)
 	{
@@ -477,7 +480,8 @@ bool Replay_ExportHtml (const replay_t &replay, const record_store_t &store, con
 		else
 			safe += data[i];
 	}
-	if (!File_WriteAtomic(path, [&](FILE *out) { fputs(PAGE_TOP, out); fputs(safe.c_str(), out); fputs(PAGE_BOTTOM, out); }))
+	if (!File_WriteAtomic(path, [&] (FILE *out)
+			{ fputs(PAGE_TOP, out); fputs(safe.c_str(), out); fputs(PAGE_BOTTOM, out); }))
 	{
 		*error = "can't write " + path;
 		return false;

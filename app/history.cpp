@@ -24,27 +24,27 @@ namespace
 // fight, even when one read split it in two and another didn't
 struct saved_span_t
 {
-	std::string	name;
-	time_t		start = 0;
-	time_t		end = 0;
+	std::string name;
+	time_t start = 0;
+	time_t end = 0;
 };
 
-std::map<std::string, std::vector<saved_span_t>>	saved_spans;	// day -> fights in its file
-std::map<std::string, std::vector<fight_t>>			loaded_days;	// days read for viewing
-std::map<std::string, int>							day_versions;	// bumps when a viewed day gains a fight
-const session_t	*synced_session;
-int				synced_opens = -1;
-size_t			synced_count;
-bool			days_stale = true;
-std::vector<std::string>	days;
+std::map<std::string, std::vector<saved_span_t>> saved_spans;  // day -> fights in its file
+std::map<std::string, std::vector<fight_t>> loaded_days;  // days read for viewing
+std::map<std::string, int> day_versions;  // bumps when a viewed day gains a fight
+const session_t *synced_session;
+int synced_opens = -1;
+size_t synced_count;
+bool days_stale = true;
+std::vector<std::string> days;
 
 std::string Dir ()
 {
-	static std::string	dir;
+	static std::string dir;
 	if (dir.empty())
 	{
 		dir = Cfg_DataDir() + "/history";
-		std::error_code	ec;
+		std::error_code ec;
 		fs::create_directories(dir, ec);
 	}
 	return dir;
@@ -52,9 +52,9 @@ std::string Dir ()
 
 std::string DayOf (time_t when)
 {
-	tm		date;
-	char	text[16];
-	gmtime_r(&when, &date);		// the log clock is local time stored as UTC
+	tm date;
+	char text[16];
+	gmtime_r(&when, &date);  // the log clock is local time stored as UTC
 	strftime(text, sizeof(text), "%Y-%m-%d", &date);
 	return text;
 }
@@ -72,14 +72,14 @@ bool WorthKeeping (const fight_t &fight)
 // the fights already in a day's file
 std::vector<saved_span_t> &SavedFor (const std::string &day)
 {
-	auto	known = saved_spans.find(day);
+	auto known = saved_spans.find(day);
 	if (known != saved_spans.end())
 		return known->second;
-	std::vector<saved_span_t>	&spans = saved_spans[day];
-	FILE	*file = fopen((Dir() + "/" + day + ".txt").c_str(), "r");
+	std::vector<saved_span_t> &spans = saved_spans[day];
+	FILE *file = fopen((Dir() + "/" + day + ".txt").c_str(), "r");
 	if (file)
 	{
-		fight_t	fight;
+		fight_t fight;
 		while (Fight_Read(file, &fight))
 			spans.push_back({ fight.name, fight.start, fight.end });
 		fclose(file);
@@ -93,14 +93,13 @@ std::vector<saved_span_t> &SavedFor (const std::string &day)
 // back pulls of the same mob), are two fights.
 bool AlreadySaved (const std::vector<saved_span_t> &spans, const fight_t &fight)
 {
-	return std::any_of(spans.begin(), spans.end(), [&fight](const saved_span_t &span)
-	{
+	return std::any_of(spans.begin(), spans.end(), [&fight] (const saved_span_t &span)
+		{
 		if (span.name != fight.name)
 			return false;
 		bool	same_span = span.start == fight.start && span.end == fight.end;
 		bool	overlap = span.start < fight.end && fight.start < span.end;
-		return same_span || overlap;
-	});
+		return same_span || overlap; });
 }
 }
 
@@ -117,18 +116,18 @@ void History_Sync (const session_t *session)
 		return;
 
 	// new fights by day, so each day's file is opened once
-	std::map<std::string, std::vector<const fight_t *>>	by_day;
+	std::map<std::string, std::vector<const fight_t *>> by_day;
 	for (; synced_count < session->log.done.size(); synced_count++)
 	{
-		const fight_t	&fight = session->log.done[synced_count];
+		const fight_t &fight = session->log.done[synced_count];
 		if (WorthKeeping(fight))
 			by_day[DayOf(fight.start)].push_back(&fight);
 	}
 
 	for (auto &[day, fights] : by_day)
 	{
-		std::vector<saved_span_t>	&spans = SavedFor(day);
-		FILE	*file = nullptr;
+		std::vector<saved_span_t> &spans = SavedFor(day);
+		FILE *file = nullptr;
 		for (const fight_t *fight : fights)
 		{
 			if (AlreadySaved(spans, *fight))
@@ -141,7 +140,7 @@ void History_Sync (const session_t *session)
 		if (!file)
 			continue;
 		fclose(file);
-		if (loaded_days.erase(day))		// a viewed day re-reads with the new fights
+		if (loaded_days.erase(day))  // a viewed day re-reads with the new fights
 			day_versions[day]++;
 		days_stale = days_stale || std::find(days.begin(), days.end(), day) == days.end();
 	}
@@ -149,7 +148,7 @@ void History_Sync (const session_t *session)
 
 int History_DayVersion (const std::string &day)
 {
-	auto	version = day_versions.find(day);
+	auto version = day_versions.find(day);
 	return version == day_versions.end() ? 0 : version->second;
 }
 
@@ -158,14 +157,14 @@ const std::vector<std::string> &History_Days ()
 	if (days_stale)
 	{
 		days.clear();
-		std::error_code	ec;
+		std::error_code ec;
 		for (auto &entry : fs::directory_iterator(Dir(), ec))
 		{
-			std::string	name = entry.path().filename().string();
+			std::string name = entry.path().filename().string();
 			if (name.size() == 14 && name.compare(10, 4, ".txt") == 0)
 				days.push_back(name.substr(0, 10));
 		}
-		std::sort(days.rbegin(), days.rend());		// newest first
+		std::sort(days.rbegin(), days.rend());  // newest first
 		days_stale = false;
 	}
 	return days;
@@ -173,33 +172,34 @@ const std::vector<std::string> &History_Days ()
 
 const std::vector<fight_t> &History_Day (const std::string &day)
 {
-	auto	loaded = loaded_days.find(day);
+	auto loaded = loaded_days.find(day);
 	if (loaded != loaded_days.end())
 		return loaded->second;
-	std::vector<fight_t>	&fights = loaded_days[day];
-	FILE	*file = fopen((Dir() + "/" + day + ".txt").c_str(), "r");
+	std::vector<fight_t> &fights = loaded_days[day];
+	FILE *file = fopen((Dir() + "/" + day + ".txt").c_str(), "r");
 	if (file)
 	{
 		// eqlp: a fresh fight each pass, so none is read into after being moved out
 		for (;;)
 		{
-			fight_t	fight;
+			fight_t fight;
 			if (!Fight_Read(file, &fight))
 				break;
 			fights.push_back(std::move(fight));
 		}
 		fclose(file);
 	}
-	std::sort(fights.begin(), fights.end(), [](const fight_t &a, const fight_t &b) { return a.end < b.end; });
+	std::sort(fights.begin(), fights.end(), [] (const fight_t &a, const fight_t &b)
+		{ return a.end < b.end; });
 	return fights;
 }
 
 std::string History_DayLabel (const std::string &day)
 {
-	tm	date = {};
+	tm date = {};
 	if (!strptime(day.c_str(), "%Y-%m-%d", &date))
 		return day;
-	char	text[32];
+	char text[32];
 	strftime(text, sizeof(text), "%a %b %d", &date);
 	return text;
 }

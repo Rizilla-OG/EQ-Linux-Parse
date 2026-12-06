@@ -26,43 +26,43 @@
 #include <thread>
 #include <unistd.h>
 
-extern char	**environ;
+extern char **environ;
 
 namespace fs = std::filesystem;
 
 namespace
 {
-SDL_AudioStream	*audio_stream;
-int				audio_rate;			// sample rate the stream expects
-int				running_engine = TTS_OFF;
-std::string		problem;
+SDL_AudioStream *audio_stream;
+int audio_rate;  // sample rate the stream expects
+int running_engine = TTS_OFF;
+std::string problem;
 
 // piper
-pid_t			piper_pid;
-int				piper_in = -1;
-int				piper_out = -1;
-std::thread		piper_reader;
+pid_t piper_pid;
+int piper_in = -1;
+int piper_out = -1;
+std::thread piper_reader;
 
-std::vector<pid_t>	sound_players;		// pw-play children, reaped by Speech_Tick
-uint64_t			piper_last_write;	// SDL ticks of the last line sent to piper
+std::vector<pid_t> sound_players;  // pw-play children, reaped by Speech_Tick
+uint64_t piper_last_write;  // SDL ticks of the last line sent to piper
 
 // espeak worker
-std::thread				espeak_worker;
-std::mutex				espeak_lock;
-std::condition_variable	espeak_wake;
-std::deque<std::string>	espeak_queue;
-std::atomic<bool>		espeak_quit;
-std::atomic<pid_t>		espeak_pid;
+std::thread espeak_worker;
+std::mutex espeak_lock;
+std::condition_variable espeak_wake;
+std::deque<std::string> espeak_queue;
+std::atomic<bool> espeak_quit;
+std::atomic<pid_t> espeak_pid;
 
 // runs argv with stdin/stdout on pipes when asked; extra_env is "KEY=value" or ""
 pid_t Spawn (const std::vector<std::string> &args, int *stdin_fd, int *stdout_fd, const std::string &extra_env)
 {
-	int	in_pipe[2] = { -1, -1 }, out_pipe[2] = { -1, -1 };
+	int in_pipe[2] = { -1, -1 }, out_pipe[2] = { -1, -1 };
 	if (stdin_fd && pipe2(in_pipe, O_CLOEXEC) != 0)
 		return -1;
 	if (stdout_fd && pipe2(out_pipe, O_CLOEXEC) != 0)
 	{
-		if (in_pipe[0] >= 0)		// don't leak the first pipe
+		if (in_pipe[0] >= 0)  // don't leak the first pipe
 		{
 			close(in_pipe[0]);
 			close(in_pipe[1]);
@@ -70,7 +70,7 @@ pid_t Spawn (const std::vector<std::string> &args, int *stdin_fd, int *stdout_fd
 		return -1;
 	}
 
-	posix_spawn_file_actions_t	actions;
+	posix_spawn_file_actions_t actions;
 	posix_spawn_file_actions_init(&actions);
 	if (stdin_fd)
 		posix_spawn_file_actions_adddup2(&actions, in_pipe[0], 0);
@@ -78,19 +78,20 @@ pid_t Spawn (const std::vector<std::string> &args, int *stdin_fd, int *stdout_fd
 		posix_spawn_file_actions_adddup2(&actions, out_pipe[1], 1);
 	posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
 
-	std::vector<char *>	argv;
+	std::vector<char *> argv;
 	std::transform(args.begin(), args.end(), std::back_inserter(argv),
-		[](const std::string &arg) { return const_cast<char *>(arg.c_str()); });
+		[] (const std::string &arg)
+		{ return const_cast<char *>(arg.c_str()); });
 	argv.push_back(nullptr);
 
-	std::vector<char *>	envp;
+	std::vector<char *> envp;
 	for (char **e = environ; *e; e++)
 		envp.push_back(*e);
 	if (!extra_env.empty())
 		envp.push_back(const_cast<char *>(extra_env.c_str()));
 	envp.push_back(nullptr);
 
-	pid_t	pid = -1;
+	pid_t pid = -1;
 	if (posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), envp.data()) != 0)
 		pid = -1;
 	posix_spawn_file_actions_destroy(&actions);
@@ -130,7 +131,7 @@ bool OpenAudio (int rate)
 	if (audio_stream)
 		SDL_DestroyAudioStream(audio_stream);
 
-	SDL_AudioSpec	spec = { SDL_AUDIO_S16LE, 1, rate };
+	SDL_AudioSpec spec = { SDL_AUDIO_S16LE, 1, rate };
 	audio_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
 	if (!audio_stream)
 	{
@@ -146,15 +147,15 @@ bool OpenAudio (int rate)
 // "audio": { "sample_rate": 22050 } from the voice's .onnx.json
 int VoiceRate (const std::string &model)
 {
-	FILE	*file = fopen((model + ".json").c_str(), "r");
+	FILE *file = fopen((model + ".json").c_str(), "r");
 	if (!file)
 		return 22050;
-	char	buf[4096];
-	size_t	n = fread(buf, 1, sizeof(buf) - 1, file);
+	char buf[4096];
+	size_t n = fread(buf, 1, sizeof(buf) - 1, file);
 	fclose(file);
 	buf[n] = 0;
-	const char	*at = strstr(buf, "\"sample_rate\"");
-	const char	*colon = at ? strchr(at, ':') : nullptr;
+	const char *at = strstr(buf, "\"sample_rate\"");
+	const char *colon = at ? strchr(at, ':') : nullptr;
 	return colon ? atoi(colon + 1) : 22050;
 }
 
@@ -162,13 +163,13 @@ void PiperReader (int fd)
 {
 	// 16-bit samples: a read can end mid-sample, so an odd byte waits for
 	// the next read instead of shifting every sample after it
-	char	buf[16384 + 1];
-	int		carried = 0;
-	ssize_t	got;
+	char buf[16384 + 1];
+	int carried = 0;
+	ssize_t got;
 	while ((got = read(fd, buf + carried, sizeof(buf) - 1 - carried)) > 0)
 	{
-		int	have = carried + (int)got;
-		int	whole = have & ~1;
+		int have = carried + (int)got;
+		int whole = have & ~1;
 		if (audio_stream && whole)
 			SDL_PutAudioStreamData(audio_stream, buf, whole);
 		carried = have - whole;
@@ -179,8 +180,8 @@ void PiperReader (int fd)
 
 void StartPiper ()
 {
-	std::string	dir = cfg.piper_dir;
-	std::string	exe = dir + "/piper";
+	std::string dir = cfg.piper_dir;
+	std::string exe = dir + "/piper";
 	if (!fs::exists(exe))
 	{
 		problem = "piper not found in " + dir;
@@ -194,10 +195,10 @@ void StartPiper ()
 	if (!OpenAudio(VoiceRate(cfg.piper_voice)))
 		return;
 
-	char	length_scale[16];
+	char length_scale[16];
 	snprintf(length_scale, sizeof(length_scale), "%.2f", 1.0f / cfg.piper_speed);
 	piper_pid = Spawn({ exe, "--model", cfg.piper_voice, "--espeak_data", dir + "/espeak-ng-data", "--length_scale",
-		length_scale, "--output-raw", "-q" },
+						  length_scale, "--output-raw", "-q" },
 		&piper_in, &piper_out, "LD_LIBRARY_PATH=" + dir);
 	if (piper_pid <= 0)
 	{
@@ -210,7 +211,7 @@ void StartPiper ()
 void StopPiper ()
 {
 	if (piper_in >= 0)
-		close(piper_in);		// piper exits at end of input
+		close(piper_in);  // piper exits at end of input
 	piper_in = -1;
 	if (piper_pid > 0)
 	{
@@ -229,26 +230,27 @@ void EspeakWorker ()
 {
 	while (!espeak_quit)
 	{
-		std::string	text;
+		std::string text;
 		{
-			std::unique_lock<std::mutex>	hold(espeak_lock);
-			espeak_wake.wait(hold, [] { return espeak_quit || !espeak_queue.empty(); });
+			std::unique_lock<std::mutex> hold(espeak_lock);
+			espeak_wake.wait(hold, []
+				{ return espeak_quit || !espeak_queue.empty(); });
 			if (espeak_quit)
 				return;
 			text = espeak_queue.front();
 			espeak_queue.pop_front();
 		}
 
-		int		out = -1;
-		pid_t	pid = Spawn({ "espeak-ng", "--stdout", "-s", std::to_string(cfg.espeak_speed), "--", text }, nullptr, &out, "");
+		int out = -1;
+		pid_t pid = Spawn({ "espeak-ng", "--stdout", "-s", std::to_string(cfg.espeak_speed), "--", text }, nullptr, &out, "");
 		if (pid <= 0)
 			continue;
 		espeak_pid = pid;
 
 		// a WAV: skip the 44-byte header, the rest is 16-bit mono at 22050
-		std::vector<char>	wav;
-		char				buf[16384];
-		ssize_t				got;
+		std::vector<char> wav;
+		char buf[16384];
+		ssize_t got;
 		while ((got = read(out, buf, sizeof(buf))) > 0)
 			wav.insert(wav.end(), buf, buf + got);
 		close(out);
@@ -264,8 +266,8 @@ void StartEspeak ()
 	if (!OpenAudio(22050))
 		return;
 	// is it installed?
-	pid_t	pid = Spawn({ "espeak-ng", "--version" }, nullptr, nullptr, "");
-	int		status = 1;
+	pid_t pid = Spawn({ "espeak-ng", "--version" }, nullptr, nullptr, "");
+	int status = 1;
 	if (pid > 0)
 		waitpid(pid, &status, 0);
 	if (pid <= 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
@@ -280,7 +282,7 @@ void StartEspeak ()
 void StopEspeak ()
 {
 	{
-		std::lock_guard<std::mutex>	hold(espeak_lock);
+		std::lock_guard<std::mutex> hold(espeak_lock);
 		espeak_quit = true;
 		espeak_queue.clear();
 	}
@@ -333,7 +335,7 @@ void Speech_Say (const std::string &text, bool interrupt)
 
 	// one line per utterance (piper reads stdin line by line), and only
 	// speakable characters: packs hold stray ^ ~ _ that voices read aloud
-	std::string	line;
+	std::string line;
 	for (char c : text)
 	{
 		if (isalnum((unsigned char)c) || strchr(" .,!?;:'\"-()", c))
@@ -358,7 +360,7 @@ void Speech_Say (const std::string &text, bool interrupt)
 	}
 	else if (running_engine == TTS_ESPEAK)
 	{
-		std::lock_guard<std::mutex>	hold(espeak_lock);
+		std::lock_guard<std::mutex> hold(espeak_lock);
 		espeak_queue.push_back(line);
 		espeak_wake.notify_one();
 	}
@@ -368,8 +370,7 @@ void Speech_Silence ()
 {
 	// lines piper already took in would keep coming out of its pipe:
 	// when it may still be speaking, start it over
-	bool	piper_busy = running_engine == TTS_PIPER && piper_pid > 0
-		&& ((audio_stream && SDL_GetAudioStreamQueued(audio_stream) > 0) || SDL_GetTicks() - piper_last_write < 3000);
+	bool piper_busy = running_engine == TTS_PIPER && piper_pid > 0 && ((audio_stream && SDL_GetAudioStreamQueued(audio_stream) > 0) || SDL_GetTicks() - piper_last_write < 3000);
 	if (piper_busy)
 	{
 		StopPiper();
@@ -378,20 +379,20 @@ void Speech_Silence ()
 	if (audio_stream)
 		SDL_ClearAudioStream(audio_stream);
 
-	std::lock_guard<std::mutex>	hold(espeak_lock);
+	std::lock_guard<std::mutex> hold(espeak_lock);
 	espeak_queue.clear();
 	if (espeak_pid > 0)
-		kill(espeak_pid, SIGTERM);		// the line it is saying now
+		kill(espeak_pid, SIGTERM);  // the line it is saying now
 }
 
 void Speech_PlaySound (const std::string &path)
 {
 	if (path.empty())
 		return;
-	char	volume[16];
+	char volume[16];
 	snprintf(volume, sizeof(volume), "%.2f", cfg.tts_volume);
 	// "--": a path from an imported pack can't pass itself off as an option
-	pid_t	pid = Spawn({ "pw-play", "--volume", volume, "--", path }, nullptr, nullptr, "");
+	pid_t pid = Spawn({ "pw-play", "--volume", volume, "--", path }, nullptr, nullptr, "");
 	if (pid > 0)
 		sound_players.push_back(pid);
 }
@@ -406,7 +407,9 @@ void Speech_Tick ()
 	// reap only our own children: the espeak worker waits for its own, and
 	// SDL may run helpers (file dialogs) it waits for itself
 	sound_players.erase(std::remove_if(sound_players.begin(), sound_players.end(),
-		[](pid_t pid) { return waitpid(pid, nullptr, WNOHANG) != 0; }), sound_players.end());
+							[] (pid_t pid)
+							{ return waitpid(pid, nullptr, WNOHANG) != 0; }),
+		sound_players.end());
 
 	if (piper_pid > 0 && waitpid(piper_pid, nullptr, WNOHANG) == piper_pid)
 	{

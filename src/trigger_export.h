@@ -15,5 +15,5 @@
 #include <vector>
 
 // *ends_dropped: triggers that had more than the three "ends early" lines EQLogParser keeps
-bool	Trig_ExportEqlp (const std::vector<trigger_t> &triggers, const std::string &path, std::string *error,
+bool Trig_ExportEqlp (const std::vector<trigger_t> &triggers, const std::string &path, std::string *error,
 	int *ends_dropped = nullptr);

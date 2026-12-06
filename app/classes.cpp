@@ -24,58 +24,86 @@
 
 namespace
 {
-const char	*const class_short[NUM_CLASSES] =
-{
-	"WAR", "CLR", "PAL", "RNG", "SHD", "DRU", "MNK", "BRD",
-	"ROG", "SHM", "NEC", "WIZ", "MAG", "ENC", "BST", "BER",
+const char *const class_short[NUM_CLASSES] = {
+	"WAR",
+	"CLR",
+	"PAL",
+	"RNG",
+	"SHD",
+	"DRU",
+	"MNK",
+	"BRD",
+	"ROG",
+	"SHM",
+	"NEC",
+	"WIZ",
+	"MAG",
+	"ENC",
+	"BST",
+	"BER",
 };
-const char	*const class_long[NUM_CLASSES] =
-{
-	"Warrior", "Cleric", "Paladin", "Ranger", "Shadow Knight", "Druid", "Monk", "Bard",
-	"Rogue", "Shaman", "Necromancer", "Wizard", "Magician", "Enchanter", "Beastlord", "Berserker",
+const char *const class_long[NUM_CLASSES] = {
+	"Warrior",
+	"Cleric",
+	"Paladin",
+	"Ranger",
+	"Shadow Knight",
+	"Druid",
+	"Monk",
+	"Bard",
+	"Rogue",
+	"Shaman",
+	"Necromancer",
+	"Wizard",
+	"Magician",
+	"Enchanter",
+	"Beastlord",
+	"Berserker",
 };
 
 // bar colors, picked to tell apart side by side and keep white text readable
-const class_color_t	class_colors[NUM_CLASSES] =
-{
-	{ 155, 100, 55 },	// WAR brown
-	{ 150, 150, 165 },	// CLR silver
-	{ 200, 110, 150 },	// PAL pink
-	{ 70, 140, 50 },	// RNG green
-	{ 105, 55, 140 },	// SHD dark purple
-	{ 200, 120, 35 },	// DRU orange
-	{ 40, 135, 135 },	// MNK teal
-	{ 195, 55, 115 },	// BRD magenta
-	{ 175, 155, 30 },	// ROG gold
-	{ 50, 60, 170 },	// SHM deep blue
-	{ 110, 40, 60 },	// NEC wine
-	{ 70, 185, 230 },	// WIZ light sky
-	{ 205, 75, 45 },	// MAG flame
-	{ 145, 85, 205 },	// ENC violet
-	{ 135, 115, 75 },	// BST tan
-	{ 175, 35, 35 },	// BER red
+const class_color_t class_colors[NUM_CLASSES] = {
+	{ 155, 100, 55 },  // WAR brown
+	{ 150, 150, 165 },  // CLR silver
+	{ 200, 110, 150 },  // PAL pink
+	{ 70, 140, 50 },  // RNG green
+	{ 105, 55, 140 },  // SHD dark purple
+	{ 200, 120, 35 },  // DRU orange
+	{ 40, 135, 135 },  // MNK teal
+	{ 195, 55, 115 },  // BRD magenta
+	{ 175, 155, 30 },  // ROG gold
+	{ 50, 60, 170 },  // SHM deep blue
+	{ 110, 40, 60 },  // NEC wine
+	{ 70, 185, 230 },  // WIZ light sky
+	{ 205, 75, 45 },  // MAG flame
+	{ 145, 85, 205 },  // ENC violet
+	{ 135, 115, 75 },  // BST tan
+	{ 175, 35, 35 },  // BER red
 };
 
-const int	MAX_SHARED = 6;		// spells more classes than this can cast don't vote
+const int MAX_SHARED = 6;  // spells more classes than this can cast don't vote
 
 struct player_class_t
 {
-	float	votes[NUM_CLASSES] = {};
-	int		decided = -1;
-	bool	certain = false;		// from /who or classes.txt
+	float votes[NUM_CLASSES] = {};
+	int decided = -1;
+	bool certain = false;  // from /who or classes.txt
 };
 
-std::unordered_map<std::string, player_class_t>	players;
-bool											dirty;
+std::unordered_map<std::string, player_class_t> players;
+bool dirty;
 
-std::string FilePath ()	{ return Cfg_Dir() + "/classes.txt"; }
+std::string FilePath ()
+{
+	return Cfg_Dir() + "/classes.txt";
+}
 
 void Decide (player_class_t &player)
 {
 	if (player.certain)
 		return;
-	int		best = -1;
-	float	top = 0, second = 0;
+	int best = -1;
+	float top = 0, second = 0;
 	for (int c = 0; c < NUM_CLASSES; c++)
 	{
 		if (player.votes[c] > top)
@@ -98,7 +126,7 @@ void Vote (const std::string &name, int cls, float weight)
 {
 	if (name.empty() || !Fight_IsPlayerName(name.c_str()))
 		return;
-	player_class_t	&player = players[name];
+	player_class_t &player = players[name];
 	player.votes[cls] += weight;
 	Decide(player);
 }
@@ -106,10 +134,10 @@ void Vote (const std::string &name, int cls, float weight)
 // "Grandmaster (Monk)", "Monk", "Shadow Knight" -> class index, -1 if unknown
 int ClassFromWho (std::string text)
 {
-	size_t	open = text.find('(');
+	size_t open = text.find('(');
 	if (open != std::string::npos)
 	{
-		size_t	close = text.find(')', open);
+		size_t close = text.find(')', open);
 		text = text.substr(open + 1, close == std::string::npos ? std::string::npos : close - open - 1);
 	}
 	for (int c = 0; c < NUM_CLASSES; c++)
@@ -125,24 +153,24 @@ void ReadWho (const char *body)
 {
 	if (body[0] != '[' || !isdigit((unsigned char)body[1]))
 		return;
-	const char	*close = strchr(body, ']');
-	const char	*space = strchr(body, ' ');
+	const char *close = strchr(body, ']');
+	const char *space = strchr(body, ' ');
 	if (!close || !space || space > close)
 		return;
-	int	cls = ClassFromWho(std::string(space + 1, close - space - 1));
+	int cls = ClassFromWho(std::string(space + 1, close - space - 1));
 	if (cls < 0)
 		return;
-	const char	*name = close + 1;
+	const char *name = close + 1;
 	while (*name == ' ')
 		name++;
-	const char	*end = name;
+	const char *end = name;
 	while (*end && *end != ' ')
 		end++;
-	std::string	who(name, end - name);
+	std::string who(name, end - name);
 	if (!Fight_IsPlayerName(who.c_str()))
 		return;
 	Fight_MarkPlayer(who);
-	player_class_t	&player = players[who];
+	player_class_t &player = players[who];
 	if (player.decided != cls || !player.certain)
 		dirty = true;
 	player.decided = cls;
@@ -150,8 +178,14 @@ void ReadWho (const char *body)
 }
 }
 
-const char *Class_Short (int cls)	{ return cls >= 0 && cls < NUM_CLASSES ? class_short[cls] : ""; }
-const char *Class_Long (int cls)	{ return cls >= 0 && cls < NUM_CLASSES ? class_long[cls] : "Unknown"; }
+const char *Class_Short (int cls)
+{
+	return cls >= 0 && cls < NUM_CLASSES ? class_short[cls] : "";
+}
+const char *Class_Long (int cls)
+{
+	return cls >= 0 && cls < NUM_CLASSES ? class_long[cls] : "Unknown";
+}
 
 class_color_t Class_Color (int cls)
 {
@@ -160,30 +194,30 @@ class_color_t Class_Color (int cls)
 
 int Class_Of (const std::string &name)
 {
-	auto	it = players.find(name);
+	auto it = players.find(name);
 	return it == players.end() ? -1 : it->second.decided;
 }
 
 void Class_Set (const std::string &name, int cls)
 {
-	player_class_t	&player = players[name];
+	player_class_t &player = players[name];
 	player.decided = cls;
 	player.certain = cls >= 0;
 	if (cls < 0)
-		Decide(player);		// back to the votes
+		Decide(player);  // back to the votes
 	dirty = true;
 }
 
 void Class_Load ()
 {
-	FILE	*file = fopen(FilePath().c_str(), "r");
+	FILE *file = fopen(FilePath().c_str(), "r");
 	if (!file)
 		return;
-	char	line[256];
+	char line[256];
 	while (fgets(line, sizeof(line), file))
 	{
 		line[strcspn(line, "\r\n")] = 0;
-		char	*tab = strchr(line, '\t');
+		char *tab = strchr(line, '\t');
 		if (!tab)
 			continue;
 		*tab = 0;
@@ -203,14 +237,13 @@ void Class_Save ()
 {
 	if (!dirty)
 		return;
-	bool	saved = File_WriteAtomic(FilePath(), [](FILE *file)
-	{
+	bool saved = File_WriteAtomic(FilePath(), [] (FILE *file)
+		{
 		for (auto &[name, player] : players)
 		{
 			if (player.decided >= 0)
 				fprintf(file, "%s\t%s\n", name.c_str(), class_short[player.decided]);
-		}
-	});
+		} });
 	if (saved)
 		dirty = false;
 }
@@ -222,14 +255,13 @@ void Class_Line (const char *line, int len, const log_event_t &event)
 		len--;
 	if (len <= 27)
 		return;
-	std::string	body(line + 27, len - 27);
+	std::string body(line + 27, len - 27);
 
 	if (body[0] == '[')
 	{
 		ReadWho(body.c_str());
 		return;
 	}
-
 
 	if (event.type == EV_CAST)
 	{
@@ -239,12 +271,12 @@ void Class_Line (const char *line, int len, const log_event_t &event)
 			Vote(event.source, CLASS_BRD, 1.0f);
 			return;
 		}
-		const spell_db_t	&db = Spells_Db();
-		auto	it = db.by_name.find(Str_Lower(event.spell));
+		const spell_db_t &db = Spells_Db();
+		auto it = db.by_name.find(Str_Lower(event.spell));
 		if (it == db.by_name.end())
 			return;
-		uint16_t	mask = db.spells[it->second[0]].class_mask;
-		int			count = __builtin_popcount(mask);
+		uint16_t mask = db.spells[it->second[0]].class_mask;
+		int count = __builtin_popcount(mask);
 		if (count == 0 || count > MAX_SHARED)
 			return;
 		for (int c = 0; c < NUM_CLASSES; c++)
@@ -265,7 +297,7 @@ void Class_Line (const char *line, int len, const log_event_t &event)
 			Vote(event.source, CLASS_RNG, 0.5f);
 
 		// "Quorra`s warder" fighting means Quorra is a Beastlord
-		const char	*warder = strstr(event.source, "`s warder");
+		const char *warder = strstr(event.source, "`s warder");
 		if (warder && !warder[9])
 			Vote(std::string(event.source, warder - event.source), CLASS_BST, 1.0f);
 	}

@@ -17,12 +17,12 @@
 
 namespace
 {
-const ImVec4	color_self(1.00f, 0.80f, 0.30f, 1.0f);	// the logging character, gold
-const ImVec4	color_dim(0.60f, 0.62f, 0.66f, 1.0f);
-const ImVec4	color_warn(0.95f, 0.55f, 0.35f, 1.0f);	// out of range, can't see
-const ImU32		bar_color = IM_COL32(60, 110, 190, 120);
-const ImU32		bar_color_self = IM_COL32(200, 150, 40, 140);
-const int64_t	SMALL_FIGHT_DAMAGE = 1000;		// stray AE ticks and one-hit pulls
+const ImVec4 color_self(1.00f, 0.80f, 0.30f, 1.0f);  // the logging character, gold
+const ImVec4 color_dim(0.60f, 0.62f, 0.66f, 1.0f);
+const ImVec4 color_warn(0.95f, 0.55f, 0.35f, 1.0f);  // out of range, can't see
+const ImU32 bar_color = IM_COL32(60, 110, 190, 120);
+const ImU32 bar_color_self = IM_COL32(200, 150, 40, 140);
+const int64_t SMALL_FIGHT_DAMAGE = 1000;  // stray AE ticks and one-hit pulls
 
 bool IsSelf (const std::string &name)
 {
@@ -31,7 +31,7 @@ bool IsSelf (const std::string &name)
 
 void FormatClock (time_t t, char *buf, int size)
 {
-	tm	parts;
+	tm parts;
 	gmtime_r(&t, &parts);
 	strftime(buf, size, "%H:%M:%S", &parts);
 }
@@ -43,7 +43,7 @@ void FormatLength (int seconds, char *buf, int size)
 
 int64_t PlayerTotal (const fight_t &fight)
 {
-	int64_t	total = 0;
+	int64_t total = 0;
 	for (auto &[name, person] : fight.people)
 	{
 		if (!person.is_npc)
@@ -55,10 +55,10 @@ int64_t PlayerTotal (const fight_t &fight)
 // a player's bar color: their class when known and wanted, else the default
 ImU32 BarColor (const std::string &name, bool self, int alpha)
 {
-	int	cls = cfg.class_colors ? Class_Of(name) : -1;
+	int cls = cfg.class_colors ? Class_Of(name) : -1;
 	if (cls >= 0)
 	{
-		class_color_t	c = Class_Color(cls);
+		class_color_t c = Class_Color(cls);
 		return IM_COL32(c.r, c.g, c.b, alpha);
 	}
 	return self ? bar_color_self : bar_color;
@@ -67,10 +67,10 @@ ImU32 BarColor (const std::string &name, bool self, int alpha)
 // fills the current table cell with a player's bar; you get a gold edge
 void PlayerBar (double share, const std::string &name, bool self)
 {
-	ImVec2	min = ImGui::GetCursorScreenPos();
-	float	width = ImGui::GetContentRegionAvail().x;
-	float	height = ImGui::GetTextLineHeight();
-	ImVec2	max(min.x + width * (float)share, min.y + height);
+	ImVec2 min = ImGui::GetCursorScreenPos();
+	float width = ImGui::GetContentRegionAvail().x;
+	float height = ImGui::GetTextLineHeight();
+	ImVec2 max(min.x + width * (float)share, min.y + height);
 	ImGui::GetWindowDrawList()->AddRectFilled(min, max, BarColor(name, self, 150), 2.0f);
 	if (self && cfg.class_colors && Class_Of(name) >= 0)
 		ImGui::GetWindowDrawList()->AddRect(min, max, IM_COL32(230, 180, 50, 255), 2.0f, 0, 1.5f);
@@ -79,9 +79,9 @@ void PlayerBar (double share, const std::string &name, bool self)
 // fills the current table cell with a bar `share` wide behind its text
 void CellBar (double share, bool self)
 {
-	ImVec2	min = ImGui::GetCursorScreenPos();
-	float	width = ImGui::GetContentRegionAvail().x;
-	float	height = ImGui::GetTextLineHeight();
+	ImVec2 min = ImGui::GetCursorScreenPos();
+	float width = ImGui::GetContentRegionAvail().x;
+	float height = ImGui::GetTextLineHeight();
 	ImGui::GetWindowDrawList()->AddRectFilled(min, ImVec2(min.x + width * (float)share, min.y + height),
 		self ? bar_color_self : bar_color, 2.0f);
 }
@@ -89,7 +89,7 @@ void CellBar (double share, bool self)
 // one selectable fight row; returns true when clicked
 bool FightRow (const char *label, const fight_t &fight, bool selected, bool live, int64_t total)
 {
-	char	clock[16], length[16];
+	char clock[16], length[16];
 	FormatClock(fight.start, clock, sizeof(clock));
 	FormatLength(fight.Seconds(), length, sizeof(length));
 
@@ -98,7 +98,7 @@ bool FightRow (const char *label, const fight_t &fight, bool selected, bool live
 	// picked rows stand out with a bright fill (the default highlight is too faint to see)
 	if (selected)
 		ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(45, 95, 170, 255));
-	bool	clicked = ImGui::Selectable(label, selected, ImGuiSelectableFlags_SpanAllColumns);
+	bool clicked = ImGui::Selectable(label, selected, ImGuiSelectableFlags_SpanAllColumns);
 	if (live)
 	{
 		ImGui::SameLine();
@@ -118,18 +118,18 @@ bool FightRow (const char *label, const fight_t &fight, bool selected, bool live
 	return clicked;
 }
 
-const session_t	*clicked_session;		// set by FightList for ClickFight
-char			fight_search[64];		// the search box over the fight list
-std::string		fight_zone;				// the zone picker over the fight list ("" = every zone)
-const char		*const UNKNOWN_ZONE = "(zone not in the log)";
+const session_t *clicked_session;  // set by FightList for ClickFight
+char fight_search[64];  // the search box over the fight list
+std::string fight_zone;  // the zone picker over the fight list ("" = every zone)
+const char *const UNKNOWN_ZONE = "(zone not in the log)";
 
 // the zone a fight was in, from "You have entered" lines in the open log
 std::string FightZone (const fight_t &fight)
 {
-	std::string	zone = Zone_At(fight.start);
+	std::string zone = Zone_At(fight.start);
 	return zone.empty() ? UNKNOWN_ZONE : zone;
 }
-std::string		fight_search_lower;		// what it says, lowercased (empty: show all)
+std::string fight_search_lower;  // what it says, lowercased (empty: show all)
 
 // a fight the search box lets through: its NPC's name holds the text, any case
 bool SearchMatches (const fight_t &fight)
@@ -140,13 +140,13 @@ bool SearchMatches (const fight_t &fight)
 // clicking a fight row: plain picks one, Ctrl adds or removes, Shift picks a range
 void ClickFight (view_t *view, int i)
 {
-	const ImGuiIO	&io = ImGui::GetIO();
-	std::vector<int>	&picks = view->picks;
+	const ImGuiIO &io = ImGui::GetIO();
+	std::vector<int> &picks = view->picks;
 	if (io.KeyCtrl)
 	{
 		if (picks.empty() && view->pick >= 0)
 			picks.push_back(view->pick);
-		auto	already = std::find(picks.begin(), picks.end(), i);
+		auto already = std::find(picks.begin(), picks.end(), i);
 		if (already != picks.end())
 		{
 			// dropped: the anchor moves to a fight still picked (none: back to live)
@@ -163,11 +163,11 @@ void ClickFight (view_t *view, int i)
 		picks.clear();
 		for (int k = std::min(view->pick, i); k <= std::max(view->pick, i); k++)
 		{
-			const fight_t	&fight = View_Fights(view, clicked_session)[k];
+			const fight_t &fight = View_Fights(view, clicked_session)[k];
 			if ((!cfg.hide_small_fights || PlayerTotal(fight) >= SMALL_FIGHT_DAMAGE) && SearchMatches(fight))
 				picks.push_back(k);
 		}
-		return;		// the range keeps its first end as the anchor
+		return;  // the range keeps its first end as the anchor
 	}
 	else
 		picks.clear();
@@ -176,8 +176,8 @@ void ClickFight (view_t *view, int i)
 
 void DayPicker (view_t *view)
 {
-	const std::vector<std::string>	&days = History_Days();
-	std::string	label = view->day.empty() ? "Open log (live)" : History_DayLabel(view->day);
+	const std::vector<std::string> &days = History_Days();
+	std::string label = view->day.empty() ? "Open log (live)" : History_DayLabel(view->day);
 	ImGui::SetNextItemWidth(-1);
 	if (!ImGui::BeginCombo("##day", label.c_str()))
 		return;
@@ -204,8 +204,13 @@ void FightList (const session_t *session, view_t *view)
 	clicked_session = session;
 	DayPicker(view);
 	// a night's summary: every fight shown (or every kill) combined in one
-	enum { COMBINE_NONE, COMBINE_ALL, COMBINE_KILLS };
-	int	combine = COMBINE_NONE;
+	enum
+	{
+		COMBINE_NONE,
+		COMBINE_ALL,
+		COMBINE_KILLS
+	};
+	int combine = COMBINE_NONE;
 	// search the fight list by NPC name; "all" and "kills" then combine just those
 	ImGui::SetNextItemWidth(fight_search[0] ? -ImGui::GetFrameHeightWithSpacing() : -1);
 	ImGui::InputTextWithHint("##fightsearch", "Search NPCs...", fight_search, sizeof(fight_search));
@@ -218,11 +223,11 @@ void FightList (const session_t *session, view_t *view)
 	fight_search_lower = Str_Lower(fight_search);
 
 	// eqlp: pick a zone, then "all" or "kills" combines just that zone's fights (a night's DPS there)
-	const std::vector<fight_t>	&zone_list = View_Fights(view, session);
-	static std::vector<std::string>	zones;
-	static size_t		zones_for_size;
-	static std::string	zones_for_key;
-	std::string	zones_key = view->day + " " + std::to_string(session->opens) + " " + std::to_string(History_DayVersion(view->day));
+	const std::vector<fight_t> &zone_list = View_Fights(view, session);
+	static std::vector<std::string> zones;
+	static size_t zones_for_size;
+	static std::string zones_for_key;
+	std::string zones_key = view->day + " " + std::to_string(session->opens) + " " + std::to_string(History_DayVersion(view->day));
 	if (zones_for_key != zones_key || zones_for_size != zone_list.size())
 	{
 		zones_for_key = zones_key;
@@ -230,12 +235,12 @@ void FightList (const session_t *session, view_t *view)
 		zones.clear();
 		for (const fight_t &fight : zone_list)
 		{
-			std::string	zone = FightZone(fight);
+			std::string zone = FightZone(fight);
 			if (std::find(zones.begin(), zones.end(), zone) == zones.end())
 				zones.push_back(zone);
 		}
 		if (!fight_zone.empty() && std::find(zones.begin(), zones.end(), fight_zone) == zones.end())
-			fight_zone.clear();		// a day without that zone
+			fight_zone.clear();  // a day without that zone
 	}
 	if (zones.size() > 1 || (zones.size() == 1 && zones[0] != UNKNOWN_ZONE) || !fight_zone.empty())
 	{
@@ -275,8 +280,7 @@ void FightList (const session_t *session, view_t *view)
 	if (ImGui::IsItemHovered())
 		ImGui::SetTooltip("Combine every fight in the list that ended in a kill");
 
-	ImGuiTableFlags		flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV
-		| ImGuiTableFlags_SizingStretchProp;
+	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp;
 	if (!ImGui::BeginTable("fights", 4, flags))
 		return;
 	ImGui::TableSetupScrollFreeze(0, 1);
@@ -289,12 +293,12 @@ void FightList (const session_t *session, view_t *view)
 	// the open log: what's being fought now (or the last pull) on top
 	if (view->day.empty())
 	{
-		bool			fighting;
-		const fight_t	&live = Meter_LiveFight(session, &fighting);
-		bool			on_live = view->pick < 0 && view->picks.empty();
+		bool fighting;
+		const fight_t &live = Meter_LiveFight(session, &fighting);
+		bool on_live = view->pick < 0 && view->picks.empty();
 		if (fighting)
 		{
-			std::string	label = (live.name.empty() ? "(starting)" : live.name) + "##live";
+			std::string label = (live.name.empty() ? "(starting)" : live.name) + "##live";
 			if (FightRow(label.c_str(), live, on_live, true, PlayerTotal(live)))
 			{
 				view->pick = -1;
@@ -303,7 +307,7 @@ void FightList (const session_t *session, view_t *view)
 		}
 		else if (!live.people.empty())
 		{
-			std::string	label = "Last pull: " + live.name + "##lastpull";
+			std::string label = "Last pull: " + live.name + "##lastpull";
 			if (FightRow(label.c_str(), live, on_live, false, PlayerTotal(live)))
 			{
 				view->pick = -1;
@@ -314,11 +318,11 @@ void FightList (const session_t *session, view_t *view)
 
 	// each fight's player damage, worked out once per list (finished fights
 	// don't change; the list only grows or is swapped)
-	const std::vector<fight_t>	&list = View_Fights(view, session);
-	static std::string			totals_for;		// which list: open log + reopen count, or day + version
-	static std::vector<int64_t>	totals;
-	std::string	list_key = view->day.empty() ? "log " + std::to_string(session->opens)
-		: view->day + " " + std::to_string(History_DayVersion(view->day));
+	const std::vector<fight_t> &list = View_Fights(view, session);
+	static std::string totals_for;  // which list: open log + reopen count, or day + version
+	static std::vector<int64_t> totals;
+	std::string list_key = view->day.empty() ? "log " + std::to_string(session->opens)
+											 : view->day + " " + std::to_string(History_DayVersion(view->day));
 	if (totals_for != list_key || totals.size() > list.size())
 	{
 		totals_for = list_key;
@@ -329,14 +333,13 @@ void FightList (const session_t *session, view_t *view)
 
 	// rows to show, newest first; only the ones on screen are drawn. A
 	// picked fight always shows; the search box keeps NPCs whose name matches
-	static std::vector<int>	shown;
+	static std::vector<int> shown;
 	shown.clear();
-	std::unordered_set<int>	picked_set(view->picks.begin(), view->picks.end());
+	std::unordered_set<int> picked_set(view->picks.begin(), view->picks.end());
 	for (int i = (int)list.size() - 1; i >= 0; i--)
 	{
-		bool	picked = view->picks.empty() ? view->pick == i : picked_set.count(i) > 0;
-		bool	wanted = (!cfg.hide_small_fights || totals[i] >= SMALL_FIGHT_DAMAGE) && SearchMatches(list[i])
-			&& (fight_zone.empty() || FightZone(list[i]) == fight_zone);
+		bool picked = view->picks.empty() ? view->pick == i : picked_set.count(i) > 0;
+		bool wanted = (!cfg.hide_small_fights || totals[i] >= SMALL_FIGHT_DAMAGE) && SearchMatches(list[i]) && (fight_zone.empty() || FightZone(list[i]) == fight_zone);
 		if (wanted || picked)
 			shown.push_back(i);
 	}
@@ -353,17 +356,17 @@ void FightList (const session_t *session, view_t *view)
 			view->picks.clear();
 	}
 
-	ImGuiListClipper	clipper;
+	ImGuiListClipper clipper;
 	clipper.Begin((int)shown.size());
 	while (clipper.Step())
 	{
 		for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++)
 		{
-			int				i = shown[row];
-			const fight_t	&fight = list[i];
-			bool			picked = view->picks.empty() ? view->pick == i
-				: std::find(view->picks.begin(), view->picks.end(), i) != view->picks.end();
-			char	label[96];
+			int i = shown[row];
+			const fight_t &fight = list[i];
+			bool picked = view->picks.empty() ? view->pick == i
+											  : std::find(view->picks.begin(), view->picks.end(), i) != view->picks.end();
+			char label[96];
 			snprintf(label, sizeof(label), "%s##%d", fight.name.empty() ? "?" : fight.name.c_str(), i);
 			if (FightRow(label, fight, picked, false, totals[i]))
 				ClickFight(view, i);
@@ -373,28 +376,26 @@ void FightList (const session_t *session, view_t *view)
 }
 
 // people ranked for one meter mode, with the extra columns that mode needs
-ImVec2	meter_rect_min, meter_rect_max;		// the meter table on screen, last frame
+ImVec2 meter_rect_min, meter_rect_max;  // the meter table on screen, last frame
 
 // whole: every row, no scrolling, nothing picked (the picture Post to Discord sends)
 void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 {
-	const fight_t				&fight = view->fight;
-	static std::vector<meter_row_t>	rows;
+	const fight_t &fight = view->fight;
+	static std::vector<meter_row_t> rows;
 	Meter_Rows(fight, mode, &rows);
 
-	static const char	*const headers[NUM_MODES][7] =
-	{
+	static const char *const headers[NUM_MODES][7] = {
 		{ "Total", "DPS", "%", "Melee", "Spell/DoT", "DS", "Max hit" },
 		{ "Healed", "HPS", "%", "Overheal", "OH %", "Top heal", nullptr },
 		{ "Taken", "Melee", "Spell", "Hits", "Avoid %", "Healed in", "Deaths" },
 	};
 
-	int	columns = 2;
+	int columns = 2;
 	while (columns < 9 && headers[mode][columns - 2])
 		columns++;
 
-	ImGuiTableFlags	flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV
-		| ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp;
+	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp;
 	if (!whole)
 		flags |= ImGuiTableFlags_ScrollY;
 	if (!ImGui::BeginTable("meter", columns, flags, ImVec2(0, whole ? 0.0f : ImGui::GetContentRegionAvail().y * 0.6f)))
@@ -408,9 +409,9 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 
 	for (int i = 0; i < (int)rows.size(); i++)
 	{
-		const meter_row_t	&row = rows[i];
-		const combatant_t	&person = fight.people.at(row.name);
-		bool				self = IsSelf(row.name);
+		const meter_row_t &row = rows[i];
+		const combatant_t &person = fight.people.at(row.name);
+		bool self = IsSelf(row.name);
 
 		ImGui::TableNextRow();
 		ImGui::TableNextColumn();
@@ -419,8 +420,8 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 		PlayerBar(row.share / (rows.empty() ? 1 : rows[0].share), row.name, self);
 		if (self)
 			ImGui::PushStyleColor(ImGuiCol_Text, color_self);
-		const char	*tag = cfg.class_tags ? Class_Short(Class_Of(row.name)) : "";
-		std::string	label = tag[0] ? std::string(tag) + "  " + row.name + "##" + row.name : row.name;
+		const char *tag = cfg.class_tags ? Class_Short(Class_Of(row.name)) : "";
+		std::string label = tag[0] ? std::string(tag) + "  " + row.name + "##" + row.name : row.name;
 		if (ImGui::Selectable(label.c_str(), !whole && view->person == row.name, ImGuiSelectableFlags_SpanAllColumns))
 			view->person = row.name;
 		if (ImGui::IsItemHovered())
@@ -444,19 +445,26 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 		switch (mode)
 		{
 		case MODE_DAMAGE:
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)row.total));
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num(row.per_second));
-			ImGui::TableNextColumn(); ImGui::Text("%.1f", row.share * 100);
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)person.dmg_melee));
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)(person.dmg_nuke + person.dmg_dot)));
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)person.dmg_ds));
-			ImGui::TableNextColumn(); ImGui::Text("%d %s", person.max_hit, person.max_hit_with.c_str());
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Fmt_Num((double)row.total));
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Fmt_Num(row.per_second));
+			ImGui::TableNextColumn();
+			ImGui::Text("%.1f", row.share * 100);
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Fmt_Num((double)person.dmg_melee));
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Fmt_Num((double)(person.dmg_nuke + person.dmg_dot)));
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Fmt_Num((double)person.dmg_ds));
+			ImGui::TableNextColumn();
+			ImGui::Text("%d %s", person.max_hit, person.max_hit_with.c_str());
 			break;
 
 		case MODE_HEALING:
 		{
-			std::string	top;
-			int64_t		best = 0;
+			std::string top;
+			int64_t best = 0;
 			for (auto &[spell, ability] : person.heals_by)
 			{
 				if (ability.total > best)
@@ -465,29 +473,42 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 					top = spell;
 				}
 			}
-			double	full = (double)(person.heal_out + person.overheal_out);
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)row.total));
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num(row.per_second));
-			ImGui::TableNextColumn(); ImGui::Text("%.1f", row.share * 100);
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)person.overheal_out));
-			ImGui::TableNextColumn(); ImGui::Text("%.0f", full > 0 ? 100.0 * person.overheal_out / full : 0.0);
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(top.c_str());
+			double full = (double)(person.heal_out + person.overheal_out);
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Fmt_Num((double)row.total));
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Fmt_Num(row.per_second));
+			ImGui::TableNextColumn();
+			ImGui::Text("%.1f", row.share * 100);
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Fmt_Num((double)person.overheal_out));
+			ImGui::TableNextColumn();
+			ImGui::Text("%.0f", full > 0 ? 100.0 * person.overheal_out / full : 0.0);
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(top.c_str());
 			break;
 		}
 
 		case MODE_TANKING:
 		{
-			int	avoided = 0;
+			int avoided = 0;
 			for (int k = 0; k <= MISS_ABSORB; k++)
 				avoided += person.avoided[k];
-			int	swings = avoided + person.hits_taken;
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)row.total));
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)person.taken_melee));
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)person.taken_spell));
-			ImGui::TableNextColumn(); ImGui::Text("%d", person.hits_taken);
-			ImGui::TableNextColumn(); ImGui::Text("%.0f", swings ? 100.0 * avoided / swings : 0.0);
-			ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)person.heal_in));
-			ImGui::TableNextColumn(); ImGui::Text("%d", person.deaths);
+			int swings = avoided + person.hits_taken;
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Fmt_Num((double)row.total));
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Fmt_Num((double)person.taken_melee));
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Fmt_Num((double)person.taken_spell));
+			ImGui::TableNextColumn();
+			ImGui::Text("%d", person.hits_taken);
+			ImGui::TableNextColumn();
+			ImGui::Text("%.0f", swings ? 100.0 * avoided / swings : 0.0);
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Fmt_Num((double)person.heal_in));
+			ImGui::TableNextColumn();
+			ImGui::Text("%d", person.deaths);
 			break;
 		}
 
@@ -505,22 +526,22 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 // or for tanking, how the hits on them went
 void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 {
-	auto	it = view->fight.people.find(view->person);
+	auto it = view->fight.people.find(view->person);
 	if (it == view->fight.people.end())
 	{
 		ImGui::TextColored(color_dim, "Click a name above to see its abilities.");
 		return;
 	}
-	const combatant_t	&person = it->second;
+	const combatant_t &person = it->second;
 
 	// healing and tanking: abilities (or avoids) on the left, who on the right
-	bool	split = mode == MODE_HEALING || mode == MODE_TANKING;
+	bool split = mode == MODE_HEALING || mode == MODE_TANKING;
 	if (split)
 		ImGui::BeginChild("breakdown_left", ImVec2(ImGui::GetContentRegionAvail().x * 0.52f, 0));
 
 	if (mode == MODE_TANKING)
 	{
-		static const char	*const kinds[] = { "Miss", "Parry", "Dodge", "Riposte", "Block", "Invulnerable", "Absorb" };
+		static const char *const kinds[] = { "Miss", "Parry", "Dodge", "Riposte", "Block", "Invulnerable", "Absorb" };
 		ImGui::Text("%s -- hits taken %d", view->person.c_str(), person.hits_taken);
 		for (int k = 0; k <= MISS_ABSORB; k++)
 		{
@@ -541,21 +562,21 @@ void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 
 	// eqlp: damage rows read "Punch (Melee)", "Envenomed Bolt (DoT Tick)"; "By type"
 	// folds them into one row per kind, the way EQLogParser groups damage
-	static bool	damage_by_type;
-	std::vector<std::pair<std::string, ability_stats_t>>	sorted;
+	static bool damage_by_type;
+	std::vector<std::pair<std::string, ability_stats_t>> sorted;
 	if (mode == MODE_HEALING)
 		sorted.assign(person.heals_by.begin(), person.heals_by.end());
 	else
 	{
-		std::unordered_map<std::string, ability_stats_t>	rows;
+		std::unordered_map<std::string, ability_stats_t> rows;
 		for (auto &[key, ability] : person.damage_by)
 		{
-			std::string		name;
-			damage_kind_t	kind;
+			std::string name;
+			damage_kind_t kind;
 			Damage_SplitKey(key, &name, &kind);
 			kind = Damage_Resolve(kind, name, !person.is_npc);
-			std::string		label = damage_by_type ? std::string(Damage_KindLabel(kind)) : Damage_RowLabel(name, kind);
-			ability_stats_t	&row = rows[label];
+			std::string label = damage_by_type ? std::string(Damage_KindLabel(kind)) : Damage_RowLabel(name, kind);
+			ability_stats_t &row = rows[label];
 			row.total += ability.total;
 			row.count += ability.count;
 			row.crits += ability.crits;
@@ -564,9 +585,11 @@ void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 		}
 		sorted.assign(rows.begin(), rows.end());
 	}
-	std::sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) { return a.second.total > b.second.total; });
-	int64_t	sum = std::accumulate(sorted.begin(), sorted.end(), int64_t(0),
-		[](int64_t subtotal, const auto &ability) { return subtotal + ability.second.total; });
+	std::sort(sorted.begin(), sorted.end(), [] (const auto &a, const auto &b)
+		{ return a.second.total > b.second.total; });
+	int64_t sum = std::accumulate(sorted.begin(), sorted.end(), int64_t(0),
+		[] (int64_t subtotal, const auto &ability)
+		{ return subtotal + ability.second.total; });
 
 	ImGui::Text("%s -- %s", view->person.c_str(), mode == MODE_HEALING ? "heals" : "damage");
 	if (mode != MODE_HEALING)
@@ -576,7 +599,7 @@ void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 		// eqlp: melee uptime, and how often the swing failed for range or sight
 		if (person.melee_seconds > 0)
 		{
-			int	fight_seconds = std::max(1, view->fight.Seconds());
+			int fight_seconds = std::max(1, view->fight.Seconds());
 			ImGui::SameLine(0, 20);
 			ImGui::TextColored(color_dim, "melee %d%% of the fight", std::min(100, 100 * person.melee_seconds / fight_seconds));
 			if (ImGui::IsItemHovered())
@@ -588,8 +611,7 @@ void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 			ImGui::TextColored(color_warn, "too far %d, can't see %d", person.too_far, person.no_sight);
 		}
 	}
-	ImGuiTableFlags	flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV
-		| ImGuiTableFlags_SizingStretchProp;
+	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp;
 	if (!ImGui::BeginTable("abilities", 7, flags))
 	{
 		if (split)
@@ -611,12 +633,18 @@ void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 		ImGui::TableNextColumn();
 		CellBar(sum ? (double)ability.total / sorted[0].second.total : 0, false);
 		ImGui::TextUnformatted(what.c_str());
-		ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num((double)ability.total));
-		ImGui::TableNextColumn(); ImGui::Text("%.1f", sum ? 100.0 * ability.total / sum : 0.0);
-		ImGui::TableNextColumn(); ImGui::Text("%d", ability.count);
-		ImGui::TableNextColumn(); ImGui::TextUnformatted(Fmt_Num(ability.count ? (double)ability.total / ability.count : 0));
-		ImGui::TableNextColumn(); ImGui::Text("%d", ability.max);
-		ImGui::TableNextColumn(); ImGui::Text("%d", ability.crits);
+		ImGui::TableNextColumn();
+		ImGui::TextUnformatted(Fmt_Num((double)ability.total));
+		ImGui::TableNextColumn();
+		ImGui::Text("%.1f", sum ? 100.0 * ability.total / sum : 0.0);
+		ImGui::TableNextColumn();
+		ImGui::Text("%d", ability.count);
+		ImGui::TableNextColumn();
+		ImGui::TextUnformatted(Fmt_Num(ability.count ? (double)ability.total / ability.count : 0));
+		ImGui::TableNextColumn();
+		ImGui::Text("%d", ability.max);
+		ImGui::TableNextColumn();
+		ImGui::Text("%d", ability.crits);
 	}
 	ImGui::EndTable();
 	if (split)
@@ -632,25 +660,26 @@ void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 // the text above the posted picture: "**Lord Bob** (killed) 5:31 | 1.34M damage | 4.0k raid DPS"
 std::string ParsePostText (const view_t &view, meter_mode_t mode)
 {
-	static const char *const	words[NUM_MODES][2] = { { "damage", "raid DPS" }, { "healed", "raid HPS" }, { "taken", "DPS taken" } };
-	std::vector<meter_row_t>	rows;
+	static const char *const words[NUM_MODES][2] = { { "damage", "raid DPS" }, { "healed", "raid HPS" }, { "taken", "DPS taken" } };
+	std::vector<meter_row_t> rows;
 	Meter_Rows(view.fight, mode, &rows);
-	int64_t	total = std::accumulate(rows.begin(), rows.end(), int64_t(0),
-		[](int64_t sum, const meter_row_t &row) { return sum + row.total; });
-	char	length[16];
+	int64_t total = std::accumulate(rows.begin(), rows.end(), int64_t(0),
+		[] (int64_t sum, const meter_row_t &row)
+		{ return sum + row.total; });
+	char length[16];
 	FormatLength(view.fight.Seconds(), length, sizeof(length));
 	// eqlp: Discord reads * _ ~ ` | as formatting; a mob name never has them, but keep it plain
-	std::string	name;
+	std::string name;
 	for (char ch : view.fight.name)
 	{
 		if (!strchr("*_~`|\\<>@", ch))
 			name += ch;
 	}
-	std::string	text = "**" + name + "**" + (view.fight.killed ? " (killed)" : "") + " " + length + " | ";
+	std::string text = "**" + name + "**" + (view.fight.killed ? " (killed)" : "") + " " + length + " | ";
 	if (view.combined > 1)
 	{
 		// eqlp: a combined night: the zone picked (if any) and how many fights
-		std::string	where = fight_zone.empty() ? std::string() : fight_zone + ", ";
+		std::string where = fight_zone.empty() ? std::string() : fight_zone + ", ";
 		text = "**" + where + std::to_string(view.combined) + " fights** " + length + " fighting | ";
 	}
 	text += Fmt_Num((double)total);
@@ -663,21 +692,19 @@ std::string ParsePostText (const view_t &view, meter_mode_t mode)
 // copy buttons at the right of the fight title; they copy the open tab
 void ShareButtons (view_t *view)
 {
-	static uint64_t	copied_until;
-	static const char	*copied_what;
-	meter_mode_t	mode = view->tab < NUM_MODES ? (meter_mode_t)view->tab : MODE_DAMAGE;		// charts tab: copy damage
+	static uint64_t copied_until;
+	static const char *copied_what;
+	meter_mode_t mode = view->tab < NUM_MODES ? (meter_mode_t)view->tab : MODE_DAMAGE;  // charts tab: copy damage
 
-	const char	*chat_label = "Copy for chat";
-	const char	*format_label = "format...";
-	const char	*table_label = "Copy table";
-	const char	*image_label = "Copy image";
-	const char	*post_label = "Post to Discord";
-	float		width = ImGui::CalcTextSize(chat_label).x + ImGui::CalcTextSize(format_label).x + ImGui::CalcTextSize(table_label).x
-		+ ImGui::CalcTextSize(image_label).x + ImGui::CalcTextSize(post_label).x + ImGui::GetStyle().FramePadding.x * 10
-		+ ImGui::GetStyle().ItemSpacing.x * 4;
+	const char *chat_label = "Copy for chat";
+	const char *format_label = "format...";
+	const char *table_label = "Copy table";
+	const char *image_label = "Copy image";
+	const char *post_label = "Post to Discord";
+	float width = ImGui::CalcTextSize(chat_label).x + ImGui::CalcTextSize(format_label).x + ImGui::CalcTextSize(table_label).x + ImGui::CalcTextSize(image_label).x + ImGui::CalcTextSize(post_label).x + ImGui::GetStyle().FramePadding.x * 10 + ImGui::GetStyle().ItemSpacing.x * 4;
 	// eqlp: at the right of the fight line, or under it when a long line would run into them
-	float	line_end = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + ImGui::GetStyle().ItemSpacing.x;
-	float	buttons_at = ImGui::GetContentRegionMax().x - width;
+	float line_end = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + ImGui::GetStyle().ItemSpacing.x;
+	float buttons_at = ImGui::GetContentRegionMax().x - width;
 	if (line_end <= buttons_at)
 		ImGui::SameLine(buttons_at);
 	else
@@ -731,7 +758,7 @@ void ShareButtons (view_t *view)
 		copied_what = "Copied every player, tab separated, for a spreadsheet";
 	}
 	ImGui::SameLine();
-	ImGui::BeginDisabled(view->tab >= NUM_MODES);		// the picture is of the meter table
+	ImGui::BeginDisabled(view->tab >= NUM_MODES);  // the picture is of the meter table
 	if (ImGui::SmallButton(image_label))
 	{
 		// grabbed from the screen after this frame is drawn (see main.cpp)
@@ -761,12 +788,12 @@ void ShareButtons (view_t *view)
 // gives the table's bottom edge, to cut the picture there
 float MeterPicture (view_t *view, meter_mode_t mode)
 {
-	const ImGuiViewport	*vp = ImGui::GetMainViewport();
+	const ImGuiViewport *vp = ImGui::GetMainViewport();
 	ImGui::SetNextWindowPos(vp->Pos);
 	ImGui::SetNextWindowSize(vp->Size);
 	ImGui::Begin("##picture", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings);
-	const fight_t	&fight = view->fight;
-	char			length[16];
+	const fight_t &fight = view->fight;
+	char length[16];
 	FormatLength(fight.Seconds(), length, sizeof(length));
 	if (view->combined > 1)
 		ImGui::Text("%s%d fights", fight_zone.empty() ? "" : (fight_zone + ", ").c_str(), view->combined);
@@ -790,9 +817,9 @@ void MenuBar (bool *quit)
 			App_ShowOpenDialog(SDL_GetKeyboardFocus(), PICK_LOG);
 		if (ImGui::MenuItem("Follow newest live log"))
 		{
-			std::string	live = Session_FindLiveLog();
+			std::string live = Session_FindLiveLog();
 			if (App_OpenLog(live, false))
-				cfg.log_path.clear();		// keep following the newest one
+				cfg.log_path.clear();  // keep following the newest one
 		}
 		ImGui::MenuItem("Setup...", nullptr, &setup_window_open);
 		Backup_MenuItems();
@@ -815,7 +842,7 @@ void MenuBar (bool *quit)
 		ImGui::MenuItem("Lock in place", nullptr, &cfg.overlay_locked);
 		ImGui::MenuItem("Hide the meter when there's no fight", nullptr, &cfg.overlay_autohide);
 		ImGui::TextDisabled("  locked: clicks go through to the game");
-		static const char	*const modes[] = { "Damage", "Healing", "Tanking" };
+		static const char *const modes[] = { "Damage", "Healing", "Tanking" };
 		ImGui::Combo("Meter", &cfg.overlay_mode, modes, NUM_MODES);
 		ImGui::SliderInt("Rows", &cfg.overlay_rows, 3, 40);
 		ImGui::SliderFloat("Background", &cfg.overlay_opacity, 0.0f, 1.0f, "%.2f");
@@ -864,16 +891,15 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 {
 	View_Update(view, session);
 
-	const ImGuiViewport	*vp = ImGui::GetMainViewport();
+	const ImGuiViewport *vp = ImGui::GetMainViewport();
 	ImGui::SetNextWindowPos(vp->WorkPos);
 	ImGui::SetNextWindowSize(vp->WorkSize);
-	ImGuiWindowFlags	flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_MenuBar
-		| ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoSavedSettings;
+	ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoSavedSettings;
 	ImGui::Begin("##main", nullptr, flags);
 	MenuBar(quit);
 
-	float	status_height = ImGui::GetFrameHeightWithSpacing();
-	float	body_height = ImGui::GetContentRegionAvail().y - status_height;
+	float status_height = ImGui::GetFrameHeightWithSpacing();
+	float body_height = ImGui::GetContentRegionAvail().y - status_height;
 
 	ImGui::BeginChild("left", ImVec2(ImGui::GetContentRegionAvail().x * 0.32f, body_height), ImGuiChildFlags_ResizeX);
 	ImGui::Checkbox("Hide fights under 1k damage", &cfg.hide_small_fights);
@@ -886,8 +912,8 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 		ImGui::TextColored(color_dim, session->file ? "No fights yet. Go hit something." : "No log open. File > Open log...");
 	else
 	{
-		const fight_t	&fight = view->fight;
-		char			length[16];
+		const fight_t &fight = view->fight;
+		char length[16];
 		FormatLength(fight.Seconds(), length, sizeof(length));
 		if (view->combined > 1)
 			ImGui::Text("%d fights: %s", view->combined, fight.name.c_str());
@@ -902,10 +928,10 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 
 		if (ImGui::BeginTabBar("modes"))
 		{
-			static const char	*const names[] = { "Damage", "Healing", "Tanking" };
+			static const char *const names[] = { "Damage", "Healing", "Tanking" };
 			for (int m = 0; m < NUM_MODES; m++)
 			{
-				ImGuiTabItemFlags	tab_flags = view->force_tab && view->tab == m ? ImGuiTabItemFlags_SetSelected : 0;
+				ImGuiTabItemFlags tab_flags = view->force_tab && view->tab == m ? ImGuiTabItemFlags_SetSelected : 0;
 				if (ImGui::BeginTabItem(names[m], nullptr, tab_flags))
 				{
 					if (!view->force_tab)
@@ -917,7 +943,7 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 				}
 			}
 			// charts sit after the three meters (tab number NUM_MODES)
-			ImGuiTabItemFlags	chart_flags = view->force_tab && view->tab == NUM_MODES ? ImGuiTabItemFlags_SetSelected : 0;
+			ImGuiTabItemFlags chart_flags = view->force_tab && view->tab == NUM_MODES ? ImGuiTabItemFlags_SetSelected : 0;
 			if (ImGui::BeginTabItem("Charts", nullptr, chart_flags))
 			{
 				if (!view->force_tab)
@@ -925,7 +951,7 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 				UI_Charts(session, view);
 				ImGui::EndTabItem();
 			}
-			ImGuiTabItemFlags	timeline_flags = view->force_tab && view->tab == NUM_MODES + 1 ? ImGuiTabItemFlags_SetSelected : 0;
+			ImGuiTabItemFlags timeline_flags = view->force_tab && view->tab == NUM_MODES + 1 ? ImGuiTabItemFlags_SetSelected : 0;
 			if (ImGui::BeginTabItem("Timeline", nullptr, timeline_flags))
 			{
 				if (!view->force_tab)
@@ -933,7 +959,7 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 				UI_Timeline(session, view);
 				ImGui::EndTabItem();
 			}
-			ImGuiTabItemFlags	logs_flags = view->force_tab && view->tab == NUM_MODES + 2 ? ImGuiTabItemFlags_SetSelected : 0;
+			ImGuiTabItemFlags logs_flags = view->force_tab && view->tab == NUM_MODES + 2 ? ImGuiTabItemFlags_SetSelected : 0;
 			if (ImGui::BeginTabItem("Hits & deaths", nullptr, logs_flags))
 			{
 				if (!view->force_tab)
@@ -941,7 +967,7 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 				UI_Logs(session, view);
 				ImGui::EndTabItem();
 			}
-			ImGuiTabItemFlags	casts_flags = view->force_tab && view->tab == NUM_MODES + 3 ? ImGuiTabItemFlags_SetSelected : 0;
+			ImGuiTabItemFlags casts_flags = view->force_tab && view->tab == NUM_MODES + 3 ? ImGuiTabItemFlags_SetSelected : 0;
 			if (ImGui::BeginTabItem("Casts", nullptr, casts_flags))
 			{
 				if (!view->force_tab)
@@ -949,7 +975,7 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 				UI_Casts(session, view);
 				ImGui::EndTabItem();
 			}
-			ImGuiTabItemFlags	npcs_flags = view->force_tab && view->tab == NUM_MODES + 4 ? ImGuiTabItemFlags_SetSelected : 0;
+			ImGuiTabItemFlags npcs_flags = view->force_tab && view->tab == NUM_MODES + 4 ? ImGuiTabItemFlags_SetSelected : 0;
 			if (ImGui::BeginTabItem("NPCs", nullptr, npcs_flags))
 			{
 				if (!view->force_tab)
@@ -957,7 +983,7 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 				UI_Npcs(session, view);
 				ImGui::EndTabItem();
 			}
-			ImGuiTabItemFlags	replay_flags = view->force_tab && view->tab == NUM_MODES + 5 ? ImGuiTabItemFlags_SetSelected : 0;
+			ImGuiTabItemFlags replay_flags = view->force_tab && view->tab == NUM_MODES + 5 ? ImGuiTabItemFlags_SetSelected : 0;
 			if (ImGui::BeginTabItem("Replay", nullptr, replay_flags))
 			{
 				if (!view->force_tab)

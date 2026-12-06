@@ -20,7 +20,7 @@ bool IsDamage (event_type_t type)
 
 void AddAbility (std::unordered_map<std::string, ability_stats_t> &map, const std::string &what, int amount, bool crit)
 {
-	ability_stats_t	&ability = map[what.empty() ? "unknown" : what];
+	ability_stats_t &ability = map[what.empty() ? "unknown" : what];
 	ability.total += amount;
 	ability.count++;
 	if (crit)
@@ -48,22 +48,22 @@ void MarkActive (combatant_t &person, time_t when)
 
 combatant_t &Person (fight_t &fight, const std::string &name)
 {
-	combatant_t	&person = fight.people[name];
+	combatant_t &person = fight.people[name];
 	person.is_npc = !Fight_IsPlayerName(name.c_str());
 	return person;
 }
 
 bool IsCorpse (const std::string &name)
 {
-	static const char	suffix[] = "'s corpse";
+	static const char suffix[] = "'s corpse";
 	return name.size() > sizeof(suffix) && name.compare(name.size() - sizeof(suffix) + 1, std::string::npos, suffix) == 0;
 }
 
 // keeps one event, counted in the fight with this serial
 void Record (fight_log_t *log, uint32_t serial, const log_event_t *event, const std::string &source, const std::string &target)
 {
-	record_store_t	&store = log->records;
-	event_record_t	record;
+	record_store_t &store = log->records;
+	event_record_t record;
 	record.when = event->when;
 	record.fight = serial;
 	record.source = store.Id(source);
@@ -88,7 +88,7 @@ fight_t &OpenFor (fight_log_t *log, const std::string &npc, time_t when)
 			return log->open[i];
 		}
 	}
-	fight_t	fight;
+	fight_t fight;
 	fight.name = npc;
 	fight.serial = log->next_serial++;
 	fight.start = when;
@@ -118,18 +118,28 @@ fight_t *LastActive (fight_log_t *log)
 
 void AddDamage (fight_t &fight, const log_event_t *event, const std::string &source, const std::string &target)
 {
-	bool	crit = (event->flags & HIT_CRIT) != 0;
+	bool crit = (event->flags & HIT_CRIT) != 0;
 
 	if (!source.empty())
 	{
-		combatant_t	&s = Person(fight, source);
+		combatant_t &s = Person(fight, source);
 		switch (event->type)
 		{
-		case EV_MELEE:	s.dmg_melee += event->amount; s.hits++; break;
-		case EV_NUKE:	s.dmg_nuke += event->amount; break;
-		case EV_DOT:	s.dmg_dot += event->amount; break;
-		case EV_DS:		s.dmg_ds += event->amount; break;
-		default:		break;
+		case EV_MELEE:
+			s.dmg_melee += event->amount;
+			s.hits++;
+			break;
+		case EV_NUKE:
+			s.dmg_nuke += event->amount;
+			break;
+		case EV_DOT:
+			s.dmg_dot += event->amount;
+			break;
+		case EV_DS:
+			s.dmg_ds += event->amount;
+			break;
+		default:
+			break;
 		}
 		if (crit)
 			s.crits++;
@@ -139,13 +149,14 @@ void AddDamage (fight_t &fight, const log_event_t *event, const std::string &sou
 			s.max_hit_with = event->spell;
 		}
 		// eqlp: DS rows group as one "damage shield"; reverse DS keeps its own text
-		bool	plain_ds = event->type == EV_DS && event->miss == DMG_DS;
-		std::string	what = plain_ds ? "damage shield" : event->spell[0] ? event->spell : "unknown";
+		bool plain_ds = event->type == EV_DS && event->miss == DMG_DS;
+		std::string what = plain_ds ? "damage shield" : event->spell[0] ? event->spell
+																		: "unknown";
 		AddAbility(s.damage_by, Damage_AbilityKey(what, (damage_kind_t)event->miss), event->amount, crit);
 		MarkActive(s, event->when);
 	}
 
-	combatant_t	&t = Person(fight, target);
+	combatant_t &t = Person(fight, target);
 	if (event->type == EV_MELEE)
 	{
 		t.taken_melee += event->amount;
@@ -159,7 +170,7 @@ void AddMap (std::unordered_map<std::string, ability_stats_t> &dst, const std::u
 {
 	for (auto &[what, ability] : src)
 	{
-		ability_stats_t	&d = dst[what];
+		ability_stats_t &d = dst[what];
 		d.total += ability.total;
 		d.count += ability.count;
 		d.crits += ability.crits;
@@ -205,7 +216,7 @@ void AddCombatant (combatant_t &dst, const combatant_t &src, const std::string &
 	dst.deaths += src.deaths;
 
 	// pet abilities show as "pet: punch" under the owner
-	std::unordered_map<std::string, ability_stats_t>	tagged;
+	std::unordered_map<std::string, ability_stats_t> tagged;
 	for (auto &[what, ability] : src.damage_by)
 		tagged[tag + what] = ability;
 	AddMap(dst.damage_by, tagged);
@@ -219,7 +230,7 @@ void AddCombatant (combatant_t &dst, const combatant_t &src, const std::string &
 fight_t Fight_FoldPets (const fight_t &fight, const pet_map_t &pets)
 {
 	// copy the fight's own fields, not its people: they're rebuilt below
-	fight_t	out;
+	fight_t out;
 	out.name = fight.name;
 	out.start = fight.start;
 	out.end = fight.end;
@@ -230,12 +241,12 @@ fight_t Fight_FoldPets (const fight_t &fight, const pet_map_t &pets)
 	out.people.reserve(fight.people.size());
 	for (auto &[name, person] : fight.people)
 	{
-		auto	owner = pets.find(name);
+		auto owner = pets.find(name);
 		if (owner == pets.end())
 			AddCombatant(out.people[name], person, "");
 		else
 		{
-			combatant_t	&owner_stats = out.people[owner->second];
+			combatant_t &owner_stats = out.people[owner->second];
 			owner_stats.is_npc = false;
 			AddCombatant(owner_stats, person, "pet: ");
 		}
@@ -248,18 +259,18 @@ fight_t Fight_FoldPets (const fight_t &fight, const pet_map_t &pets)
 
 bool Fight_LoadPets (pet_map_t *pets, const char *path)
 {
-	FILE	*file = fopen(path, "r");
+	FILE *file = fopen(path, "r");
 	if (!file)
 		return false;
 	// "pet name owner": owners are players (one word), pets may hold spaces
 	// ("Quorra`s warder"), so split at the last space
-	char	line[2 * LOG_NAME_LEN + 4];
+	char line[2 * LOG_NAME_LEN + 4];
 	while (fgets(line, sizeof(line), file))
 	{
-		int	len = (int)strlen(line);
+		int len = (int)strlen(line);
 		while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r' || line[len - 1] == ' '))
 			line[--len] = 0;
-		char	*space = strrchr(line, ' ');
+		char *space = strrchr(line, ' ');
 		if (!space || space == line)
 			continue;
 		*space = 0;
@@ -274,26 +285,25 @@ bool Fight_SavePets (const pet_map_t &pets, const char *path)
 	// pet names never change, so the file only ever grows. Merge with what
 	// is on disk (another run may have added some), sort for a stable file,
 	// and write to a temp file first so a crash can't leave it half written.
-	pet_map_t	all;
+	pet_map_t all;
 	Fight_LoadPets(&all, path);
 	for (auto &[pet, owner] : pets)
 		all[pet] = owner;
 
-	std::vector<std::pair<std::string, std::string>>	sorted(all.begin(), all.end());
+	std::vector<std::pair<std::string, std::string>> sorted(all.begin(), all.end());
 	std::sort(sorted.begin(), sorted.end());
 
-	return File_WriteAtomic(path, [&](FILE *file)
-	{
+	return File_WriteAtomic(path, [&] (FILE *file)
+		{
 		for (auto &[pet, owner] : sorted)
-			fprintf(file, "%s %s\n", pet.c_str(), owner.c_str());
-	});
+			fprintf(file, "%s %s\n", pet.c_str(), owner.c_str()); });
 }
 
 namespace
 {
 // names learned from the log: single word NPCs ("Bronus") look like players
-std::unordered_set<std::string>	known_npcs;
-std::unordered_set<std::string>	known_players;
+std::unordered_set<std::string> known_npcs;
+std::unordered_set<std::string> known_players;
 }
 
 void Fight_MarkPlayer (const std::string &name)
@@ -335,10 +345,10 @@ bool Fight_IsPlayerName (const char *name)
 
 std::string Fight_OwnerOf (const char *name)
 {
-	const char	*tick = strstr(name, "`s ");
+	const char *tick = strstr(name, "`s ");
 	if (!tick)
 		return name;
-	std::string	owner(name, tick - name);
+	std::string owner(name, tick - name);
 	return Fight_IsPlayerName(owner.c_str()) ? owner : std::string(name);
 }
 
@@ -370,7 +380,7 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	// casts aren't stats, but the detail views list them
 	if (event->type == EV_CAST)
 	{
-		const fight_t	*fight = LastActive(log);
+		const fight_t *fight = LastActive(log);
 		Record(log, fight ? fight->serial : 0, event, Fight_OwnerOf(event->source), "");
 		return;
 	}
@@ -378,7 +388,7 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	// people talking on player channels are players
 	if (event->type == EV_CHAT)
 	{
-		static const char	*const player_channels[] = { "raid", "group", "guild", "you", "ooc", "auctions" };
+		static const char *const player_channels[] = { "raid", "group", "guild", "you", "ooc", "auctions" };
 		for (const char *c : player_channels)
 		{
 			if (!strcmp(event->spell, c))
@@ -391,14 +401,14 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	{
 		// old lines (the backlog) may name an owner from before a rename;
 		// pets.txt, written while playing, knows better
-		bool		known = log->pets.count(event->source) > 0;
-		std::string	&owner = log->pets[event->source];
+		bool known = log->pets.count(event->source) > 0;
+		std::string &owner = log->pets[event->source];
 		if (owner != event->target && !(known && log->reading_old))
 		{
-			owner = event->target;			// a new pet, or a new owner for one (a renamed character)
+			owner = event->target;  // a new pet, or a new owner for one (a renamed character)
 			log->pets_changed = true;
 		}
-		Fight_MarkPlayer(event->source);		// fights on our side
+		Fight_MarkPlayer(event->source);  // fights on our side
 		Fight_MarkPlayer(event->target);
 		return;
 	}
@@ -413,29 +423,28 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	Fight_Tick(log, event->when, false);
 
 	// pets fight for their owners
-	std::string	source = Fight_OwnerOf(event->source);
-	std::string	target = Fight_OwnerOf(event->target);
+	std::string source = Fight_OwnerOf(event->source);
+	std::string target = Fight_OwnerOf(event->target);
 
 	// two player-looking names fighting: the one that isn't a known player
 	// (or a known pet) is a single-word NPC like "Bronus"
-	if ((IsDamage(event->type) || event->type == EV_MISS) && source != target
-		&& Fight_IsPlayerName(source.c_str()) && Fight_IsPlayerName(target.c_str()))
+	if ((IsDamage(event->type) || event->type == EV_MISS) && source != target && Fight_IsPlayerName(source.c_str()) && Fight_IsPlayerName(target.c_str()))
 	{
-		bool	source_known = Fight_IsKnownPlayer(source) || log->pets.count(source);
-		bool	target_known = Fight_IsKnownPlayer(target) || log->pets.count(target);
+		bool source_known = Fight_IsKnownPlayer(source) || log->pets.count(source);
+		bool target_known = Fight_IsKnownPlayer(target) || log->pets.count(target);
 		if (source_known && !target_known)
 			Fight_MarkNpc(target);
 		else if (target_known && !source_known)
 			Fight_MarkNpc(source);
 	}
 
-	bool		source_npc = !source.empty() && !Fight_IsPlayerName(source.c_str());
-	bool		target_npc = !target.empty() && !Fight_IsPlayerName(target.c_str());
+	bool source_npc = !source.empty() && !Fight_IsPlayerName(source.c_str());
+	bool target_npc = !target.empty() && !Fight_IsPlayerName(target.c_str());
 
 	// couldn't swing: counted on the fight you were last in (none open: ignored)
 	if (event->type == EV_ATTACK_FAIL)
 	{
-		fight_t	*fight = LastActive(log);
+		fight_t *fight = LastActive(log);
 		if (fight && event->miss == ATTACK_TOO_FAR)
 			Person(*fight, source).too_far++;
 		else if (fight && event->miss == ATTACK_NO_SIGHT)
@@ -452,7 +461,7 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 		// each NPC has its own fight. Unknown-source DoTs (mob AEs:
 		// "has taken N damage by Caustic Mist") go to the NPC hit, or when
 		// a player took them, to the fight last active.
-		fight_t	*fight = nullptr;
+		fight_t *fight = nullptr;
 		if (source_npc != target_npc)
 			fight = &OpenFor(log, source_npc ? source : target, event->when);
 		else if (source.empty() && !target.empty())
@@ -477,7 +486,8 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 
 	if (event->type == EV_TAUNT)
 	{
-		auto	taunted = std::find_if(log->open.begin(), log->open.end(), [&](const fight_t &fight) { return fight.name == target; });
+		auto taunted = std::find_if(log->open.begin(), log->open.end(), [&] (const fight_t &fight)
+			{ return fight.name == target; });
 		if (taunted != log->open.end())
 			Record(log, taunted->serial, event, source, target);
 		return;
@@ -486,8 +496,9 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	if (event->type == EV_RESIST)
 	{
 		// counts in the fight with the NPC on the other side, if one is open
-		const std::string	&npc = source_npc ? source : target;
-		auto	fight = std::find_if(log->open.begin(), log->open.end(), [&](const fight_t &open) { return open.name == npc; });
+		const std::string &npc = source_npc ? source : target;
+		auto fight = std::find_if(log->open.begin(), log->open.end(), [&] (const fight_t &open)
+			{ return open.name == npc; });
 		if (fight != log->open.end())
 		{
 			Record(log, fight->serial, event, source, target);
@@ -499,11 +510,11 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	if (event->type == EV_HEAL)
 	{
 		// heals count once, in the fight last active
-		fight_t	*fight = LastActive(log);
+		fight_t *fight = LastActive(log);
 		if (!fight)
 			return;
 		Record(log, fight->serial, event, source, target);
-		combatant_t	&s = Person(*fight, source);
+		combatant_t &s = Person(*fight, source);
 		s.heal_out += event->amount;
 		s.overheal_out += event->full - event->amount;
 		AddAbility(s.heals_by, event->spell, event->amount, (event->flags & HIT_CRIT) != 0);
@@ -530,7 +541,7 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 			}
 			return;
 		}
-		fight_t	*fight = LastActive(log);
+		fight_t *fight = LastActive(log);
 		Record(log, fight ? fight->serial : 0, event, source, target);
 		if (fight)
 			Person(*fight, target).deaths++;
@@ -539,7 +550,7 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 
 fight_t Fight_Merge (const std::vector<const fight_t *> &fights)
 {
-	fight_t	out;
+	fight_t out;
 	if (fights.empty())
 		return out;
 
@@ -553,19 +564,19 @@ fight_t Fight_Merge (const std::vector<const fight_t *> &fights)
 				out.parts.push_back(serial);
 		}
 	}
-	int64_t	most = -1;
+	int64_t most = -1;
 	for (const fight_t *fight : fights)
 	{
 		out.start = std::min(out.start, fight->start);
 		out.end = std::max(out.end, fight->end);
 		for (auto &[name, person] : fight->people)
 		{
-			combatant_t	&m = out.people[name];
+			combatant_t &m = out.people[name];
 			m.is_npc = person.is_npc;
 			AddCombatant(m, person, "");
 		}
-		auto	npc = fight->people.find(fight->name);
-		int64_t	taken = npc == fight->people.end() ? 0 : npc->second.taken_melee + npc->second.taken_spell;
+		auto npc = fight->people.find(fight->name);
+		int64_t taken = npc == fight->people.end() ? 0 : npc->second.taken_melee + npc->second.taken_spell;
 		if (taken > most)
 		{
 			most = taken;
@@ -577,12 +588,13 @@ fight_t Fight_Merge (const std::vector<const fight_t *> &fights)
 		out.name += " +" + std::to_string(fights.size() - 1);
 
 	// time fighting: the union of the fights' [start, end] spans
-	std::vector<std::pair<time_t, time_t>>	spans;
+	std::vector<std::pair<time_t, time_t>> spans;
 	std::transform(fights.begin(), fights.end(), std::back_inserter(spans),
-		[](const fight_t *fight) { return std::make_pair(fight->start, fight->end); });
+		[] (const fight_t *fight)
+		{ return std::make_pair(fight->start, fight->end); });
 	std::sort(spans.begin(), spans.end());
-	int		active = 0;
-	time_t	run_start = spans[0].first, run_end = spans[0].second;
+	int active = 0;
+	time_t run_start = spans[0].first, run_end = spans[0].second;
 	for (size_t i = 1; i < spans.size(); i++)
 	{
 		if (spans[i].first <= run_end + 1)
