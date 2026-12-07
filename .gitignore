@@ -5,3 +5,5 @@ packaging/arch/src/
 packaging/arch/pkg/
 packaging/arch/*.pkg.tar.zst
 packaging/arch/PKGBUILD.keep
+# EverQuest art (class icons are read from the player's own EQ folder at run time, never shipped)
+*.tga

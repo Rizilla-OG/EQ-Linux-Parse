@@ -88,7 +88,25 @@ void General ()
 
 	ImGui::SeparatorText("Meters");
 	Check("Class colors", &cfg.class_colors, "Meter bars in each class's color.");
-	Check("Class tags", &cfg.class_tags, "\"SHM\", \"WIZ\"... before names.");
+	{
+		// eqlp: Off / Text ("SHM") / Icons (the class picture from your EQ folder, plus "SHM")
+		int class_mode = !cfg.class_tags ? 0 : cfg.class_icons ? 2
+															   : 1;
+		ImGui::TextUnformatted("Class tags:");
+		ImGui::SameLine();
+		bool picked = ImGui::RadioButton("Off##class", &class_mode, 0);
+		ImGui::SameLine();
+		picked |= ImGui::RadioButton("Text##class", &class_mode, 1);
+		ImGui::SameLine();
+		picked |= ImGui::RadioButton("Icons##class", &class_mode, 2);
+		if (picked)
+		{
+			cfg.class_tags = class_mode > 0;
+			cfg.class_icons = class_mode == 2;
+		}
+		Help("Text: \"SHM\", \"WIZ\"... before names. Icons: the class picture too, read from your own EverQuest "
+			 "folder (uifiles/default); still in the main window, moving in the overlay. Classes with no picture show text.");
+	}
 	Check("Hide fights under 1k damage", &cfg.hide_small_fights, "Keeps the fight list to real fights.");
 	ImGui::SetNextItemWidth(200);
 	ImGui::SliderFloat("Text size", &cfg.font_size, 10.0f, 32.0f, "%.0f");

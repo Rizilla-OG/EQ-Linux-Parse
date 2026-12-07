@@ -189,6 +189,7 @@ const cfg_key_t cfg_keys[] = {
 	{ "fct_h", 'i', &cfg.fct_h },
 	{ "class_colors", 'b', &cfg.class_colors },
 	{ "class_tags", 'b', &cfg.class_tags },
+	{ "class_icons", 'b', &cfg.class_icons },
 	{ "target_timers", 'b', &cfg.target_timers },
 	{ "target_warn_seconds", 'i', &cfg.target_warn_seconds },
 	{ "buff_warn_seconds", 'i', &cfg.buff_warn_seconds },

@@ -23,6 +23,7 @@
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
 #include "speech.h"
+#include "spells.h"
 #include "trigger.h"
 
 #include <algorithm>
@@ -181,6 +182,7 @@ void CloseWindow (ui_window_t *win)
 	ImGui_ImplSDLRenderer3_Shutdown();
 	ImGui_ImplSDL3_Shutdown();
 	ImGui::DestroyContext(win->imgui);
+	ClassIcons_ForgetRenderer(win->renderer);
 	SDL_DestroyRenderer(win->renderer);
 	SDL_DestroyWindow(win->window);
 	*win = ui_window_t();
@@ -364,6 +366,7 @@ bool DrawParsePicture (view_t *view, meter_mode_t mode, int width, const std::st
 			ImGui::GetIO().DisplaySize = ImVec2((float)width, (float)height);
 			ImGui::GetIO().DisplayFramebufferScale = ImVec2(1, 1);
 			ImGui::NewFrame();
+			ClassIcons_UseRenderer(hidden.renderer);
 			bottom = UI_MeterPicture(view, mode);
 			ImGui::Render();
 			SDL_SetRenderDrawColor(hidden.renderer, 23, 25, 30, 255);
@@ -422,6 +425,7 @@ void DrawWindow (ui_window_t *win, session_t *session, view_t *view, bool *quit,
 	ImGui_ImplSDLRenderer3_NewFrame();
 	ImGui_ImplSDL3_NewFrame();
 	ImGui::NewFrame();
+	ClassIcons_UseRenderer(win->renderer);
 	if (win->kind == WINDOW_ALERTS)
 		UI_Alerts(win->name);
 	else if (win->kind == WINDOW_FCT)
@@ -497,6 +501,7 @@ bool App_OpenLog (const std::string &path, bool remember)
 	BuffCheck_Clear();
 	Loot_Clear();
 	Buffs_Init(path);  // spell data first: the backlog read feeds buffs
+	ClassIcons_SetEqDir(Spells_EqDirFromLog(path));
 	if (other_log)
 		Fight_ResetNames();
 	std::string pets_path = Cfg_Dir() + "/pets.txt";
