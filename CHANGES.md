@@ -15,6 +15,7 @@ Each heading is a release, and matches its tag on GitHub
 - Raid night report:
   - Attendance: when each person joined and left the raid, gaps when they dropped and came back, and linkdeads. EQ doesn't always list everyone already in the raid when you join; a raid roster dump (`/outputfile raidlist` in game) fills them in.
   - Camping, crashing or going linkdead: EQ drops you from the raid and the log goes quiet, so everyone's time stops there. Back in the raid within 30 minutes (a restart), everyone who was in is taken as still there from your rejoin on; the time you were gone counts for nobody. Longer and the next raid starts fresh.
+  - A raid the log never saw you leave (you camped while EQ-Linux-Parse wasn't running) no longer carries its people into your next raid days later: joining a new raid ends the old one at its last raid line. Checked against a real raid dump: the log plus the dump now give exactly the 62 people the dump lists (before: 63, with someone from a raid two days earlier).
   - Loot filters: given out by the master looter, off raid targets, won on need/greed rolls, and everything else. `/random` rolls can be shown too. Kills and deaths are off unless ticked.
   - Raid start and end can be set by hand per night, so an XP group before or after the raid stays out.
   - Times are 12-hour (7:30 PM); the start and end boxes take 7:30 PM, 7pm or 19:30.

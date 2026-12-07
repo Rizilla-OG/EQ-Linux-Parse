@@ -1303,6 +1303,18 @@ void TestTriggers ()
 		people = Roster_Attendance(slow, 0, 100000, 10000);
 		brakka = find("Brakka");
 		CHECK(brakka && brakka->spans.size() == 1 && !brakka->still_in);  // away too long: not brought back
+
+		// eqlp: an old raid the log never saw you leave (app not running): your next join a day later ends it at its last line
+		std::vector<roster_event_t> stale = { you_join, { 1000, ROSTER_JOIN, "Brakka" }, { 1500, ROSTER_JOIN, "Orrin" }, { 2000, ROSTER_LINKDEAD, "Orrin" }, late_rejoin, { 9000, ROSTER_JOIN, "Selveth" } };
+		people = Roster_Attendance(stale, 0, 100000, 10000);
+		brakka = find("Brakka");
+		CHECK(brakka && brakka->spans.size() == 1 && brakka->spans[0].second == 2000 && !brakka->still_in);
+		Roster_AddDump(&stale, "Tester", 9500, { "Tester", "Brakka", "Selveth" });  // Brakka in the new raid before you
+		people = Roster_Attendance(stale, 0, 100000, 10000);
+		brakka = find("Brakka");
+		CHECK(brakka && brakka->spans.size() == 2 && brakka->spans[1].first == 9000 && brakka->still_in);
+		orrin = find("Orrin");
+		CHECK(orrin && !orrin->still_in);
 	}
 
 	// experience and AA rates

@@ -71,6 +71,7 @@ std::vector<attendee_t> Roster_Attendance (const std::vector<roster_event_t> &ev
 	std::map<std::string, time_t> open;  // in the raid since
 	std::vector<std::string> away_open;  // in the raid when you went away
 	time_t away_since = 0;
+	time_t last_event = 0;  // the raid line before this one
 	// a span into the list, cut to the window
 	auto close = [&] (const std::string &name, time_t start, time_t end)
 	{
@@ -91,6 +92,14 @@ std::vector<attendee_t> Roster_Attendance (const std::vector<roster_event_t> &ev
 		switch (event.kind)
 		{
 		case ROSTER_JOIN:
+			// eqlp: you join a raid while people are still open from an older one the log never saw you leave
+			// (camped, crashed, the app wasn't running): that raid ended at its last line
+			if (event.you && !open.empty() && event.when - last_event > ROSTER_REJOIN_SECONDS)
+			{
+				for (const auto &[name, since] : open)
+					close(name, since, last_event);
+				open.clear();
+			}
 			if (!open.count(event.name))
 				open[event.name] = event.when;
 			// eqlp: back from a crash or restart: those in when you went away are taken as still in
@@ -135,6 +144,7 @@ std::vector<attendee_t> Roster_Attendance (const std::vector<roster_event_t> &ev
 			away_since = event.when;
 			break;
 		}
+		last_event = event.when;
 	}
 	// still in when the window or the log ends
 	time_t end = std::min(to, std::max(from, log_end));
@@ -207,12 +217,16 @@ void Roster_AddDump (std::vector<roster_event_t> *events, const std::string &you
 	// who the log has in the raid at the dump, and when your own time in it began
 	std::map<std::string, bool> in_raid;
 	time_t stint_start = when;
+	time_t last_event = 0;
 	for (const roster_event_t &event : *events)
 	{
 		if (event.when > when)
 			break;
 		if (event.kind == ROSTER_JOIN)
 		{
+			// eqlp: your join long after the last raid line: an older raid's names are stale (as Roster_Attendance)
+			if (event.you && event.when - last_event > ROSTER_REJOIN_SECONDS)
+				in_raid.clear();
 			in_raid[event.name] = true;
 			if (event.name == you)
 				stint_start = event.when;
@@ -224,6 +238,7 @@ void Roster_AddDump (std::vector<roster_event_t> *events, const std::string &you
 			in_raid.clear();
 			stint_start = when;
 		}
+		last_event = event.when;
 	}
 	for (const std::string &name : names)
 	{
