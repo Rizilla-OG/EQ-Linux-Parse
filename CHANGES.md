@@ -30,6 +30,10 @@ Each heading is a release, and matches its tag on GitHub
   - Hits in the same second as a kill stay in that fight, instead of opening a 1-second leftover fight.
   - A death goes to the fight with the NPC that killed it, when there is one.
   - A mob healing itself or another mob no longer counts as healing.
+  - "Bob has been healed over time for 200 hit points by X." made a healer called "Bob has been"; it's a heal Bob received.
+  - "Bob died." (no "has") counts as a death.
+  - Finishing Blow and Deadly Strike count as crits, as EQLogParser counts them.
+  - Players on other servers ("Agnarr.Bob tells you") are Bob, and people talking in custom chat channels ("Bob tells General1:1, ...") count as players.
 
 ## v0.2.1 (beta), 2026-12-04
 

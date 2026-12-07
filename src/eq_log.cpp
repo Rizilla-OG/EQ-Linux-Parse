@@ -14,6 +14,7 @@
 #include "damage_kind.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -79,13 +80,13 @@ const hit_tag_t hit_tags[] = {
 	{ "Flurry", HIT_FLURRY },
 	{ "Lucky", HIT_LUCKY },
 	{ "Twincast", HIT_TWINCAST },
-	{ "Finishing Blow", HIT_FINISHING },
+	{ "Finishing Blow", HIT_FINISHING | HIT_CRIT },  // eqlp: a crit, as EQLogParser counts it
 	{ "Double Bow Shot", HIT_DOUBLEBOW },
 	{ "Headshot", HIT_HEADSHOT },
 	{ "Assassinate", HIT_ASSASSINATE },
 	{ "Slay Undead", HIT_SLAY },
 	{ "Decapitate", HIT_SLAY },
-	{ "Deadly Strike", HIT_SLAY },
+	{ "Deadly Strike", HIT_SLAY | HIT_CRIT },
 	{ "Strikethrough", HIT_STRIKETHRU },
 };
 
@@ -497,6 +498,26 @@ bool ParseHeal (const char *body, int len, log_event_t *event)
 		return false;
 
 	event->type = EV_HEAL;
+	// eqlp: "Bob has been healed over time for 200 hit points by Paragon of Spirit I." names who was
+	// healed, not a healer (EQLogParser reads it the same way)
+	std::string_view subject(body, healed - body);
+	for (std::string_view passive : { std::string_view(" has been"), std::string_view(" have been") })
+	{
+		if (subject.size() > passive.size() && subject.substr(subject.size() - passive.size()) == passive)
+		{
+			CopyName(event->target, body, (int)(subject.size() - passive.size()));
+			event->source[0] = 0;
+			event->amount = atoi(for_at + 5);
+			event->full = event->amount;
+			const char *paren = strchr(for_at + 5, '(');
+			if (paren && paren < hp)
+				event->full = atoi(paren + 1);
+			const char *by = strstr(hp, " by ");
+			if (by)
+				CopyN(event->spell, LOG_SPELL_LEN, by + 4, (int)(body + len - 1 - (by + 4)));
+			return true;
+		}
+	}
 	CopyName(event->source, body, (int)(healed - body));
 
 	const char *target = healed + 8;
@@ -588,6 +609,10 @@ bool ParseDeath (const char *body, int len, log_event_t *event)
 	if (EndsWith(body, len, " has died."))
 	{
 		CopyName(event->target, body, len - 10);
+	}
+	else if (EndsWith(body, len, " died.") && len > 6 && !memchr(body, ' ', len - 6))
+	{
+		CopyName(event->target, body, len - 6);  // eqlp: "Bob died." (one-word names only)
 	}
 	else if (StartsWith(body, "You have slain ") && body[len - 1] == '!')
 	{
@@ -724,6 +749,18 @@ bool ParseCast (const char *body, int len, log_event_t *event)
 }
 
 // "X tells the raid, '...'" etc. Only the speaker is kept; triggers read the raw line.
+// a speaker's name; "Agnarr.Bob" (another server's player) is just "Bob"
+void CopySpeaker (char *dst, const char *name, int name_len)
+{
+	const char *dot = static_cast<const char *>(memchr(name, '.', name_len));
+	if (dot && !memchr(name, ' ', name_len))
+	{
+		name_len -= (int)(dot + 1 - name);
+		name = dot + 1;
+	}
+	CopyName(dst, name, name_len);
+}
+
 bool ParseChat (const char *body, int len, log_event_t *event)
 {
 	static const char *const forms[] = {
@@ -745,13 +782,27 @@ bool ParseChat (const char *body, int len, log_event_t *event)
 		if (!at)
 			continue;
 		event->type = EV_CHAT;
-		CopyName(event->source, body, (int)(at - body));
+		CopySpeaker(event->source, body, (int)(at - body));
 		// the channel ("raid", "group", "guild", "you", "says"...) so later
 		// stages can tell player chat from NPC speech
 		static const char *const kinds[] = { "raid", "group", "guild", "you", "says", "shouts", "auctions", "ooc" };
 		const char *kind = kinds[&form - forms];
 		CopyN(event->spell, LOG_SPELL_LEN, kind, (int)strlen(kind));
 		return true;
+	}
+	// eqlp: a custom channel: "Bob tells General1:1, 'hi'"
+	const char *tells = strstr(body, " tells ");
+	const char *open = tells ? strstr(tells, ", '") : nullptr;
+	if (tells && open && tells > body && !memchr(body, ' ', tells - body))
+	{
+		const char *colon = static_cast<const char *>(memchr(tells + 7, ':', open - tells - 7));
+		if (colon && colon + 1 < open && isdigit((unsigned char)colon[1]))
+		{
+			event->type = EV_CHAT;
+			CopySpeaker(event->source, body, (int)(tells - body));
+			CopyN(event->spell, LOG_SPELL_LEN, "channel", 7);
+			return true;
+		}
 	}
 	if (StartsWith(body, "You told ") || StartsWith(body, "You tell ") || StartsWith(body, "You say"))
 	{

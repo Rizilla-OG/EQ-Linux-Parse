@@ -428,7 +428,7 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	// people talking on player channels are players
 	if (event->type == EV_CHAT)
 	{
-		static const char *const player_channels[] = { "raid", "group", "guild", "you", "ooc", "auctions" };
+		static const char *const player_channels[] = { "raid", "group", "guild", "you", "ooc", "auctions", "channel" };
 		for (const char *c : player_channels)
 		{
 			if (!strcmp(event->spell, c))
@@ -566,11 +566,14 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 		Record(log, fight->serial, event, source, target);
 		if (target_npc)
 			return;  // eqlp: a mob healing itself or another mob isn't our healing (EQLogParser drops these too)
-		combatant_t &s = Person(*fight, source);
-		s.heal_out += event->amount;
-		s.overheal_out += event->full - event->amount;
-		AddAbility(s.heals_by, event->spell, event->amount, (event->flags & HIT_CRIT) != 0);
-		MarkActive(s, event->when);
+		if (!source.empty())  // "Bob has been healed over time ..." names no healer
+		{
+			combatant_t &s = Person(*fight, source);
+			s.heal_out += event->amount;
+			s.overheal_out += event->full - event->amount;
+			AddAbility(s.heals_by, event->spell, event->amount, (event->flags & HIT_CRIT) != 0);
+			MarkActive(s, event->when);
+		}
 		Person(*fight, target).heal_in += event->amount;
 		return;
 	}

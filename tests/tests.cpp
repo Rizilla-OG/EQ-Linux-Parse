@@ -204,6 +204,26 @@ void TestParser ()
 	CHECK_EQ(name, "Rizilla");
 	CHECK(Log_ParseStamp("[Sat Nov 28 20:00:01 2026]", 26) - Log_ParseStamp("[Sat Nov 28 20:00:00 2026]", 26) == 1);
 
+	// eqlp: lines read like EQLogParser reads them
+	ev = Parse("Bob has been healed over time for 200 hit points by Paragon of Spirit I.");
+	CHECK(ev.type == EV_HEAL && !ev.source[0] && ev.amount == 200);
+	CHECK_EQ(ev.target, "Bob");
+	CHECK_EQ(ev.spell, "Paragon of Spirit I");
+	ev = Parse("You have been healed for 150 (300) hit points by Light of Life.");
+	CHECK(ev.type == EV_HEAL && !ev.source[0] && ev.amount == 150 && ev.full == 300);
+	ev = Parse("Bob died.");
+	CHECK(ev.type == EV_DEATH);
+	CHECK_EQ(ev.target, "Bob");
+	CHECK(Parse("A gnoll pup died.").type != EV_DEATH);  // more than one word: left alone
+	ev = Parse("Bo slashes a guard for 900 points of damage. (Finishing Blow)");
+	CHECK((ev.flags & HIT_CRIT) && (ev.flags & HIT_FINISHING));
+	ev = Parse("Agnarr.Bob tells you, 'hi'");
+	CHECK_EQ(ev.source, "Bob");
+	ev = Parse("Bob tells General1:1, 'hi all'");
+	CHECK(ev.type == EV_CHAT);
+	CHECK_EQ(ev.source, "Bob");
+	CHECK_EQ(ev.spell, "channel");
+
 	// eqlp: your own spell failing names the spell on today's client
 	std::string failed;
 	CHECK(Log_MySpellFailed("Your Abolish Enchantment spell is interrupted.\r\n", 48, &failed) && failed == "Abolish Enchantment");
