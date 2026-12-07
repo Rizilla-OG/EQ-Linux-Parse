@@ -227,6 +227,9 @@ void TestParser ()
 	ev = Parse("Fennick has captured a stone gargoyle's attention with an unparalleled approach!");
 	CHECK(ev.type == EV_TAUNT && ev.miss == TAUNT_TOOK);
 	CHECK_EQ(ev.target, "a stone gargoyle");
+	ev = Parse("You have taken 154 damage from  by Telekinesis.");
+	CHECK(ev.type == EV_DOT && ev.miss == DMG_OTHER && !ev.source[0]);
+	CHECK_EQ(ev.spell, "Telekinesis");
 	ev = Parse("You resist Telekinesis!");
 	CHECK(ev.type == EV_RESIST && !ev.source[0]);
 	CHECK_EQ(ev.spell, "Telekinesis");

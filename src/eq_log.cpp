@@ -317,6 +317,12 @@ bool ParseDot (const char *body, int len, log_event_t *event)
 		{
 			CopyN(event->spell, LOG_SPELL_LEN, rest + 5, (int)(by - (rest + 5)));
 			CopyName(event->source, by + 4, (int)(end - (by + 4)));
+			if (!event->spell[0])
+			{
+				// eqlp: "You have taken 154 damage from  by Telekinesis." -- no spell named: the "caster" is the spell
+				CopyN(event->spell, LOG_SPELL_LEN, event->source, (int)strlen(event->source));
+				event->source[0] = 0;
+			}
 			if (!event->source[0])
 				event->miss = DMG_OTHER;  // eqlp: "...from SPELL by ." names no caster
 		}
