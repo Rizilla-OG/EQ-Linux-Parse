@@ -93,6 +93,7 @@ struct config_t
 	std::string presence_app_id;  // the Discord developer app it shows as
 	bool presence_zone = true;  // show the zone
 	bool presence_fight = true;  // show the fight and your DPS while fighting
+	bool class_icons = false;  // with class_tags: the class picture beside "SHM" (main table still, overlay animated)
 };
 
 extern config_t cfg;
@@ -471,6 +472,15 @@ int Class_Of (const std::string &name);  // CLASS_*, -1 = not known yet
 void Class_Set (const std::string &name, int cls);  // by hand; -1 forgets
 const char *Class_Short (int cls);  // "MNK"
 const char *Class_Long (int cls);  // "Monk"
+
+// class_icons.cpp: class pictures from the player's own EQ folder (uifiles/default), never shipped
+struct ImDrawList;
+void ClassIcons_SetEqDir (const std::string &eq_dir);  // the EQ folder (next to Logs); read on first use
+void ClassIcons_UseRenderer (SDL_Renderer *renderer);  // the window drawing now (textures are per renderer)
+void ClassIcons_ForgetRenderer (SDL_Renderer *renderer);  // before the renderer is destroyed
+float ClassIcons_Width (int cls, float height);  // 0 = no icon for that class: show the text tag
+// draws the still frame, or the loop (phase = frames to start ahead); returns the width drawn
+float ClassIcons_Draw (ImDrawList *draw, int cls, float x, float y, float height, bool animate, int phase = 0);
 class_color_t Class_Color (int cls);
 
 // --- buff timers on you (app/buffs.cpp); times are on the log's clock

@@ -9,6 +9,7 @@
 #include "imgui.h"
 
 #include <cstdio>
+#include <functional>
 
 namespace
 {
@@ -90,6 +91,11 @@ void UI_Overlay (const session_t *session, view_t *view)
 		Meter_Rows(view->fight, mode, &rows);
 
 		float line = ImGui::GetTextLineHeight() + 3;
+		// eqlp: class icons need taller rows to read (dark ones muddy at text height)
+		float icon_h = cfg.class_tags && cfg.class_icons ? ImGui::GetTextLineHeight() * 2.0f : 0.0f;
+		if (icon_h > 0)
+			line = icon_h + 2;
+		float text_y = (line - 1 - ImGui::GetTextLineHeight()) / 2;  // text centered in the bar
 		float left = ImGui::GetCursorScreenPos().x;
 		float width = ImGui::GetContentRegionAvail().x;
 		float y = ImGui::GetCursorScreenPos().y;
@@ -115,6 +121,7 @@ void UI_Overlay (const session_t *session, view_t *view)
 			float fill = (float)(row.total / top);
 			ImU32 color = self ? bar_color_self : bar_colors[mode];
 			int cls = cfg.class_colors ? Class_Of(row.name) : -1;
+			int row_class = Class_Of(row.name);
 			if (cls >= 0)
 			{
 				class_color_t c = Class_Color(cls);
@@ -138,19 +145,27 @@ void UI_Overlay (const session_t *session, view_t *view)
 			ImU32 shadow = IM_COL32(0, 0, 0, 220);
 			ImU32 ink = IM_COL32(255, 255, 255, 255);
 			float x = left + 3;
-			draw->AddText(ImVec2(x + 1, y + 2), shadow, rank);
-			draw->AddText(ImVec2(x, y + 1), ink, rank);
+			draw->AddText(ImVec2(x + 1, y + text_y + 1), shadow, rank);
+			draw->AddText(ImVec2(x, y + text_y), ink, rank);
 			x += ImGui::CalcTextSize(rank).x;
+			if (icon_h > 0)
+			{
+				// eqlp: animated, each name starting on its own frame so rows don't move in lockstep
+				int phase = (int)(std::hash<std::string>{}(row.name) % 64);
+				float drawn = ClassIcons_Draw(draw, row_class, x, y, icon_h, true, phase);
+				if (drawn > 0)
+					x += drawn + 3;
+			}
 			if (tag[0])
 			{
-				draw->AddText(ImVec2(x + 1, y + 2), shadow, tag);
-				draw->AddText(ImVec2(x, y + 1), IM_COL32(215, 215, 225, 255), tag);
+				draw->AddText(ImVec2(x + 1, y + text_y + 1), shadow, tag);
+				draw->AddText(ImVec2(x, y + text_y), IM_COL32(215, 215, 225, 255), tag);
 				x += ImGui::CalcTextSize(tag).x + ImGui::CalcTextSize(" ").x;
 			}
-			draw->AddText(ImVec2(x + 1, y + 2), shadow, text);
-			draw->AddText(ImVec2(x, y + 1), ink, text);
-			draw->AddText(ImVec2(left + width - value_width - 2, y + 2), shadow, value);
-			draw->AddText(ImVec2(left + width - value_width - 3, y + 1), ink, value);
+			draw->AddText(ImVec2(x + 1, y + text_y + 1), shadow, text);
+			draw->AddText(ImVec2(x, y + text_y), ink, text);
+			draw->AddText(ImVec2(left + width - value_width - 2, y + text_y + 1), shadow, value);
+			draw->AddText(ImVec2(left + width - value_width - 3, y + text_y), ink, value);
 			y += line;
 		}
 	}

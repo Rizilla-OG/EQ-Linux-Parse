@@ -76,6 +76,14 @@ void PlayerBar (double share, const std::string &name, bool self)
 		ImGui::GetWindowDrawList()->AddRect(min, max, IM_COL32(230, 180, 50, 255), 2.0f, 0, 1.5f);
 }
 
+// next table cell, its text pushed down `pad` to sit centered in a tall row
+void NextCell (float pad)
+{
+	ImGui::TableNextColumn();
+	if (pad > 0)
+		ImGui::SetCursorPosY(ImGui::GetCursorPosY() + pad);
+}
+
 // fills the current table cell with a bar `share` wide behind its text
 void CellBar (double share, bool self)
 {
@@ -398,25 +406,51 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp;
 	if (!whole)
 		flags |= ImGuiTableFlags_ScrollY;
-	if (!ImGui::BeginTable("meter", columns, flags, ImVec2(0, whole ? 0.0f : ImGui::GetContentRegionAvail().y * 0.6f)))
+	if (!ImGui::BeginTable("meter_fit", columns, flags, ImVec2(0, whole ? 0.0f : ImGui::GetContentRegionAvail().y * 0.6f)))
 		return;
 	ImGui::TableSetupScrollFreeze(0, 1);
 	ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 24.0f);
-	ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+	// eqlp: numbers only as wide as they need, Name room for a long name and its bar, the last column takes the rest
+	float name_width = ImGui::CalcTextSize("MNK  Abcdefghijklmnop").x + 60.0f;
+	if (cfg.class_tags && cfg.class_icons)
+		name_width += ImGui::GetTextLineHeight() * 1.6f + 4;
+	ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, name_width);
+	float number_width = ImGui::CalcTextSize("888.8k").x + ImGui::GetStyle().CellPadding.x * 2 + 16.0f;
 	for (int i = 0; i < columns - 2; i++)
-		ImGui::TableSetupColumn(headers[mode][i], ImGuiTableColumnFlags_WidthStretch, i == columns - 3 && mode == MODE_DAMAGE ? 2.0f : 1.0f);
+	{
+		const char *header = headers[mode][i];
+		if (i == columns - 3)
+			ImGui::TableSetupColumn(header, ImGuiTableColumnFlags_WidthStretch);
+		else
+			ImGui::TableSetupColumn(header, ImGuiTableColumnFlags_WidthFixed, std::max(number_width, ImGui::CalcTextSize(header).x + 16.0f));
+	}
 	ImGui::TableHeadersRow();
 
+	// eqlp: class icons get taller rows, everything else centered in them
+	float line = ImGui::GetTextLineHeight();
+	float icon_h = cfg.class_tags && cfg.class_icons ? line * 2.0f : 0.0f;
+	float pad = icon_h > 0 ? (icon_h - line) / 2 : 0.0f;
+	float icon_slot = icon_h * 0.8f + 4;  // fixed, so the bars and names line up
 	for (int i = 0; i < (int)rows.size(); i++)
 	{
 		const meter_row_t &row = rows[i];
 		const combatant_t &person = fight.people.at(row.name);
 		bool self = IsSelf(row.name);
 
-		ImGui::TableNextRow();
-		ImGui::TableNextColumn();
+		ImGui::TableNextRow(ImGuiTableRowFlags_None, icon_h > 0 ? icon_h + ImGui::GetStyle().CellPadding.y * 2 : 0.0f);
+		NextCell(pad);
 		ImGui::Text("%d", i + 1);
-		ImGui::TableNextColumn();
+		NextCell(pad);
+		if (icon_h > 0)
+		{
+			// eqlp: the icon on the plain background left of the bar, where it reads best
+			int cls = Class_Of(row.name);
+			ImVec2 at = ImGui::GetCursorScreenPos();
+			float icon_w = ClassIcons_Width(cls, icon_h);
+			if (icon_w > 0)
+				ClassIcons_Draw(ImGui::GetWindowDrawList(), cls, at.x + (icon_slot - icon_w) / 2, at.y - pad, icon_h, false);
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + icon_slot);
+		}
 		PlayerBar(row.share / (rows.empty() ? 1 : rows[0].share), row.name, self);
 		if (self)
 			ImGui::PushStyleColor(ImGuiCol_Text, color_self);
@@ -445,19 +479,19 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 		switch (mode)
 		{
 		case MODE_DAMAGE:
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)row.total));
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num(row.per_second));
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::Text("%.1f", row.share * 100);
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)person.dmg_melee));
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)(person.dmg_nuke + person.dmg_dot)));
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)person.dmg_ds));
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::Text("%d %s", person.max_hit, person.max_hit_with.c_str());
 			break;
 
@@ -474,17 +508,17 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 				}
 			}
 			double full = (double)(person.heal_out + person.overheal_out);
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)row.total));
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num(row.per_second));
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::Text("%.1f", row.share * 100);
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)person.overheal_out));
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::Text("%.0f", full > 0 ? 100.0 * person.overheal_out / full : 0.0);
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::TextUnformatted(top.c_str());
 			break;
 		}
@@ -496,19 +530,19 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 			for (int k = 0; k < MISS_INVULN; k++)
 				avoided += person.avoided[k];
 			int swings = avoided + person.hits_taken + person.avoided[MISS_INVULN] + person.avoided[MISS_ABSORB];
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)row.total));
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)person.taken_melee));
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)person.taken_spell));
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::Text("%d", person.hits_taken);
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::Text("%.0f", swings ? 100.0 * avoided / swings : 0.0);
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)person.heal_in));
-			ImGui::TableNextColumn();
+			NextCell(pad);
 			ImGui::Text("%d", person.deaths);
 			break;
 		}
@@ -839,7 +873,22 @@ void MenuBar (bool *quit)
 		ImGui::MenuItem("Floating combat text", nullptr, &cfg.fct_on);
 		ImGui::MenuItem("Discord voice", nullptr, &cfg.voice_on);
 		ImGui::MenuItem("Class colors", nullptr, &cfg.class_colors);
-		ImGui::MenuItem("Class tags (SHM, WIZ...)", nullptr, &cfg.class_tags);
+		if (ImGui::BeginMenu("Class tags"))
+		{
+			if (ImGui::MenuItem("Off", nullptr, !cfg.class_tags))
+				cfg.class_tags = false;
+			if (ImGui::MenuItem("Text (SHM, WIZ...)", nullptr, cfg.class_tags && !cfg.class_icons))
+			{
+				cfg.class_tags = true;
+				cfg.class_icons = false;
+			}
+			if (ImGui::MenuItem("Icons", nullptr, cfg.class_tags && cfg.class_icons))
+			{
+				cfg.class_tags = true;
+				cfg.class_icons = true;
+			}
+			ImGui::EndMenu();
+		}
 		ImGui::MenuItem("Lock in place", nullptr, &cfg.overlay_locked);
 		ImGui::MenuItem("Hide the meter when there's no fight", nullptr, &cfg.overlay_autohide);
 		ImGui::TextDisabled("  locked: clicks go through to the game");

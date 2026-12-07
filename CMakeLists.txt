@@ -31,7 +31,7 @@ target_include_directories(imgui PUBLIC thirdparty/imgui)
 target_link_libraries(imgui PUBLIC SDL3::SDL3)
 
 add_executable(eq-linux-parse app/main.cpp app/config.cpp app/meter.cpp app/ui_main.cpp app/ui_overlay.cpp
-	app/alerts.cpp app/speech.cpp app/ui_triggers.cpp app/clickthrough.cpp app/share.cpp app/buffs.cpp app/classes.cpp app/history.cpp
+	app/alerts.cpp app/speech.cpp app/ui_triggers.cpp app/clickthrough.cpp app/share.cpp app/buffs.cpp app/classes.cpp app/class_icons.cpp app/history.cpp
 	app/ui_charts.cpp app/ui_timeline.cpp app/ui_logs.cpp app/ui_casts.cpp
 	app/ui_npcs.cpp app/ui_who.cpp app/ui_logview.cpp
 	app/ui_loot.cpp app/logarchive.cpp app/multichar.cpp
