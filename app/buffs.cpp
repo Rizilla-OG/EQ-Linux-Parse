@@ -442,7 +442,9 @@ void Buffs_Line (const char *line, int len, const log_event_t &event, bool live)
 	std::string body(line + 27, len - 27);
 
 	// your spell failed: nothing will land
-	if (body == "Your spell is interrupted." || body == "Your spell fizzles!" || (!body.compare(0, 25, "Your target resisted the ") && body.size() > 25))
+	std::string failed_spell;
+	bool resisted = event.type == EV_RESIST && !strcmp(event.source, "You");  // "a mob resisted your Root!"
+	if (Log_MySpellFailed(body.c_str(), (int)body.size(), &failed_spell) || resisted || (!body.compare(0, 25, "Your target resisted the ") && body.size() > 25))
 	{
 		my_cast.spell = -1;
 		return;

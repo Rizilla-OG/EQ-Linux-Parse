@@ -49,11 +49,6 @@ int RecastOf (const std::string &name)
 	return (yours >= 0 ? yours : longest) / 1000;
 }
 
-bool BodyIs (const char *line, int len, const char *text)
-{
-	int text_len = (int)strlen(text);
-	return len >= 27 + text_len && !memcmp(line + 27, text, text_len);
-}
 }
 
 void Recast_Line (const char *line, int len, const log_event_t &event)
@@ -61,12 +56,13 @@ void Recast_Line (const char *line, int len, const log_event_t &event)
 	if (!cfg.recast_timers)
 		return;
 	// the last spell didn't go off
-	if (BodyIs(line, len, "Your spell fizzles!") || BodyIs(line, len, "Your spell is interrupted."))
+	std::string failed_spell;
+	if (len > 27 && Log_MySpellFailed(line + 27, len - 27, &failed_spell))
 	{
-		// the newest spell cast in the last 30 s is the one that failed
+		// the newest spell cast in the last 30 s (with that name, when the line says) is the one that failed
 		auto failed = std::find_if(recasts.rbegin(), recasts.rend(),
-			[&event] (const recast_t &recast)
-			{ return !recast.ability && event.when - recast.cast_at <= 30; });
+			[&event, &failed_spell] (const recast_t &recast)
+			{ return !recast.ability && event.when - recast.cast_at <= 30 && (failed_spell.empty() || recast.name == failed_spell); });
 		if (failed != recasts.rend())
 			recasts.erase(std::next(failed).base());
 		return;

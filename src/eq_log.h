@@ -124,3 +124,7 @@ bool Log_ReadLine (FILE *file, std::string *line);
 
 // "eqlog_Rizilla_frostreaver.txt" -> "Rizilla"; false if name does not match
 bool Log_PlayerFromPath (const char *path, char *name, int name_size);
+
+// a line's text after the stamp: is it your own spell failing? "Your Root spell is interrupted.",
+// "Your Root spell fizzles!" (and the older "Your spell ..." forms). `spell` gets the name, or ""
+bool Log_MySpellFailed (const char *body, int len, std::string *spell);

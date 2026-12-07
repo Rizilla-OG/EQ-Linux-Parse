@@ -23,6 +23,7 @@ Each heading is a release, and matches its tag on GitHub
 - Fixes (found comparing with EQLogParser):
   - `/random` rolls written on one line ("**A Magic Die is rolled by X. It could have been any number from 0 to 100, but this time it turned up a 9.", what today's client writes) were never read, so the Rolls tab stayed empty.
   - "A Sword was given to you." went to a player called "you"; it's yours now.
+  - Your own interrupted or fizzled spell ("Your Root spell is interrupted.") and a mob resisting your spell ("a gnoll resisted your Root!") now cancel the pending buff/target timer and the recast timer; only the older "Your spell is interrupted." wording was read before.
 
 ## v0.2.1 (beta), 2026-12-04
 

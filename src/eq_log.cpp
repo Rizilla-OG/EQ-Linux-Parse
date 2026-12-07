@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 
 namespace
 {
@@ -966,6 +967,28 @@ bool Log_IsMeleeVerb (const char *verb)
 	{
 		if (strcmp(verb, melee_verbs[i].first) == 0)
 			return true;
+	}
+	return false;
+}
+
+bool Log_MySpellFailed (const char *body, int len, std::string *spell)
+{
+	while (len > 0 && (body[len - 1] == '\n' || body[len - 1] == '\r'))
+		len--;
+	std::string_view text(body, len);  // eqlp: lines aren't NUL-terminated
+	spell->clear();
+	if (text.substr(0, 5) != "Your ")
+		return false;
+	for (std::string_view tail : { std::string_view("spell is interrupted."), std::string_view("spell fizzles!") })
+	{
+		if (text.size() < 5 + tail.size() || text.substr(text.size() - tail.size()) != tail)
+			continue;
+		std::string_view name = text.substr(5, text.size() - 5 - tail.size());
+		if (!name.empty() && name.back() != ' ')
+			continue;
+		if (!name.empty())
+			spell->assign(name.substr(0, name.size() - 1));
+		return true;
 	}
 	return false;
 }

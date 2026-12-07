@@ -203,6 +203,14 @@ void TestParser ()
 	CHECK(Log_PlayerFromPath("/x/Logs/eqlog_Rizilla_frostreaver.txt", name, sizeof(name)));
 	CHECK_EQ(name, "Rizilla");
 	CHECK(Log_ParseStamp("[Sat Nov 28 20:00:01 2026]", 26) - Log_ParseStamp("[Sat Nov 28 20:00:00 2026]", 26) == 1);
+
+	// eqlp: your own spell failing names the spell on today's client
+	std::string failed;
+	CHECK(Log_MySpellFailed("Your Abolish Enchantment spell is interrupted.\r\n", 48, &failed) && failed == "Abolish Enchantment");
+	CHECK(Log_MySpellFailed("Your Root spell fizzles!", 24, &failed) && failed == "Root");
+	CHECK(Log_MySpellFailed("Your spell is interrupted.", 26, &failed) && failed.empty());
+	CHECK(!Log_MySpellFailed("Your Root spell has worn off of a gnoll.", 40, &failed));
+	CHECK(!Log_MySpellFailed("Yourspell fizzles!", 18, &failed));
 }
 
 // damage kinds, grouped like EQLogParser: melee isn't a spell
