@@ -680,11 +680,15 @@ bool ParseResist (const char *body, int len, log_event_t *event)
 	{
 		const char *name = body + 11;
 		const char *poss = FindLast(name, (int)(body + len - name), "'s ");
-		if (!poss)
-			return false;
 		event->type = EV_RESIST;
-		CopyName(event->source, name, (int)(poss - name));
 		CopyName(event->target, "You", 3);
+		if (!poss)
+		{
+			// eqlp: "You resist Telekinesis!" names no caster
+			CopyN(event->spell, LOG_SPELL_LEN, name, (int)(body + len - 1 - name));
+			return true;
+		}
+		CopyName(event->source, name, (int)(poss - name));
 		CopyN(event->spell, LOG_SPELL_LEN, poss + 3, (int)(body + len - 1 - (poss + 3)));
 		return true;
 	}
@@ -712,6 +716,8 @@ bool ParseTaunt (const char *body, int len, log_event_t *event)
 	} forms[] = {
 		{ " has captured ", "'s attention!", TAUNT_TOOK },
 		{ " capture ", "'s attention!", TAUNT_TOOK },
+		{ " has captured ", "'s attention with an unparalleled approach!", TAUNT_TOOK },  // eqlp: improved taunt
+		{ " capture ", "'s attention with an unparalleled approach!", TAUNT_TOOK },
 		{ " was partially successful in capturing ", "'s attention.", TAUNT_PARTIAL },
 		{ " were partially successful in capturing ", "'s attention.", TAUNT_PARTIAL },
 		{ " failed to taunt ", ".", TAUNT_FAILED },

@@ -224,6 +224,12 @@ void TestParser ()
 	CHECK_EQ(ev.source, "Bob");
 	CHECK_EQ(ev.spell, "channel");
 
+	ev = Parse("Fennick has captured a stone gargoyle's attention with an unparalleled approach!");
+	CHECK(ev.type == EV_TAUNT && ev.miss == TAUNT_TOOK);
+	CHECK_EQ(ev.target, "a stone gargoyle");
+	ev = Parse("You resist Telekinesis!");
+	CHECK(ev.type == EV_RESIST && !ev.source[0]);
+	CHECK_EQ(ev.spell, "Telekinesis");
 	ev = Parse("Bob has taken 161 damage by Pyrokinetic Hallucinations.");
 	CHECK(ev.type == EV_DOT && ev.miss == DMG_OTHER && !ev.source[0]);  // no caster: Other, like EQLogParser
 	Damage_SetPlayerSpells({ "boil blood" });
