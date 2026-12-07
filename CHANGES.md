@@ -24,6 +24,12 @@ Each heading is a release, and matches its tag on GitHub
   - `/random` rolls written on one line ("**A Magic Die is rolled by X. It could have been any number from 0 to 100, but this time it turned up a 9.", what today's client writes) were never read, so the Rolls tab stayed empty.
   - "A Sword was given to you." went to a player called "you"; it's yours now.
   - Your own interrupted or fizzled spell ("Your Root spell is interrupted.") and a mob resisting your spell ("a gnoll resisted your Root!") now cancel the pending buff/target timer and the recast timer; only the older "Your spell is interrupted." wording was read before.
+  - Pets' tanking is their own: a warder or pet's damage still counts for its owner, but the hits it took and its deaths stay on its own row ("Bob`s warder") instead of tripling the owner's damage taken and counting the pet's death as the owner's.
+  - Only real pet names count as pets ("`s pet", "`s warder", "`s ward", "`s familiar", "`s mount"); "Velketor`s Experiment Uzah" was an invented player "Velketor".
+  - A DoT still ticking after its caster died ("... by a gnoll shaman's corpse") counts as damage taken again, in the fight going on (2,684 such lines in one raider's log were dropped).
+  - Hits in the same second as a kill stay in that fight, instead of opening a 1-second leftover fight.
+  - A death goes to the fight with the NPC that killed it, when there is one.
+  - A mob healing itself or another mob no longer counts as healing.
 
 ## v0.2.1 (beta), 2026-12-04
 

@@ -59,6 +59,31 @@ bool IsCorpse (const std::string &name)
 	return name.size() > sizeof(suffix) && name.compare(name.size() - sizeof(suffix) + 1, std::string::npos, suffix) == 0;
 }
 
+// eqlp: "by Xerkizh The Creator's corpse": a DoT still ticking after its caster died counts for the caster
+std::string WithoutCorpse (const std::string &name)
+{
+	return IsCorpse(name) ? name.substr(0, name.size() - 9) : name;
+}
+
+// a pet row's outgoing side (damage, heals) goes to its owner; what it took stays on its own row
+void SplitPet (const combatant_t &pet, combatant_t *out, combatant_t *in)
+{
+	*out = pet;
+	out->taken_melee = out->taken_spell = 0;
+	out->hits_taken = out->resisted = out->deaths = 0;
+	out->heal_in = 0;
+	out->melee_seconds = out->too_far = out->no_sight = 0;  // the owner's own swinging, not the pet's
+	std::fill(std::begin(out->avoided), std::end(out->avoided), 0);
+	*in = combatant_t();
+	in->taken_melee = pet.taken_melee;
+	in->taken_spell = pet.taken_spell;
+	in->hits_taken = pet.hits_taken;
+	in->resisted = pet.resisted;
+	in->deaths = pet.deaths;
+	in->heal_in = pet.heal_in;
+	std::copy(std::begin(pet.avoided), std::end(pet.avoided), std::begin(in->avoided));
+}
+
 // keeps one event, counted in the fight with this serial
 void Record (fight_log_t *log, uint32_t serial, const log_event_t *event, const std::string &source, const std::string &target)
 {
@@ -239,21 +264,30 @@ fight_t Fight_FoldPets (const fight_t &fight, const pet_map_t &pets)
 	out.serial = fight.serial;
 	out.parts = fight.parts;
 	out.people.reserve(fight.people.size());
+	std::unordered_set<std::string> pet_rows;
 	for (auto &[name, person] : fight.people)
 	{
-		auto owner = pets.find(name);
-		if (owner == pets.end())
-			AddCombatant(out.people[name], person, "");
-		else
+		auto known = pets.find(name);
+		std::string owner = known != pets.end() ? known->second : Fight_OwnerOf(name.c_str());
+		if (owner == name)
 		{
-			combatant_t &owner_stats = out.people[owner->second];
-			owner_stats.is_npc = false;
-			AddCombatant(owner_stats, person, "pet: ");
+			AddCombatant(out.people[name], person, "");
+			continue;
+		}
+		// eqlp: the pet's damage and heals go to its owner ("pet: " abilities); what it took,
+		// and its deaths, stay on its own row so the owner's tanking isn't inflated
+		combatant_t outgoing, incoming;
+		SplitPet(person, &outgoing, &incoming);
+		AddCombatant(out.people[owner], outgoing, "pet: ");
+		if (incoming.hits_taken || incoming.taken_melee || incoming.taken_spell || incoming.deaths || incoming.heal_in)
+		{
+			AddCombatant(out.people[name], incoming, "");
+			pet_rows.insert(name);
 		}
 	}
-	// players never seen in their own right keep their npc flag
+	// players never seen in their own right keep their npc flag; pets are on our side
 	for (auto &[name, person] : out.people)
-		person.is_npc = !Fight_IsPlayerName(name.c_str());
+		person.is_npc = !pet_rows.count(name) && !Fight_IsPlayerName(name.c_str());
 	return out;
 }
 
@@ -348,8 +382,12 @@ std::string Fight_OwnerOf (const char *name)
 	const char *tick = strstr(name, "`s ");
 	if (!tick)
 		return name;
+	// eqlp: only these are pets; "Velketor`s Experiment Uzah" is an NPC (EQLogParser's list)
+	bool pet = false;
+	for (const char *kind : { "pet", "ward", "warder", "familiar", "mount" })
+		pet |= !strcmp(tick + 3, kind);
 	std::string owner(name, tick - name);
-	return Fight_IsPlayerName(owner.c_str()) ? owner : std::string(name);
+	return pet && Fight_IsPlayerName(owner.c_str()) ? owner : std::string(name);
 }
 
 void Fight_Init (fight_log_t *log)
@@ -365,7 +403,9 @@ void Fight_Tick (fight_log_t *log, time_t now, bool force)
 {
 	for (size_t i = 0; i < log->open.size();)
 	{
-		if (force || now - log->open[i].end > FIGHT_IDLE_SECONDS)
+		// eqlp: a killed fight stays open until a later second, so the killing blow's
+		// same-second hits land in it instead of opening a 1-second leftover fight
+		if (force || now - log->open[i].end > FIGHT_IDLE_SECONDS || (log->open[i].killed && now > log->open[i].end))
 			CloseAt(log, i);
 		else
 			i++;
@@ -422,24 +462,27 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 
 	Fight_Tick(log, event->when, false);
 
-	// pets fight for their owners
-	std::string source = Fight_OwnerOf(event->source);
-	std::string target = Fight_OwnerOf(event->target);
+	// pets keep their own rows here (Fight_FoldPets gives their damage to the owner when shown);
+	// which side a name is on comes from the owner
+	std::string source = WithoutCorpse(event->source);
+	std::string target = event->target;
+	std::string source_side = Fight_OwnerOf(source.c_str());
+	std::string target_side = Fight_OwnerOf(target.c_str());
 
 	// two player-looking names fighting: the one that isn't a known player
 	// (or a known pet) is a single-word NPC like "Bronus"
-	if ((IsDamage(event->type) || event->type == EV_MISS) && source != target && Fight_IsPlayerName(source.c_str()) && Fight_IsPlayerName(target.c_str()))
+	if ((IsDamage(event->type) || event->type == EV_MISS) && source_side != target_side && Fight_IsPlayerName(source_side.c_str()) && Fight_IsPlayerName(target_side.c_str()))
 	{
-		bool source_known = Fight_IsKnownPlayer(source) || log->pets.count(source);
-		bool target_known = Fight_IsKnownPlayer(target) || log->pets.count(target);
+		bool source_known = Fight_IsKnownPlayer(source_side) || log->pets.count(source_side);
+		bool target_known = Fight_IsKnownPlayer(target_side) || log->pets.count(target_side);
 		if (source_known && !target_known)
-			Fight_MarkNpc(target);
+			Fight_MarkNpc(target_side);
 		else if (target_known && !source_known)
-			Fight_MarkNpc(source);
+			Fight_MarkNpc(source_side);
 	}
 
-	bool source_npc = !source.empty() && !Fight_IsPlayerName(source.c_str());
-	bool target_npc = !target.empty() && !Fight_IsPlayerName(target.c_str());
+	bool source_npc = !source_side.empty() && !Fight_IsPlayerName(source_side.c_str());
+	bool target_npc = !target_side.empty() && !Fight_IsPlayerName(target_side.c_str());
 
 	// couldn't swing: counted on the fight you were last in (none open: ignored)
 	if (event->type == EV_ATTACK_FAIL)
@@ -455,14 +498,21 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	if (IsDamage(event->type) || event->type == EV_MISS)
 	{
 		// DoTs still ticking from (or landing on) a corpse aren't a fight
-		if (source == target || IsCorpse(source) || IsCorpse(target))
+		if (source == target || IsCorpse(target))
 			return;
 
 		// each NPC has its own fight. Unknown-source DoTs (mob AEs:
 		// "has taken N damage by Caustic Mist") go to the NPC hit, or when
 		// a player took them, to the fight last active.
 		fight_t *fight = nullptr;
-		if (source_npc != target_npc)
+		bool from_corpse = IsCorpse(event->source);  // eqlp: a dead caster's DoT: its own fight if still open, never a new one
+		if (from_corpse && source_npc)
+		{
+			auto open = std::find_if(log->open.begin(), log->open.end(), [&] (const fight_t &f)
+				{ return f.name == source; });
+			fight = open != log->open.end() ? &*open : LastActive(log);
+		}
+		else if (source_npc != target_npc)
 			fight = &OpenFor(log, source_npc ? source : target, event->when);
 		else if (source.empty() && !target.empty())
 			fight = target_npc ? &OpenFor(log, target, event->when) : LastActive(log);
@@ -472,7 +522,7 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 		Record(log, fight->serial, event, source, target);
 
 		// own swings (not a pet's, which fold into the owner) time melee
-		if ((event->type == EV_MELEE || event->type == EV_MISS) && source == event->source)
+		if ((event->type == EV_MELEE || event->type == EV_MISS) && source_side == source)
 			MarkSwing(Person(*fight, source), event->when);
 		if (event->type == EV_MISS)
 		{
@@ -514,6 +564,8 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 		if (!fight)
 			return;
 		Record(log, fight->serial, event, source, target);
+		if (target_npc)
+			return;  // eqlp: a mob healing itself or another mob isn't our healing (EQLogParser drops these too)
 		combatant_t &s = Person(*fight, source);
 		s.heal_out += event->amount;
 		s.overheal_out += event->full - event->amount;
@@ -535,13 +587,20 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 				Record(log, log->open[i].serial, event, source, target);
 				Person(log->open[i], target).deaths++;
 				log->open[i].killed = true;
-				log->open[i].end = event->when;
-				CloseAt(log, i);
+				log->open[i].end = event->when;  // closes on the next later second (Fight_Tick)
 				return;
 			}
 			return;
 		}
+		// eqlp: killed by an NPC being fought: that fight; else the one last active
 		fight_t *fight = LastActive(log);
+		if (source_npc)
+		{
+			auto killer = std::find_if(log->open.begin(), log->open.end(), [&] (const fight_t &open)
+				{ return open.name == source; });
+			if (killer != log->open.end())
+				fight = &*killer;
+		}
 		Record(log, fight ? fight->serial : 0, event, source, target);
 		if (fight)
 			Person(*fight, target).deaths++;

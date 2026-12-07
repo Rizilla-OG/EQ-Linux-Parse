@@ -378,7 +378,8 @@ void TestFights ()
 		CHECK_EQ(rat->people.at("Tester").avoided[MISS_DODGE], 1);
 		CHECK_EQ(rat->people.at("Tester").heal_in, 4);
 		CHECK_EQ(rat->people.at("Cleo").overheal_out, 5);
-		CHECK_EQ(rat->people.at("Bob").dmg_melee, 27);  // warder folds into Bob
+		CHECK_EQ(Fight_FoldPets(*rat, s->log.pets).people.at("Bob").dmg_melee, 27);  // warder folds into Bob when shown
+		CHECK_EQ(rat->people.at("Bob`s warder").dmg_melee, 7);  // its own row underneath
 	}
 	if (boss)
 	{
@@ -417,6 +418,60 @@ void TestFights ()
 		CHECK(Fight_IsPlayerName("Fennick"));
 		CHECK_EQ(Parse("Fennick tells you, 'hi'").spell, "you");
 		CHECK_EQ(Parse("Fennick says out of character, 'hi'").spell, "ooc");
+	}
+
+	// eqlp: fixes found comparing with EQLogParser
+	{
+		fight_log_t fl;
+		Fight_Init(&fl);
+		auto feed = [&] (const char *body, int second)
+		{
+			std::string line = Line(body, second);
+			log_event_t ev;
+			Log_ParseLine(line.c_str(), (int)line.size(), &ev);
+			Fight_Feed(&fl, &ev);
+		};
+		feed("Fennick tells the raid, 'go'", 1);
+		feed("You punch a gnoll for 40 points of damage.", 1);
+		feed("A gnoll hits Fennick`s warder for 50 points of damage.", 2);
+		feed("Fennick`s warder bites a gnoll for 20 points of damage.", 2);
+		feed("Fennick has taken 30 damage from Gnoll Rot by a gnoll shaman's corpse.", 3);  // DoT from a dead caster
+		feed("A gnoll heals itself for 100 hit points by Mend.", 3);  // a mob's own heal
+		feed("Velketor`s Experiment Uzah hits Fennick for 10 points of damage.", 3);  // an NPC, not Velketor's pet
+		feed("Fennick`s warder has been slain by a gnoll!", 4);
+		feed("A gnoll has been slain by Tester!", 5);
+		feed("You punch a gnoll for 12 points of damage.", 5);  // same second as the kill: still that fight
+		feed("You punch a gnoll for 9 points of damage.", 8);  // a later second: the next gnoll
+		Fight_Tick(&fl, 0, true);
+		const fight_t *gnoll = nullptr, *shaman = nullptr, *uzah = nullptr;
+		int gnolls = 0;
+		for (const fight_t &f : fl.done)
+		{
+			if (f.name == "a gnoll" && !gnoll)
+				gnoll = &f;
+			gnolls += f.name == "a gnoll";
+			shaman = f.name == "a gnoll shaman" ? &f : shaman;
+			uzah = f.name == "Velketor`s Experiment Uzah" ? &f : uzah;
+		}
+		CHECK(gnoll && gnoll->killed && gnolls == 2);
+		if (gnoll)
+		{
+			pet_map_t no_pets;
+			fight_t shown = Fight_FoldPets(*gnoll, no_pets);
+			CHECK_EQ(shown.people.at("Tester").dmg_melee, 52);  // the same-second punch counts
+			CHECK_EQ(shown.people.at("Fennick").dmg_melee, 20);  // the warder's bite is Fennick's damage
+			CHECK_EQ(shown.people.at("Fennick").taken_melee, 0);  // but what it took isn't Fennick's tanking
+			CHECK_EQ(shown.people.at("Fennick").deaths, 0);
+			CHECK_EQ(shown.people.at("Fennick`s warder").taken_melee, 50);
+			CHECK_EQ(shown.people.at("Fennick`s warder").deaths, 1);
+			CHECK(!shown.people.at("Fennick`s warder").is_npc);
+			CHECK_EQ(shown.people.at("a gnoll").heal_out, 0);
+		}
+		CHECK(!shaman);  // its dead caster opens no fight of its own
+		CHECK(gnoll && gnoll->people.at("Fennick").taken_spell == 30);  // the DoT still counts, in the fight going on
+		CHECK(uzah && uzah->people.count("Velketor") == 0);
+		CHECK_EQ(Fight_OwnerOf("Velketor`s Experiment Uzah"), "Velketor`s Experiment Uzah");
+		CHECK_EQ(Fight_OwnerOf("Fennick`s familiar"), "Fennick");
 	}
 
 	// pets.txt keeps up with a pet's new owner (a renamed character), not only new pets
