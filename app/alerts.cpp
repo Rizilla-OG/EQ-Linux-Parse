@@ -177,12 +177,13 @@ void Alerts_OnLine (const char *line, int len, bool live, const log_event_t *eve
 		}
 	}
 
-	// eqlp: you were away (logged off, a crash): 15 min with no lines, or a fresh login, ends
-	// every raid span there; the log can't see the raid while you're gone
+	// eqlp: you were away (camped, a crash, linkdead): 15 min with no lines, or a fresh login, ends
+	// every raid span there; the log can't see the raid while you're gone. EQ drops you from the
+	// raid then; a quick rejoin brings the others back (Roster_Attendance)
 	std::string_view login(line, len);
 	bool logged_in = len > 27 && login.substr(27).rfind("Welcome to EverQuest!", 0) == 0;
-	if (raid_last_line && (event->when - raid_last_line > 15 * 60 || logged_in) && !raid_events.empty() && raid_events.back().kind != ROSTER_YOU_OUT)
-		raid_events.push_back({ raid_last_line, ROSTER_YOU_OUT, "" });
+	if (raid_last_line && (event->when - raid_last_line > 15 * 60 || logged_in) && !raid_events.empty() && raid_events.back().kind != ROSTER_YOU_OUT && raid_events.back().kind != ROSTER_YOU_AWAY)
+		raid_events.push_back({ raid_last_line, ROSTER_YOU_AWAY, "" });
 	if (event->when > 0)
 		raid_last_line = event->when;
 
