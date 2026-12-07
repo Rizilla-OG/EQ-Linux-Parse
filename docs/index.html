@@ -18,7 +18,7 @@
 <body>
 
 <!--
-  Updated 2026-11-29.
+  Updated 2026-12-07.
   Screenshots come from the made-up demo log (docs/demo, tools/make_demo_log.py),
   rendered with `eq-linux-parse --shot DIR`. No real player names appear.
 -->
@@ -39,7 +39,7 @@
 </nav>
 
 <header class="hero wrap" id="top">
-  <div class="badge">FIRST PUBLIC RELEASE</div>
+  <div class="badge">PUBLIC BETA</div>
   <h1>EQ-Linux-<span>Parse</span></h1>
   <p class="tagline">Your EverQuest log, parsed live, on Linux</p>
   <p class="sub">A log parser and overlay for EverQuest that runs natively on Linux, on Live and the TLP
@@ -102,12 +102,15 @@
     <div class="features">
       <div class="feature"><span class="icon" aria-hidden="true">⚔️</span><h3>Damage, healing, tanking</h3>
         <p>A fight for each mob, split on its own. You get DPS, share, melee and spell/DoT, damage shields, biggest hit,
-          crits, overheal, and avoidance with misses, dodges, parries and ripostes. Click a name for its abilities.</p></div>
+          crits, overheal, and avoidance with misses, dodges, parries and ripostes. Click a name for its abilities. The
+          numbers are checked line by line against EQLogParser's.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">🐺</span><h3>Pets fold into owners</h3>
-        <p>Pet damage counts for its owner. Pets are learned from <code>/pet who leader</code> and other log lines, and
-          saved for good: a pet's name never changes.</p></div>
+        <p>Pet damage counts for its owner, while the hits a pet takes and its deaths stay on its own row. Pets are learned
+          from <code>/pet who leader</code> and other log lines, and saved for good: a pet's name never changes. Until then
+          a summoned pet shows as "Name (pet)".</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">🪟</span><h3>See-through overlay</h3>
-        <p>A DPS meter over the game in class colors, with you outlined. Click through it once it's locked. You can add more alert
+        <p>A DPS meter over the game in class colors, with you outlined, and EverQuest's own class pictures beside the
+          names if you like. Click through it once it's locked. You can add more alert
           windows, floating combat text, and a Discord window that shows who's talking in voice. Discord Rich Presence
           puts your character, zone or fight on your Discord profile.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">🗣️</span><h3>Triggers that talk</h3>
@@ -142,7 +145,8 @@
       <div class="feature"><span class="icon" aria-hidden="true">🏰</span><h3>Raid night report</h3>
         <p>The whole night on one page: who was in the raid when (drops and linkdeads too), loot by kind (given out,
           off raid targets, need/greed rolls), <code>/random</code> rolls, and kills and deaths if you want them. Set the
-          raid's start and end by hand to leave an XP group out. Copy it for Discord, or post it to a webhook as one
+          raid's start and end by hand to leave an XP group out. Camp or crash and come back within 30 minutes, and the
+          raid carries on; a raid roster dump (<code>/outputfile raidlist</code>) fills in who was in before you joined. Copy it for Discord, or post it to a webhook as one
           message with a .txt file per part.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">🐉</span><h3>Raid records</h3>
         <p>The fastest kill and the top DPS on every raid target, with an alert when one falls. A built-in list of
@@ -200,7 +204,7 @@
     </div>
     <div class="tab-panel on" role="tabpanel" id="t-damage" aria-labelledby="b-damage"><figure>
       <img src="assets/img/damage.png" width="1100" height="680" loading="lazy" alt="Damage meter for Overlord Vexxa: fourteen players with class tags and colors">
-      <figcaption>Damage: class tags and colors, DPS over the time each player was fighting, melee against spell/DoT, damage shields and each
+      <figcaption>Damage: class tags (text or EverQuest's class pictures) and colors, DPS over the time each player was fighting, melee against spell/DoT, damage shields and each
         player's biggest hit. Click a name for that player's abilities.</figcaption></figure></div>
     <div class="tab-panel" role="tabpanel" id="t-healing" aria-labelledby="b-healing"><figure>
       <img src="assets/img/healing.png" width="1100" height="680" loading="lazy" alt="Healing meter with a shaman's heals broken down by spell and by target">
@@ -357,6 +361,8 @@ cmake --build build -j
       <tbody>
         <tr><td>Settings, triggers, pets, classes, buff choices</td><td>~/.config/eq-linux-parse/</td></tr>
         <tr><td>Fight history (a file per day), log archives, Piper and voices</td><td>~/.local/share/eq-linux-parse/</td></tr>
+        <tr><td>Discord voice sign-in</td><td>~/.local/state/eq-linux-parse/</td></tr>
+        <tr><td>Discord avatars</td><td>~/.cache/eq-linux-parse/avatars/</td></tr>
       </tbody>
     </table></div>
     <p class="note">All of it is plain text, so you can back it up, look through it or share it.</p>
@@ -384,7 +390,12 @@ cmake --build build -j
       <details><summary>Does it work on TLP servers?</summary>
         <p>Yes. It's tested on a progression server. Pets, classes and NPC names from any era are learned as they show up.</p></details>
       <details><summary>Does anything leave my computer?</summary>
-        <p>No, only a webhook you set up yourself. No accounts, no telemetry and no update checks.</p></details>
+        <p>No, only a webhook you set up yourself and the Discord features you turn on. No accounts, no telemetry and no
+          update checks.</p></details>
+      <details><summary>Where do the class icons come from?</summary>
+        <p>From your own EverQuest folder (<code>uifiles/default</code>, next to <code>Logs</code>), read while the app
+          runs. None of EverQuest's art comes with EQ-Linux-Parse. With no EverQuest folder, or a class with no picture,
+          you get the text tag ("MNK") instead.</p></details>
     </div>
   </div>
 </section>
@@ -393,7 +404,7 @@ cmake --build build -j
   <div class="wrap">
     <h2>Thanks</h2>
     <p class="lead"><a href="https://github.com/kauffman12/EQLogParser">EQLogParser</a> by kauffman12, whose feature set, trigger
-      format and GINA mapping this follows; <a href="https://eq.gimasoft.com/gina/">GINA</a> by Gimasoft, for its trigger
+      format and GINA mapping this follows, and whose results on the same logs the parsing is checked against; <a href="https://eq.gimasoft.com/gina/">GINA</a> by Gimasoft, for its trigger
       package format and the trigger ideas raiders know it for; <a href="https://github.com/ocornut/imgui">Dear ImGui</a>, <a href="https://libsdl.org">SDL</a>,
       <a href="https://www.pcre.org">PCRE2</a> and <a href="https://github.com/rhasspy/piper">Piper</a>;
       <a href="https://github.com/trigg/Discover">Discover</a> by trigg, for showing how a Linux overlay signs in to Discord's voice RPC.

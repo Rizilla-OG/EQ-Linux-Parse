@@ -38,12 +38,19 @@ trigger packs your guild already shares, so you don't have to start over.
   away. Melee and its crits, flurries and ripostes; spells, DoTs, damage shields, heals
   and overhealing; misses, dodges, parries, blocks; deaths and resists.
 - Every mob gets its own fight, so a boss never gets mixed in with the trash around it.
-- Pets count for their owners. Warders are known by name, and any other pet is picked
-  up the first time its owner does `/pet who leader`. It's remembered for good after that.
+- Pets' damage counts for their owners, while the hits a pet takes and its deaths stay on
+  its own row. Warders are known by name, and any other pet is picked up the first time its
+  owner does `/pet who leader`. It's remembered for good after that. Until then a summoned
+  pet shows as "Name (pet)", not as a player.
 - Classes are worked out from the spells people cast (and songs, backstabs, `/who`...),
-  then shown as colors and tags.
+  then shown as colors and tags. Set **Class tags** to **Icons** (Settings > General, or the
+  Overlay menu) and EverQuest's own class picture sits beside the tag: still in the main
+  window, moving in the overlay. The pictures are read from your own EverQuest folder; none
+  of EverQuest's art comes with EQ-Linux-Parse. No picture, and you get the text tag.
 - Ctrl- or Shift-click fights to see them as one parse. DPS only counts the time spent
-  fighting, so the walk between pulls doesn't drag it down.
+  fighting, and a fight's clock starts at the first hit on the mob, so the walk between
+  pulls and the pull itself don't drag it down.
+- The numbers are checked line by line against EQLogParser's, on real logs.
 
 | Healing | Tanking |
 |---|---|
@@ -101,7 +108,9 @@ trigger packs your guild already shares, so you don't have to start over.
 - **Experience and AA rates**, and when your next AA should come.
 - A **raid night report**: attendance (who joined and left when, linkdeads), loot by kind
   (given, off raid targets, rolls), `/random` rolls, kills and deaths, on one page. Paste it
-  into Discord or post it to a webhook as one message with a .txt file per part.
+  into Discord or post it to a webhook as one message with a .txt file per part. If you
+  camp or crash and come back within 30 minutes, the raid carries on; a raid roster dump
+  (`/outputfile raidlist`) fills in whoever was in before you joined.
 - **Raid records**: the fastest kill and top DPS on every raid target, from a built-in list
   of 412 raid targets, Classic through Seeds of Destruction.
 - A **death recap** that pops up when you die.
@@ -203,27 +212,31 @@ Press **Say hello** in Settings > Voice to try it.
 |---|---|
 | Settings, triggers, pets, classes, spawn timers | `~/.config/eq-linux-parse/` |
 | Fight history (a file per day), log archives, Piper and voices | `~/.local/share/eq-linux-parse/` |
+| Discord voice sign-in | `~/.local/state/eq-linux-parse/` |
+| Discord avatars | `~/.cache/eq-linux-parse/avatars/` |
 
 It's all plain text, so it's easy to back up or share.
 
 Nothing leaves your computer: no accounts, no telemetry, no update checks. The only
-exception is a webhook you set up yourself.
+exceptions are a webhook you set up yourself and the Discord features you turn on.
 
 ## Command line
 
 ```
 eq-linux-parse [--log FILE] [--player NAME] [--import PACK] [--replay N]
-               [--shot DIR] [--fight N] [--fights 1,2,3] [--day YYYY-MM-DD] [--tab N] [--person NAME]
+               [--shot DIR] [--fight N] [--fights 1,2,3] [--day YYYY-MM-DD] [--zone NAME]
+               [--tab N] [--person NAME] [--records] [--report-text]
 ```
 
 `--shot DIR` draws every window to PNG files without opening them (that's how the
-screenshots are made). `eqlp_dump LOG` prints every fight in a log as text. The
+screenshots are made). `--report-text` prints the newest night's raid report. `eqlp_dump LOG` prints every fight in a log as text. The
 [wiki](https://github.com/Rizilla-OG/EQ-Linux-Parse/wiki/Command-Line) lists every option.
 
 ## Thanks
 
 - [EQLogParser](https://github.com/kauffman12/EQLogParser) by kauffman12. Its feature set
-  was the bar to reach, and its trigger format and GINA mapping are what this follows.
+  was the bar to reach, and its trigger format and GINA mapping are what this follows. Its
+  results on the same logs are what the parsing is checked against, line by line.
 - [GINA](https://eq.gimasoft.com/gina/) by Gimasoft, for the `.gtp` trigger format and
   the timers, spoken alerts and shared packs raiders have relied on for years.
 - [Discover](https://github.com/trigg/Discover) by trigg, for showing how a Linux overlay

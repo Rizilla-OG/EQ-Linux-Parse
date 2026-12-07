@@ -27,9 +27,9 @@
     <a class="back" href="./">&larr; EQ-Linux-Parse</a>
     <h1>Roadmap</h1>
     <p class="lead">The parser, the overlay, triggers, EQLogParser's feature set, seven features beyond it and a round of polish
-      from real play are done. It's public, with a v0.1.0 beta AppImage; the AUR package waits for the AUR to reopen. Next is whatever a
-      raid night shows is missing.</p>
-    <p class="updated">Updated 2026-11-29</p>
+      from real play are done. It's public, with beta AppImages (v0.2.1 is the newest); the AUR package waits for the AUR to reopen.
+      Next is whatever a raid night shows is missing.</p>
+    <p class="updated">Updated 2026-12-07</p>
     <div class="legend">
       <span><i class="mark done"></i>Done</span>
       <span><i class="mark part"></i>Partly done</span>
@@ -61,9 +61,9 @@
         <div class="bar" aria-label="14 of 15 tasks done"><i style="width:93%;background:var(--done)"></i></div>
       </li>
       <li class="milestone done">
-        <span class="id">M3+</span><h3>Beyond EQLogParser</h3><span class="status">DONE · 7 / 7</span>
+        <span class="id">M3+</span><h3>Beyond EQLogParser</h3><span class="status">DONE · 10 / 10</span>
         <p>What other parsers don't do: spawn timers that learn, exp and AA rates, a raid night report, death recaps,
-          personal bests, recast timers and boxed group parses.</p>
+          personal bests, recast timers, boxed group parses, a buff check, a loot helper and trigger sharing.</p>
       </li>
       <li class="milestone done">
         <span class="id">P</span><h3>Polish from playing</h3><span class="status">DONE · 8 / 8</span>
@@ -88,7 +88,7 @@
           <li class="done">Classes from <code>/who</code> and the spells people cast</li>
           <li class="done">Single-word NPC names learned apart from players</li>
           <li class="done">Fight history, a plain-text file per day</li>
-          <li class="done">Test suite with 475 checks; renders the windows offscreen for tests</li>
+          <li class="done">Test suite with 730 checks; renders the windows offscreen for tests</li>
         </ul>
       </div>
 
@@ -185,7 +185,7 @@
       </div>
 
       <div class="task-group">
-        <h3>v0.2.2 · Discord and raid tools <span>8 / 8</span></h3>
+        <h3>v0.2.2 · Discord, raid tools and class icons <span>12 / 12</span></h3>
         <ul class="tasks">
           <li class="done">Discord voice window: avatar and name pop up while someone talks</li>
           <li class="done">Discord Rich Presence: character, zone or fight on your profile</li>
@@ -194,6 +194,10 @@
           <li class="done">Raid records: fastest kill and top DPS per raid target</li>
           <li class="done">Built-in raid target list, Classic through Seeds of Destruction</li>
           <li class="done">Raid night report: attendance, loot filters, raid times, roster dumps, .txt posts</li>
+          <li class="done">Attendance through camps and crashes: back within 30 minutes and the raid goes on</li>
+          <li class="done">Class icons: EverQuest's own class pictures from your EQ folder, moving in the overlay</li>
+          <li class="done">Meter columns only as wide as their numbers</li>
+          <li class="done">Parsing checked line by line against EQLogParser: pets keep their own tanking and deaths, fights start at the first hit, and more</li>
           <li class="done">cppcheck-clean and clang-formatted source</li>
         </ul>
       </div>
@@ -225,9 +229,9 @@
       <div class="task-group">
         <h3>Later · ideas <span>0 / 8</span></h3>
         <ul class="tasks">
-          <li>Newer live servers: cleave, reave and smite, "X died.", pet deaths, spell ranks merged into one row</li>
+          <li>Newer live servers: cleave, reave and smite, spell ranks merged into one row</li>
           <li>Charm pets: a charmed mob's damage counts for whoever charmed it</li>
-          <li>Mercenaries and the raid roster</li>
+          <li>Mercenaries</li>
           <li>A log of triggers that fired, and a word list for how the voice says names</li>
           <li>An event list: zones, killing blows, mez breaks, deaths</li>
           <li>Coin split totals, mob emotes on the replay, time spent stunned</li>
