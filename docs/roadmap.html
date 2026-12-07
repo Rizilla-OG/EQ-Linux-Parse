@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EQ-Linux-Parse Roadmap</title>
-<meta name="description" content="What is done and what is left in EQ-Linux-Parse, milestone by milestone, task by task.">
+<meta name="description" content="What's done in EQ-Linux-Parse and what's coming next.">
 <meta property="og:title" content="EQ-Linux-Parse Roadmap">
-<meta property="og:description" content="Milestones of EQ-Linux-Parse, an EverQuest log parser and overlay for Linux: what is done and what is next.">
+<meta property="og:description" content="EQ-Linux-Parse, an EverQuest log parser and overlay for Linux: what's done and what's next.">
 <meta property="og:image" content="https://rizilla-og.github.io/EQ-Linux-Parse/assets/img/og.jpg">
 <meta property="og:type" content="website">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -19,21 +19,21 @@
 <!--
   Updating this page: each task is an <li> in a "tasks" list. Its class is
   "done", "part" or left empty (not started). Update the counts in the group
-  headings, the milestone badges and the progress bar width with it.
+  headings with it.
 -->
 
 <header class="page-head">
   <div class="wrap">
     <a class="back" href="./">&larr; EQ-Linux-Parse</a>
     <h1>Roadmap</h1>
-    <p class="lead">The parser, the overlay, triggers, EQLogParser's feature set, seven features beyond it and a round of polish
-      from real play are done. It's public, with beta AppImages (v0.2.2 is the newest); the AUR package waits for the AUR to reopen.
-      Next is whatever a raid night shows is missing.</p>
+    <p class="lead">Where things stand. Pretty much everything EQLogParser does works here now, plus a bunch it doesn't.
+      You can grab it on GitHub as a beta AppImage (newest: v0.2.2), or build it yourself. From here, the plan is to
+      fix whatever a raid night shows us is missing.</p>
     <p class="updated">Updated 2026-12-07</p>
     <div class="legend">
       <span><i class="mark done"></i>Done</span>
       <span><i class="mark part"></i>Partly done</span>
-      <span><i class="mark"></i>Not started</span>
+      <span><i class="mark"></i>Not yet</span>
     </div>
   </div>
 </header>
@@ -41,202 +41,181 @@
 <section class="road">
   <div class="wrap">
     <ol class="roadmap">
-      <li class="milestone done">
-        <span class="id">M0</span><h3>The parser</h3><span class="status">DONE · 8 / 8</span>
-        <p>Reads EverQuest's log as it grows. Every damage, heal, miss, death and cast line is parsed, with a fight for each mob,
-          pets folded into owners, and history kept by day.</p>
-      </li>
-      <li class="milestone done">
-        <span class="id">M1</span><h3>Window and overlay</h3><span class="status">DONE · 7 / 7</span>
-        <p>The main window with damage, healing and tanking meters, a see-through overlay that clicks through, class colors,
-          and sharing a parse.</p>
-      </li>
-      <li class="milestone done">
-        <span class="id">M2</span><h3>Triggers and timers</h3><span class="status">DONE · 9 / 9</span>
-        <p>Spoken, shown and sounded alerts, timers, EQLogParser and GINA pack import, and buffs fading.</p>
-      </li>
-      <li class="milestone done">
-        <span class="id">M3</span><h3>EQLogParser's feature set</h3><span class="status">DONE · 14 / 15</span>
-        <p>Every feature EQLogParser has that was missing here, except GINA Quick Share, which needs GINA's own server.</p>
-        <div class="bar" aria-label="14 of 15 tasks done"><i style="width:93%;background:var(--done)"></i></div>
-      </li>
-      <li class="milestone done">
-        <span class="id">M3+</span><h3>Beyond EQLogParser</h3><span class="status">DONE · 10 / 10</span>
-        <p>What other parsers don't do: spawn timers that learn, exp and AA rates, a raid night report, death recaps,
-          personal bests, recast timers, boxed group parses, a buff check, a loot helper and trigger sharing.</p>
-      </li>
-      <li class="milestone done">
-        <span class="id">P</span><h3>Polish from playing</h3><span class="status">DONE · 8 / 8</span>
-        <p>Fixes and settings that came out of real play: a settings window, timers that
-          pause in the Nexus and PoK, overlays that vanish when idle, a smoother meter.</p>
-      </li>
       <li class="milestone next">
-        <span class="id">M4</span><h3>Public release</h3><span class="status">NEXT · 6 / 7</span>
-        <p>Put it on GitHub with this site, packages that need no build, and a first tagged release.</p>
-        <div class="bar" aria-label="6 of 7 tasks done"><i style="width:86%"></i></div>
+        <span class="id">Next</span><h3>Up next</h3><span class="status">WORKING ON IT</span>
+        <p>Triggers that act exactly like they do in EQLogParser, then the stuff people keep asking for: mez breaks,
+          coin splits and fairer DPS numbers.</p>
+      </li>
+      <li class="milestone done">
+        <span class="id">1</span><h3>The parser</h3><span class="status">DONE</span>
+        <p>Reads your log as you play and splits it into fights. Every hit, heal, miss and death gets counted, and pets
+          count for their owners.</p>
+      </li>
+      <li class="milestone done">
+        <span class="id">2</span><h3>Meters and overlay</h3><span class="status">DONE</span>
+        <p>Damage, healing and tanking meters, plus a see-through DPS overlay that sits over the game and lets your clicks
+          go through.</p>
+      </li>
+      <li class="milestone done">
+        <span class="id">3</span><h3>Triggers and timers</h3><span class="status">DONE</span>
+        <p>Alerts that talk, pop up or play a sound, plus timers. Your EQLogParser and GINA trigger packs import as they are.</p>
+      </li>
+      <li class="milestone done">
+        <span class="id">4</span><h3>Catching up to EQLogParser</h3><span class="status">DONE</span>
+        <p>All of EQLogParser's features, except GINA Quick Share (it needs GINA's own server).</p>
+      </li>
+      <li class="milestone done">
+        <span class="id">5</span><h3>Extras</h3><span class="status">DONE</span>
+        <p>Stuff other parsers don't do: spawn timers, XP and AA rates, a raid night report, raid records, Discord,
+          class icons and more.</p>
+      </li>
+      <li class="milestone done">
+        <span class="id">6</span><h3>Out in public</h3><span class="status">DONE</span>
+        <p>On GitHub with this site, a wiki and AppImages you just download and run. The Arch (AUR) package waits for the AUR to reopen.</p>
       </li>
     </ol>
 
     <div class="task-groups">
       <div class="task-group">
-        <h3>M0 · The parser <span>8 / 8</span></h3>
+        <h3>Up next <span>0 / 6</span></h3>
         <ul class="tasks">
-          <li class="done">Line parser for melee, spells, DoTs, damage shields, heals, misses and avoidance, deaths, casts, resists, taunts and loot</li>
-          <li class="done">Follows the live log; reads the last 128 MB at start (about 2 s)</li>
-          <li class="done">One fight per mob, closed on death or 15 s of quiet</li>
-          <li class="done">Pets from <code>/pet who leader</code> and other lines, saved for good</li>
-          <li class="done">Classes from <code>/who</code> and the spells people cast</li>
-          <li class="done">Single-word NPC names learned apart from players</li>
-          <li class="done">Fight history, a plain-text file per day</li>
-          <li class="done">Test suite with 730 checks; renders the windows offscreen for tests</li>
+          <li>Triggers: "end early" stops only the timer it matches, and says or shows its own text</li>
+          <li>Triggers: <code>{1}</code>-style groups, looping timers that repeat, <code>{COUNTER}</code> and priority the way EQLogParser does them</li>
+          <li>Mez breaks: who woke what up</li>
+          <li>Coin split totals</li>
+          <li>DPS for each player over the time they were actually fighting</li>
+          <li>Charmed mobs count for whoever charmed them</li>
         </ul>
       </div>
 
       <div class="task-group">
-        <h3>M1 · Window and overlay <span>7 / 7</span></h3>
+        <h3>v0.2.2 · Discord, raid tools, class icons <span>done</span></h3>
         <ul class="tasks">
-          <li class="done">Damage, healing and tanking meters, with abilities for each player</li>
-          <li class="done">Shift/Ctrl-click fights to combine them; DPS counts only the time spent fighting</li>
-          <li class="done">See-through DPS overlay, always on top</li>
-          <li class="done">Lock in place: the mouse clicks through to the game</li>
-          <li class="done">Class colors and tags; you outlined</li>
-          <li class="done">Copy for chat, sized for EQ's chat line</li>
-          <li class="done">Copy table for spreadsheets</li>
-        </ul>
-      </div>
-
-      <div class="task-group">
-        <h3>M2 · Triggers and timers <span>9 / 9</span></h3>
-        <ul class="tasks">
-          <li class="done">Plain or PCRE2 JIT patterns with <code>{S}</code>, <code>{N}</code>, number tests and <code>{TS}</code></li>
-          <li class="done">Piper (natural) and espeak-ng voices, sounds through PipeWire</li>
-          <li class="done">Timers with warnings, cancel lines, restart or ignore when fired again</li>
-          <li class="done">EQLogParser <code>.tgf</code> import (a 2,700-trigger raid pack)</li>
-          <li class="done">GINA <code>.gtp</code> import</li>
-          <li class="done">Mob spells timed on their own from <code>spells_us.txt</code> (removed in v0.2.1: triggers time them)</li>
-          <li class="done">Buffs fading warnings; "worn off" names the person you cast it on</li>
-          <li class="done">Line-before patterns, lockouts, <code>{COUNTER}</code></li>
-          <li class="done">Alerts window with a placement preview</li>
-        </ul>
-      </div>
-
-      <div class="task-group">
-        <h3>M3 · EQLogParser's feature set <span>14 / 15</span></h3>
-        <ul class="tasks">
-          <li class="done">Charts: damage, healing and damage taken per second; hit sizes</li>
-          <li class="done">Timeline of spells, songs, disciplines and deaths</li>
-          <li class="done">Death recaps and hit logs</li>
-          <li class="done">Casts tab</li>
-          <li class="done">NPCs tab: avoidance, resists, taunts</li>
-          <li class="done">Who healed whom, who hit whom</li>
-          <li class="done">Chat by channel and a search of the whole log</li>
-          <li class="done">Loot and <code>/random</code> rolls</li>
-          <li class="done">Archive old log (gzip, never while EQ runs)</li>
-          <li class="done">Triggers on other characters' logs, for boxing</li>
-          <li class="done">Floating combat text</li>
-          <li class="done">Named alert windows</li>
-          <li class="done">Trigger variables, conditions, per-character triggers, Discord webhooks</li>
-          <li class="done">Share formats and Copy image</li>
-          <li>GINA Quick Share (needs GINA's server; not planned)</li>
-        </ul>
-      </div>
-
-      <div class="task-group">
-        <h3>M4 · Public release <span>6 / 7</span></h3>
-        <ul class="tasks">
-          <li class="done">README, MIT license, change log</li>
-          <li class="done">This site, with screenshots from a made-up demo log</li>
-          <li class="done">GitHub repository, website, wiki and discussions</li>
-          <li class="done">Second full code review, findings fixed</li>
-          <li class="done">AppImage that runs on nearly any distro (built on Ubuntu 22.04)</li>
-          <li>Arch AUR package (on hold: the AUR is closed after malware attacks)</li>
-          <li class="done">First tagged release: v0.1.0 beta</li>
-        </ul>
-      </div>
-
-      <div class="task-group">
-        <h3>Beyond EQLogParser <span>10 / 10</span></h3>
-        <ul class="tasks">
-          <li class="done">Spawn timers, respawns learned from your kills</li>
-          <li class="done">Experience and AA rates, next AA estimate</li>
-          <li class="done">Raid night report: kills, deaths, loot, attendance; copy or post to Discord</li>
-          <li class="done">Death recap when you die</li>
-          <li class="done">Personal bests per named mob, live on the overlay</li>
-          <li class="done">Recast timers for your spells and disciplines</li>
-          <li class="done">Boxed group parse from each character's own log</li>
-          <li class="done">Buff check: who's missing your raid's key buffs</li>
-          <li class="done">Loot helper: loot kept for good, who's due, tonight's loot</li>
-          <li class="done">Share triggers: export packs in EQLogParser's format</li>
-        </ul>
-      </div>
-
-      <div class="task-group">
-        <h3>Polish from playing <span>8 / 8</span></h3>
-        <ul class="tasks">
-          <li class="done">Settings window: every setting in one place, saved at once</li>
-          <li class="done">Buff lengths learned per caster (removed in v0.2.1: the spell file's lengths)</li>
-          <li class="done">Your spells on others learn their real length (removed in v0.2.1)</li>
-          <li class="done">Reset buttons for learned lengths (removed in v0.2.1)</li>
-          <li class="done">Buff timers pause in the Nexus, PoK, the Bazaar and guild zones</li>
-          <li class="done">Locked overlays invisible when idle; the meter hides between fights</li>
-          <li class="done">Meter redraws 30 times a second in fights (10 to 60)</li>
-          <li class="done">Combat text numbers no longer stack; voice volume in the Triggers menu</li>
-        </ul>
-      </div>
-
-      <div class="task-group">
-        <h3>v0.2.2 · Discord, raid tools and class icons <span>12 / 12</span></h3>
-        <ul class="tasks">
-          <li class="done">Discord voice window: avatar and name pop up while someone talks</li>
-          <li class="done">Discord Rich Presence: character, zone or fight on your profile</li>
+          <li class="done">See who's talking in Discord voice, right over the game</li>
+          <li class="done">Your character, zone or fight shows on your Discord profile</li>
           <li class="done">Post a fight's damage table to Discord as a picture</li>
-          <li class="done">Zone picker: a zone's whole night as one parse</li>
-          <li class="done">Raid records: fastest kill and top DPS per raid target</li>
-          <li class="done">Built-in raid target list, Classic through Seeds of Destruction</li>
-          <li class="done">Raid night report: attendance, loot filters, raid times, roster dumps, .txt posts</li>
-          <li class="done">Attendance through camps and crashes: back within 30 minutes and the raid goes on</li>
-          <li class="done">Class icons: EverQuest's own class pictures from your EQ folder, moving in the overlay</li>
-          <li class="done">Meter columns only as wide as their numbers</li>
-          <li class="done">Parsing checked line by line against EQLogParser: pets keep their own tanking and deaths, fights start at the first hit, and more</li>
-          <li class="done">cppcheck-clean and clang-formatted source</li>
+          <li class="done">Pick a zone and see its whole night as one parse</li>
+          <li class="done">Raid records: fastest kill and top DPS for each raid boss</li>
+          <li class="done">Raid boss list built in, Classic through Seeds of Destruction</li>
+          <li class="done">Raid report: who was there and when, loot filters, roster dumps</li>
+          <li class="done">Camp or crash mid-raid and come back: attendance keeps going</li>
+          <li class="done">EverQuest's own class icons from your EQ folder, moving in the overlay</li>
+          <li class="done">Slimmer meter columns</li>
+          <li class="done">Checked line by line against EQLogParser, and fixed where we were wrong</li>
         </ul>
       </div>
 
       <div class="task-group">
-        <h3>v0.2.1 · Damage kinds and melee <span>6 / 6</span></h3>
+        <h3>v0.2.1 · Damage kinds and melee <span>done</span></h3>
         <ul class="tasks">
-          <li class="done">Damage kinds like EQLogParser: melee, direct damage, DoT, proc, bane, damage shield, reverse DS</li>
-          <li class="done">Melee range coach ("too far") and melee uptime per fight</li>
+          <li class="done">Damage split into melee, nukes, DoTs, procs, damage shields and more</li>
+          <li class="done">"Too far" warnings, and how much of the fight you spent swinging</li>
           <li class="done">Your disciplines marked on the replay</li>
-          <li class="done">Timers only from triggers and your own buffs; nothing learned</li>
-          <li class="done">Make a trigger from any log line</li>
+          <li class="done">Turn any log line into a trigger with a right-click</li>
           <li class="done">Start hidden in the tray</li>
         </ul>
       </div>
 
       <div class="task-group">
-        <h3>v0.2.0 · Fight replay <span>6 / 6</span></h3>
+        <h3>v0.2.0 · Fight replay <span>done</span></h3>
         <ul class="tasks">
-          <li class="done">Replay tab: play or scrub a fight, meter so far, deaths and boss casts marked</li>
-          <li class="done">Damage and healing by spell, as the fight went</li>
-          <li class="done">What each player did, second by second; who cast what and when</li>
-          <li class="done">Export a replay as one web page anyone can open</li>
-          <li class="done">Search the fight list by mob name</li>
-          <li class="done">Sixth code review, findings fixed</li>
+          <li class="done">Play back a fight and watch the meter build up</li>
+          <li class="done">Damage and healing by spell as the fight went</li>
+          <li class="done">What each player did, second by second</li>
+          <li class="done">Save a replay as a web page anyone can open</li>
+          <li class="done">Search your fights by mob name</li>
         </ul>
       </div>
 
       <div class="task-group">
-        <h3>Later · ideas <span>0 / 8</span></h3>
+        <h3>The parser <span>done</span></h3>
+        <ul class="tasks">
+          <li class="done">Reads melee, spells, DoTs, damage shields, heals, misses, deaths, casts, resists, taunts and loot</li>
+          <li class="done">Follows your log live, and loads the old stuff in about 2 seconds</li>
+          <li class="done">One fight per mob</li>
+          <li class="done">Knows whose pet is whose, and remembers</li>
+          <li class="done">Works out classes from <code>/who</code> and the spells people cast</li>
+          <li class="done">Fight history saved day by day</li>
+          <li class="done">Over 700 automatic tests</li>
+        </ul>
+      </div>
+
+      <div class="task-group">
+        <h3>Meters and overlay <span>done</span></h3>
+        <ul class="tasks">
+          <li class="done">Damage, healing and tanking, with every ability per player</li>
+          <li class="done">Combine fights with Shift/Ctrl-click</li>
+          <li class="done">See-through overlay that stays on top and lets clicks through</li>
+          <li class="done">Class colors, with you outlined</li>
+          <li class="done">Copy a parse to EQ chat or a spreadsheet</li>
+        </ul>
+      </div>
+
+      <div class="task-group">
+        <h3>Triggers and timers <span>done</span></h3>
+        <ul class="tasks">
+          <li class="done">Simple text or full regex patterns</li>
+          <li class="done">Natural-sounding Piper voice, or espeak-ng</li>
+          <li class="done">Timers with warnings, and lines that cancel them</li>
+          <li class="done">Import EQLogParser and GINA packs (a 2,700-trigger raid pack works)</li>
+          <li class="done">Warnings before your buffs wear off</li>
+          <li class="done">Counters, variables, conditions and Discord webhooks</li>
+        </ul>
+      </div>
+
+      <div class="task-group">
+        <h3>Catching up to EQLogParser <span>14 / 15</span></h3>
+        <ul class="tasks">
+          <li class="done">Charts, a timeline, death recaps and hit logs</li>
+          <li class="done">Casts, NPCs (resists, taunts), who healed and hit whom</li>
+          <li class="done">Chat by channel, plus a search of your whole log</li>
+          <li class="done">Loot and <code>/random</code> rolls</li>
+          <li class="done">Archive old logs</li>
+          <li class="done">Triggers on your boxes' logs too</li>
+          <li class="done">Floating combat text and extra alert windows</li>
+          <li class="done">Share a parse as text or a picture</li>
+          <li>GINA Quick Share (needs GINA's server, so probably never)</li>
+        </ul>
+      </div>
+
+      <div class="task-group">
+        <h3>Extras <span>done</span></h3>
+        <ul class="tasks">
+          <li class="done">Spawn timers that learn respawns from your kills</li>
+          <li class="done">XP and AA per hour, and when your next AA comes</li>
+          <li class="done">Raid night report you can copy or post to Discord</li>
+          <li class="done">Personal bests per named mob, live on the overlay</li>
+          <li class="done">Recast timers for your spells and disciplines</li>
+          <li class="done">Group parse when you box, from each character's log</li>
+          <li class="done">Buff check: who's missing the raid buffs</li>
+          <li class="done">Loot helper: who got what, who's due</li>
+          <li class="done">Buff timers freeze in the Nexus, PoK, the Bazaar and guild halls</li>
+          <li class="done">Overlays hide themselves when nothing's going on</li>
+        </ul>
+      </div>
+
+      <div class="task-group">
+        <h3>Out in public <span>5 / 6</span></h3>
+        <ul class="tasks">
+          <li class="done">This site, a wiki and Discussions on GitHub</li>
+          <li class="done">Screenshots from a made-up log (no real players)</li>
+          <li class="done">An AppImage that runs on nearly any distro</li>
+          <li class="done">Several full code reviews, with fixes</li>
+          <li class="done">Tagged beta releases with notes</li>
+          <li>Arch AUR package (waiting for the AUR to reopen)</li>
+        </ul>
+      </div>
+
+      <div class="task-group">
+        <h3>Someday maybe <span>ideas</span></h3>
         <ul class="tasks">
           <li>Newer live servers: cleave, reave and smite, spell ranks merged into one row</li>
-          <li>Charm pets: a charmed mob's damage counts for whoever charmed it</li>
           <li>Mercenaries</li>
-          <li>A log of triggers that fired, and a word list for how the voice says names</li>
-          <li>An event list: zones, killing blows, mez breaks, deaths</li>
-          <li>Coin split totals, mob emotes on the replay, time spent stunned</li>
-          <li>Camp helper: next spawn across your whole camp</li>
-          <li>Windows build, if there is enough interest</li>
+          <li>A list of triggers that fired, and a way to fix how the voice says names</li>
+          <li>An event list: zoning, killing blows, deaths</li>
+          <li>Mob emotes on the replay, time spent stunned</li>
+          <li>Camp helper: the next spawn across your whole camp</li>
+          <li>A Windows build, if enough people want one</li>
         </ul>
       </div>
     </div>
