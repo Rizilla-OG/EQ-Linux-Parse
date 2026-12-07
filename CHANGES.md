@@ -33,6 +33,8 @@ Each heading is a release, and matches its tag on GitHub
   - "Bob has been healed over time for 200 hit points by X." made a healer called "Bob has been"; it's a heal Bob received.
   - "Bob died." (no "has") counts as a death.
   - Finishing Blow and Deadly Strike count as crits, as EQLogParser counts them.
+  - A fight's clock starts at the first hit on the NPC, not when it first swung at the puller, so DPS isn't pulled down by the pull (about 4% less fight time over a 3-hour XP session).
+  - Tanking's Avoid % no longer counts a rune absorbing the blow (or INVULNERABLE) as avoided: the hit landed.
   - Players on other servers ("Agnarr.Bob tells you") are Bob, and people talking in custom chat channels ("Bob tells General1:1, ...") count as players.
 
 ## v0.2.1 (beta), 2026-12-04

@@ -518,6 +518,13 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 			fight = target_npc ? &OpenFor(log, target, event->when) : LastActive(log);
 		if (!fight)
 			return;
+		// eqlp: the fight's clock starts at the first hit (or swing) on the NPC, not when it first swung
+		// at the puller (EQLogParser times fights from the lines aimed at the NPC too)
+		if (!fight->hit_yet && target == fight->name)
+		{
+			fight->hit_yet = true;
+			fight->start = event->when;
+		}
 		fight->end = event->when;
 		Record(log, fight->serial, event, source, target);
 

@@ -82,6 +82,7 @@ struct fight_t
 	time_t start = 0;
 	time_t end = 0;  // last damage or miss involving the NPC
 	bool killed = false;  // the NPC's death was seen
+	bool hit_yet = false;  // (not saved) the NPC has been hit: start moves to the first hit on it
 	std::unordered_map<std::string, combatant_t> people;
 
 	int active_seconds = 0;  // merged fights: time actually fighting (gaps left out)

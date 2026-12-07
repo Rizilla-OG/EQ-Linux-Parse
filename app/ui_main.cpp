@@ -491,10 +491,11 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 
 		case MODE_TANKING:
 		{
+			// eqlp: a rune absorbing the blow (or INVULNERABLE) isn't avoidance: the hit landed (EQLogParser counts it so)
 			int avoided = 0;
-			for (int k = 0; k <= MISS_ABSORB; k++)
+			for (int k = 0; k < MISS_INVULN; k++)
 				avoided += person.avoided[k];
-			int swings = avoided + person.hits_taken;
+			int swings = avoided + person.hits_taken + person.avoided[MISS_INVULN] + person.avoided[MISS_ABSORB];
 			ImGui::TableNextColumn();
 			ImGui::TextUnformatted(Fmt_Num((double)row.total));
 			ImGui::TableNextColumn();
