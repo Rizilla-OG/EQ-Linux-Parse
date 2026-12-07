@@ -34,10 +34,12 @@ bool Roster_ParseLine (const char *text, int len, const std::string &you, time_t
 	std::string whole(text, len);
 	out->when = when;
 	out->name.clear();
+	out->you = false;
 	if (whole == "You have joined the raid.")
 	{
 		out->kind = ROSTER_JOIN;
 		out->name = you;
+		out->you = true;
 		return !you.empty();
 	}
 	if (whole == "You were removed from the raid." || whole == "You have left the raid.")
@@ -67,6 +69,8 @@ std::vector<attendee_t> Roster_Attendance (const std::vector<roster_event_t> &ev
 {
 	std::map<std::string, attendee_t> people;
 	std::map<std::string, time_t> open;  // in the raid since
+	std::vector<std::string> away_open;  // in the raid when you went away
+	time_t away_since = 0;
 	// a span into the list, cut to the window
 	auto close = [&] (const std::string &name, time_t start, time_t end)
 	{
@@ -89,6 +93,17 @@ std::vector<attendee_t> Roster_Attendance (const std::vector<roster_event_t> &ev
 		case ROSTER_JOIN:
 			if (!open.count(event.name))
 				open[event.name] = event.when;
+			// eqlp: back from a crash or restart: those in when you went away are taken as still in
+			if (event.you && !away_open.empty() && event.when - away_since <= ROSTER_REJOIN_SECONDS)
+			{
+				for (const std::string &name : away_open)
+				{
+					if (!open.count(name))
+						open[name] = event.when;
+				}
+			}
+			if (event.you)
+				away_open.clear();
 			break;
 		case ROSTER_LEAVE:
 		{
@@ -108,9 +123,16 @@ std::vector<attendee_t> Roster_Attendance (const std::vector<roster_event_t> &ev
 			}
 			break;
 		case ROSTER_YOU_OUT:
+		case ROSTER_YOU_AWAY:
+			away_open.clear();
 			for (const auto &[name, since] : open)
+			{
 				close(name, since, event.when);
+				if (event.kind == ROSTER_YOU_AWAY)
+					away_open.push_back(name);
+			}
 			open.clear();
+			away_since = event.when;
 			break;
 		}
 	}
@@ -197,7 +219,7 @@ void Roster_AddDump (std::vector<roster_event_t> *events, const std::string &you
 		}
 		else if (event.kind == ROSTER_LEAVE)
 			in_raid[event.name] = false;
-		else if (event.kind == ROSTER_YOU_OUT)
+		else if (event.kind == ROSTER_YOU_OUT || event.kind == ROSTER_YOU_AWAY)
 		{
 			in_raid.clear();
 			stint_start = when;

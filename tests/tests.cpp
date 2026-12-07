@@ -1171,6 +1171,36 @@ void TestTriggers ()
 		CHECK(orrin && orrin->spans.size() == 1 && orrin->spans[0].first == 1000);  // in before you: from your join
 		CHECK(selveth && selveth->spans.size() == 2 && selveth->spans[1].first == 1500);  // left, back without a line: from the dump
 		CHECK(brakka && brakka->spans.size() == 1);  // already in: unchanged
+
+		// eqlp: camped or crashed: everyone's time stops; a quick rejoin brings them back, a late one doesn't
+		roster_event_t you_join;
+		CHECK(Roster_ParseLine("You have joined the raid.", 25, "Tester", 1000, &you_join) && you_join.you && you_join.name == "Tester");
+		roster_event_t rejoin = you_join, late_rejoin = you_join;
+		rejoin.when = 2300;
+		late_rejoin.when = 9000;
+		std::vector<roster_event_t> crash = {
+			you_join,
+			{ 1000, ROSTER_JOIN, "Brakka" },
+			{ 1100, ROSTER_JOIN, "Orrin" },
+			{ 1200, ROSTER_LEAVE, "Orrin" },
+			{ 2000, ROSTER_YOU_AWAY, "" },
+			rejoin,
+			{ 3000, ROSTER_YOU_OUT, "" },  // the raid ends
+			{ 5000, ROSTER_YOU_AWAY, "" },  // gone for the night
+			late_rejoin,  // a new raid much later
+		};
+		people = Roster_Attendance(crash, 0, 100000, 10000);
+		brakka = find("Brakka");
+		orrin = find("Orrin");
+		CHECK(brakka && brakka->spans.size() == 2 && brakka->spans[0].second == 2000 && brakka->spans[1].first == 2300 && brakka->spans[1].second == 3000);
+		CHECK(brakka && brakka->seconds == 1700 && !brakka->still_in);  // the 5 minutes away count for nobody
+		CHECK(orrin && orrin->spans.size() == 1);  // left before the crash: not brought back
+		const attendee_t *tester = find("Tester");
+		CHECK(tester && tester->spans.size() == 3 && tester->still_in);
+		std::vector<roster_event_t> slow = { you_join, { 1000, ROSTER_JOIN, "Brakka" }, { 2000, ROSTER_YOU_AWAY, "" }, late_rejoin };
+		people = Roster_Attendance(slow, 0, 100000, 10000);
+		brakka = find("Brakka");
+		CHECK(brakka && brakka->spans.size() == 1 && !brakka->still_in);  // away too long: not brought back
 	}
 
 	// experience and AA rates

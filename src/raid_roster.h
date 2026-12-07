@@ -7,6 +7,13 @@
 // disconnect, a camp to another character) makes a gap. When you leave the
 // raid, everyone's span ends there (the log can't see past it).
 //
+// EQ drops you from the raid when you camp or go linkdead, and the log goes
+// quiet, so no line says so: alerts.cpp adds ROSTER_YOU_AWAY there. If you're
+// back in the raid ("You have joined the raid.") within ROSTER_REJOIN_SECONDS
+// (a crash or a restart), everyone who was in when you went away is taken as
+// still there, from your rejoin on; the time you were gone counts for nobody.
+// Longer away (gone for the night) and the raid starts fresh.
+//
 // EQ doesn't always list everyone already in the raid when you join, so a
 // raid roster dump (/outputfile raidlist: RaidRoster_<server>-<date>-<time>.txt
 // in the EverQuest folder) fills in whoever the log never saw join.
@@ -24,13 +31,17 @@ enum roster_kind_t
 	ROSTER_LEAVE,  // name left
 	ROSTER_LINKDEAD,  // name went linkdead (still in the raid)
 	ROSTER_YOU_OUT,  // you left or were removed: every span ends
+	ROSTER_YOU_AWAY,  // you camped, crashed or went linkdead: every span ends, back on a quick rejoin
 };
+
+const int ROSTER_REJOIN_SECONDS = 30 * 60;  // back within this: the same raid goes on
 
 struct roster_event_t
 {
 	time_t when = 0;
 	int kind = 0;  // roster_kind_t
-	std::string name;  // "" for ROSTER_YOU_OUT
+	std::string name;  // "" for ROSTER_YOU_OUT and ROSTER_YOU_AWAY
+	bool you = false;  // ROSTER_JOIN: "You have joined the raid."
 };
 
 struct attendee_t

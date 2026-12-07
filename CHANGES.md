@@ -13,6 +13,7 @@ Each heading is a release, and matches its tag on GitHub
 - Raid targets: a built-in list of 412 raid bosses and named raid mobs, Classic through Seeds of Destruction (from the EQProgression raid guides; Legacy of Ykesha from Allakhazam). Raid records count only these.
 - Raid night report:
   - Attendance: when each person joined and left the raid, gaps when they dropped and came back, and linkdeads. EQ doesn't always list everyone already in the raid when you join; a raid roster dump (`/outputfile raidlist` in game) fills them in.
+  - Camping, crashing or going linkdead: EQ drops you from the raid and the log goes quiet, so everyone's time stops there. Back in the raid within 30 minutes (a restart), everyone who was in is taken as still there from your rejoin on; the time you were gone counts for nobody. Longer and the next raid starts fresh.
   - Loot filters: given out by the master looter, off raid targets, won on need/greed rolls, and everything else. `/random` rolls can be shown too. Kills and deaths are off unless ticked.
   - Raid start and end can be set by hand per night, so an XP group before or after the raid stays out.
   - Times are 12-hour (7:30 PM); the start and end boxes take 7:30 PM, 7pm or 19:30.
