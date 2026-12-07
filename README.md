@@ -246,6 +246,8 @@ screenshots are made). `--report-text` prints the newest night's raid report. `e
   for Legacy of Ykesha).
 - [Dear ImGui](https://github.com/ocornut/imgui), [SDL](https://libsdl.org),
   [PCRE2](https://www.pcre.org) and [Piper](https://github.com/rhasspy/piper).
+- @flarisk7513, for the raid logs that the parser and the raid tools were tested
+  against.
 
 EverQuest is a trademark of Daybreak Game Company. This project isn't made or endorsed
 by Daybreak.
