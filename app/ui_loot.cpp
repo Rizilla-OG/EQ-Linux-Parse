@@ -110,6 +110,8 @@ void Loot_Line (const char *line, int len, time_t when)
 		if (at == std::string::npos || body.back() != '.')
 			continue;
 		std::string who = body.substr(at + strlen(tail), body.size() - at - strlen(tail) - 1);
+		if (who == "you")
+			who = Log_Player();  // eqlp: "A Sword was given to you."
 		bool name_ok = who.size() >= 3 && std::all_of(who.begin(), who.end(), [] (char ch)
 											  { return isalpha((unsigned char)ch); });
 		if (!name_ok)
@@ -159,32 +161,41 @@ void Loot_Line (const char *line, int len, time_t when)
 	}
 
 	// **A Magic Die is rolled by Fennick.
+	// **It could have been any number from 0 to 100, but this time it turned up a 57.
+	// eqlp: newer clients put both on one line: "**A Magic Die is rolled by Fennick. It could have been ..."
 	static const char rolled[] = "**A Magic Die is rolled by ";
+	static const char could[] = "It could have been any number from ";
+	std::string rest;
 	if (body.compare(0, sizeof(rolled) - 1, rolled) == 0)
 	{
 		pending_roller = body.substr(sizeof(rolled) - 1);
-		if (!pending_roller.empty() && pending_roller.back() == '.')
-			pending_roller.pop_back();
+		size_t joined = pending_roller.find(". It could have been any number from ");
+		if (joined == std::string::npos)
+		{
+			if (!pending_roller.empty() && pending_roller.back() == '.')
+				pending_roller.pop_back();
+			return;
+		}
+		rest = pending_roller.substr(joined + 2);
+		pending_roller.resize(joined);
+	}
+	else if (body.compare(0, 2, "**") == 0 && body.compare(2, sizeof(could) - 1, could) == 0)
+		rest = body.substr(2);
+	if (rest.empty() || pending_roller.empty())
 		return;
-	}
-	// **It could have been any number from 0 to 100, but this time it turned up a 57.
-	static const char could[] = "**It could have been any number from ";
-	if (body.compare(0, sizeof(could) - 1, could) == 0 && !pending_roller.empty())
-	{
-		roll_t roll;
-		roll.when = when;
-		roll.who = pending_roller;
-		if (sscanf(body.c_str() + sizeof(could) - 1, "%d to %d", &roll.low, &roll.high) != 2)
-			return;
-		size_t up = body.rfind("turned up a ");
-		if (up == std::string::npos)
-			return;
-		roll.result = atoi(body.c_str() + up + 12);
-		rolls.push_back(roll);
-		if (rolls.size() > 5000)
-			rolls.pop_front();
-		pending_roller.clear();
-	}
+	roll_t roll;
+	roll.when = when;
+	roll.who = pending_roller;
+	pending_roller.clear();
+	if (sscanf(rest.c_str() + sizeof(could) - 1, "%d to %d", &roll.low, &roll.high) != 2)
+		return;
+	size_t up = rest.rfind("turned up a ");
+	if (up == std::string::npos)
+		return;
+	roll.result = atoi(rest.c_str() + up + 12);
+	rolls.push_back(roll);
+	if (rolls.size() > 5000)
+		rolls.pop_front();
 }
 
 std::vector<std::string> Loot_Between (time_t from, time_t to, int kinds)

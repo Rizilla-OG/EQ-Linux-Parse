@@ -20,6 +20,10 @@ Each heading is a release, and matches its tag on GitHub
 - Command line: `--zone`, `--records` and `--report-text` (prints the newest night's report).
 - Code checks: the whole source is cppcheck-clean and formatted with clang-format (`.clang-format`); `tools/run_cppcheck.sh` and the git hooks in `.githooks` keep it that way.
 
+- Fixes (found comparing with EQLogParser):
+  - `/random` rolls written on one line ("**A Magic Die is rolled by X. It could have been any number from 0 to 100, but this time it turned up a 9.", what today's client writes) were never read, so the Rolls tab stayed empty.
+  - "A Sword was given to you." went to a player called "you"; it's yours now.
+
 ## v0.2.1 (beta), 2026-12-04
 
 - Damage kinds, grouped the way EQLogParser groups them: Melee, Direct Damage, DoT Tick, Proc, Bane, Damage Shield, Reverse DS, Other. Replay's by-spell meter (now "Damage by ability") listed melee hits as spells; its rows now read "Punch (Melee)", "Arc of Storms (DD)". The fight breakdown and the NPCs tab show each row's kind, and the breakdown has a "By type" box that adds rows up per kind.
