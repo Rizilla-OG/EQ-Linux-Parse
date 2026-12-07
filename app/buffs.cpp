@@ -189,6 +189,7 @@ void Buffs_Init (const std::string &log_path)
 		for (const std::string &name : some_class)
 			no_class.erase(name);
 		Damage_SetProcSpells(std::move(no_class));
+		Damage_SetPlayerSpells(std::move(some_class));
 	}
 
 	static bool prefs_loaded;

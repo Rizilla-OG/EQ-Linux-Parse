@@ -224,6 +224,19 @@ void TestParser ()
 	CHECK_EQ(ev.source, "Bob");
 	CHECK_EQ(ev.spell, "channel");
 
+	ev = Parse("Bob has taken 161 damage by Pyrokinetic Hallucinations.");
+	CHECK(ev.type == EV_DOT && ev.miss == DMG_OTHER && !ev.source[0]);  // no caster: Other, like EQLogParser
+	Damage_SetPlayerSpells({ "boil blood" });
+	CHECK(Damage_Resolve(DMG_OTHER, "Boil Blood", false) == DMG_DOT);  // a spell players cast: its caster died
+	CHECK(Damage_Resolve(DMG_OTHER, "Pyrokinetic Hallucinations", false) == DMG_OTHER);
+	Damage_SetPlayerSpells({});
+	ev = Parse("Fennick has taken 400 damage from Presence of Doom by .");
+	CHECK(ev.type == EV_DOT && ev.miss == DMG_OTHER && !ev.source[0]);
+	ev = Parse("Cleo's magical skin absorbs the damage of a Bone Spiked Golem's thorns.");
+	CHECK(ev.type == EV_MISS && ev.miss == MISS_ABSORB);
+	CHECK_EQ(ev.target, "Cleo");
+	CHECK_EQ(ev.source, "a Bone Spiked Golem");
+
 	// eqlp: your own spell failing names the spell on today's client
 	std::string failed;
 	CHECK(Log_MySpellFailed("Your Abolish Enchantment spell is interrupted.\r\n", 48, &failed) && failed == "Abolish Enchantment");
@@ -457,6 +470,7 @@ void TestFights ()
 		feed("Fennick`s warder bites a gnoll for 20 points of damage.", 2);
 		feed("Fennick has taken 30 damage from Gnoll Rot by a gnoll shaman's corpse.", 3);  // DoT from a dead caster
 		feed("A gnoll heals itself for 100 hit points by Mend.", 3);  // a mob's own heal
+		feed("Fennick has been healed over time for 70 hit points by Paragon of Spirit I.", 3);  // no healer: not counted
 		feed("Velketor`s Experiment Uzah hits Fennick for 10 points of damage.", 3);  // an NPC, not Velketor's pet
 		feed("Fennick`s warder has been slain by a gnoll!", 4);
 		feed("A gnoll has been slain by Tester!", 5);
@@ -486,6 +500,7 @@ void TestFights ()
 			CHECK_EQ(shown.people.at("Fennick`s warder").deaths, 1);
 			CHECK(!shown.people.at("Fennick`s warder").is_npc);
 			CHECK_EQ(shown.people.at("a gnoll").heal_out, 0);
+			CHECK_EQ(shown.people.at("Fennick").heal_in, 0);
 		}
 		CHECK(!shaman);  // its dead caster opens no fight of its own
 		CHECK(gnoll && gnoll->people.at("Fennick").taken_spell == 30);  // the DoT still counts, in the fight going on

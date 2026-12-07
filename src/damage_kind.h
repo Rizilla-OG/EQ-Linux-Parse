@@ -33,6 +33,8 @@ const char *Damage_KindLabel (damage_kind_t kind);
 
 // lowercase names of damage spells no class can cast; empty = no proc labels
 void Damage_SetProcSpells (std::unordered_set<std::string> lowercase_names);
+// spells some class can cast: a caster-less "has taken N damage by X" of one is a DoT, not Other
+void Damage_SetPlayerSpells (std::unordered_set<std::string> lowercase_names);
 
 // the kind to show: direct damage by a player with a proc spell -> DMG_PROC
 damage_kind_t Damage_Resolve (damage_kind_t stored, const std::string &spell, bool by_player);

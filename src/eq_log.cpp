@@ -317,12 +317,34 @@ bool ParseDot (const char *body, int len, log_event_t *event)
 		{
 			CopyN(event->spell, LOG_SPELL_LEN, rest + 5, (int)(by - (rest + 5)));
 			CopyName(event->source, by + 4, (int)(end - (by + 4)));
+			if (!event->source[0])
+				event->miss = DMG_OTHER;  // eqlp: "...from SPELL by ." names no caster
 		}
 		else
 			CopyN(event->spell, LOG_SPELL_LEN, rest + 5, (int)(end - (rest + 5)));
 	}
 	else if (StartsWith(rest, "by "))
+	{
+		// eqlp: no caster named: Other Damage, unless players can cast the spell (Damage_Resolve), as EQLogParser does
 		CopyN(event->spell, LOG_SPELL_LEN, rest + 3, (int)(end - (rest + 3)));
+		event->miss = DMG_OTHER;
+	}
+	return true;
+}
+
+// "Cleo's magical skin absorbs the damage of a Bone Spiked Golem's thorns." -- a rune soaked a damage shield
+bool ParseDsAbsorbed (const char *body, int len, log_event_t *event)
+{
+	static const char skin[] = "'s magical skin absorbs the damage of ";
+	const char *at = strstr(body, skin);
+	if (!at || !EndsWith(body, len, "'s thorns."))
+		return false;
+	const char *owner = at + sizeof(skin) - 1;
+	event->type = EV_MISS;
+	event->miss = MISS_ABSORB;
+	CopyName(event->target, body, (int)(at - body));
+	CopyName(event->source, owner, (int)(body + len - 10 - owner));
+	CopyN(event->spell, LOG_SPELL_LEN, "thorns", 6);
 	return true;
 }
 
@@ -959,6 +981,8 @@ bool Log_ParseLine (const char *line, int len, log_event_t *out)
 	if (ParseHeal(body, body_len, out))
 		return true;
 	if (ParseMiss(body, body_len, out))
+		return true;
+	if (ParseDsAbsorbed(body, body_len, out))
 		return true;
 	if (ParseDeath(body, body_len, out))
 		return true;

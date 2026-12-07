@@ -37,6 +37,7 @@ const char *const kind_shorts[DMG_NUM_KINDS] = {
 // eqlp: the app fills this once spells load; views read it every frame,
 // the parse thread never touches it
 std::unordered_set<std::string> proc_spells;
+std::unordered_set<std::string> player_spells;  // some class can cast it
 std::mutex proc_lock;
 
 std::string Lower (const std::string &text)
@@ -59,10 +60,23 @@ void Damage_SetProcSpells (std::unordered_set<std::string> lowercase_names)
 	proc_spells = std::move(lowercase_names);
 }
 
+void Damage_SetPlayerSpells (std::unordered_set<std::string> lowercase_names)
+{
+	std::lock_guard<std::mutex> hold(proc_lock);
+	player_spells = std::move(lowercase_names);
+}
+
 damage_kind_t Damage_Resolve (damage_kind_t stored, const std::string &spell, bool by_player)
 {
 	if (stored == DMG_UNKNOWN)
 		stored = Damage_GuessKind(spell);
+	// eqlp: "has taken N damage by SPELL" (no caster): a DoT when players can cast it (its caster died), as EQLogParser reads it
+	if (stored == DMG_OTHER && !spell.empty())
+	{
+		std::lock_guard<std::mutex> hold(proc_lock);
+		if (player_spells.count(Lower(spell)))
+			return DMG_DOT;
+	}
 	if (stored != DMG_DIRECT || !by_player)
 		return stored;
 

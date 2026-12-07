@@ -30,10 +30,12 @@ Each heading is a release, and matches its tag on GitHub
   - Hits in the same second as a kill stay in that fight, instead of opening a 1-second leftover fight.
   - A death goes to the fight with the NPC that killed it, when there is one.
   - A mob healing itself or another mob no longer counts as healing.
-  - "Bob has been healed over time for 200 hit points by X." made a healer called "Bob has been"; it's a heal Bob received.
+  - "Bob has been healed over time for 200 hit points by X." made a healer called "Bob has been"; it's read now, but with no healer named it isn't counted, as EQLogParser does.
   - "Bob died." (no "has") counts as a death.
   - Finishing Blow and Deadly Strike count as crits, as EQLogParser counts them.
   - A fight's clock starts at the first hit on the NPC, not when it first swung at the puller, so DPS isn't pulled down by the pull (about 4% less fight time over a 3-hour XP session).
+  - Damage with no caster named ("Bob has taken 400 damage by Gnoll Rot.") shows as Other Damage, or as a DoT when it's a spell players cast (its caster died), as EQLogParser sorts it.
+  - "Cleo's magical skin absorbs the damage of a golem's thorns." is read as a damage shield hit soaked by a rune.
   - Tanking's Avoid % no longer counts a rune absorbing the blow (or INVULNERABLE) as avoided: the hit landed.
   - Summoned pets nobody asked "/pet who leader" (names EQ makes up, like Kebaner or Gartik) show as "Kebaner (pet)", not as players; once a "My leader is" line names the owner, they fold into the owner as before.
   - Players on other servers ("Agnarr.Bob tells you") are Bob, and people talking in custom chat channels ("Bob tells General1:1, ...") count as players.

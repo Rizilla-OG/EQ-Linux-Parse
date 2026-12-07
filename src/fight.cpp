@@ -620,14 +620,13 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 		Record(log, fight->serial, event, source, target);
 		if (target_npc)
 			return;  // eqlp: a mob healing itself or another mob isn't our healing (EQLogParser drops these too)
-		if (!source.empty())  // "Bob has been healed over time ..." names no healer
-		{
-			combatant_t &s = Person(*fight, source);
-			s.heal_out += event->amount;
-			s.overheal_out += event->full - event->amount;
-			AddAbility(s.heals_by, event->spell, event->amount, (event->flags & HIT_CRIT) != 0);
-			MarkActive(s, event->when);
-		}
+		if (source.empty())
+			return;  // eqlp: "Bob has been healed over time ..." names no healer: kept for replay, not counted (as EQLogParser)
+		combatant_t &s = Person(*fight, source);
+		s.heal_out += event->amount;
+		s.overheal_out += event->full - event->amount;
+		AddAbility(s.heals_by, event->spell, event->amount, (event->flags & HIT_CRIT) != 0);
+		MarkActive(s, event->when);
 		Person(*fight, target).heal_in += event->amount;
 		return;
 	}
