@@ -3,7 +3,7 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
-## v0.2.2 (beta)
+## v0.2.2 (beta), 2026-12-07
 
 - Class icons: Settings > General > Class tags (under Meters) is now Off / Text / Icons (also in the overlay's Class tags menu). Icons puts EverQuest's own class picture beside "MNK" and the name: still in the main window's table, animated in the overlay DPS meter (each row on its own beat). The pictures are read from your EverQuest folder (uifiles/default, next to Logs); nothing of EverQuest's ships with EQ-Linux-Parse. A class with no picture, or no EQ folder, shows the text tag alone.
 - Discord voice window: while someone talks in your Discord voice channel, their avatar (with a green ring) and name pop up over the game, and fade a second after they stop. "Show everyone in the channel" lists the whole channel instead, dimmed, with talkers lit. Muted and deafened people are marked. Turn it on in the Overlay menu or Settings > Overlay > Discord voice. It needs the Discord desktop app; the first time, Discord asks you to Authorize. The sign-in is kept in ~/.local/state/eq-linux-parse (not in settings backups), avatars in ~/.cache/eq-linux-parse/avatars. Settings has a Sign out button.
