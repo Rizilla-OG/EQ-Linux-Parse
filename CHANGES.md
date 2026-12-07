@@ -39,6 +39,7 @@ Each heading is a release, and matches its tag on GitHub
   - A fight's clock starts at the first hit on the NPC, not when it first swung at the puller, so DPS isn't pulled down by the pull (about 4% less fight time over a 3-hour XP session).
   - Damage with no caster named ("Bob has taken 400 damage by Gnoll Rot.") shows as Other Damage, or as a DoT when it's a spell players cast (its caster died), as EQLogParser sorts it.
   - "Cleo's magical skin absorbs the damage of a golem's thorns." is read as a damage shield hit soaked by a rune.
+  - "X has captured Y's attention with an unparalleled approach!" (an improved taunt) counts as a taunt, and "You resist Telekinesis!" (no caster named) as a resist.
   - Tanking's Avoid % no longer counts a rune absorbing the blow (or INVULNERABLE) as avoided: the hit landed.
   - Summoned pets nobody asked "/pet who leader" (names EQ makes up, like Kebaner or Gartik) show as "Kebaner (pet)", not as players; once a "My leader is" line names the owner, they fold into the owner as before.
   - Players on other servers ("Agnarr.Bob tells you") are Bob, and people talking in custom chat channels ("Bob tells General1:1, ...") count as players.
