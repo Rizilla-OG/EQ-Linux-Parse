@@ -406,13 +406,24 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp;
 	if (!whole)
 		flags |= ImGuiTableFlags_ScrollY;
-	if (!ImGui::BeginTable("meter", columns, flags, ImVec2(0, whole ? 0.0f : ImGui::GetContentRegionAvail().y * 0.6f)))
+	if (!ImGui::BeginTable("meter_fit", columns, flags, ImVec2(0, whole ? 0.0f : ImGui::GetContentRegionAvail().y * 0.6f)))
 		return;
 	ImGui::TableSetupScrollFreeze(0, 1);
 	ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 24.0f);
-	ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+	// eqlp: numbers only as wide as they need, Name room for a long name and its bar, the last column takes the rest
+	float name_width = ImGui::CalcTextSize("MNK  Abcdefghijklmnop").x + 60.0f;
+	if (cfg.class_tags && cfg.class_icons)
+		name_width += ImGui::GetTextLineHeight() * 1.6f + 4;
+	ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, name_width);
+	float number_width = ImGui::CalcTextSize("888.8k").x + ImGui::GetStyle().CellPadding.x * 2 + 16.0f;
 	for (int i = 0; i < columns - 2; i++)
-		ImGui::TableSetupColumn(headers[mode][i], ImGuiTableColumnFlags_WidthStretch, i == columns - 3 && mode == MODE_DAMAGE ? 2.0f : 1.0f);
+	{
+		const char *header = headers[mode][i];
+		if (i == columns - 3)
+			ImGui::TableSetupColumn(header, ImGuiTableColumnFlags_WidthStretch);
+		else
+			ImGui::TableSetupColumn(header, ImGuiTableColumnFlags_WidthFixed, std::max(number_width, ImGui::CalcTextSize(header).x + 16.0f));
+	}
 	ImGui::TableHeadersRow();
 
 	// eqlp: class icons get taller rows, everything else centered in them
