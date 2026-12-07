@@ -269,6 +269,14 @@ fight_t Fight_FoldPets (const fight_t &fight, const pet_map_t &pets)
 	{
 		auto known = pets.find(name);
 		std::string owner = known != pets.end() ? known->second : Fight_OwnerOf(name.c_str());
+		if (owner == name && !Fight_IsKnownPlayer(name) && Fight_IsSummonedPetName(name.c_str()))
+		{
+			// eqlp: a summoned pet nobody asked "/pet who leader": its own row, marked, not a player
+			std::string row = name + " (pet)";
+			AddCombatant(out.people[row], person, "");
+			pet_rows.insert(row);
+			continue;
+		}
 		if (owner == name)
 		{
 			AddCombatant(out.people[name], person, "");
@@ -375,6 +383,45 @@ bool Fight_IsPlayerName (const char *name)
 			return false;
 	}
 	return true;
+}
+
+// eqlp: does the name match the pattern EQ builds summoned pets' names from? First letter
+// G J K L V X Z, then up to two middle parts, then an ending: Kebaner, Gartik, Xabartik, Zobobn
+bool Fight_IsSummonedPetName (const char *name)
+{
+	static const char *const middle1[] = { "ab", "ar", "as", "eb", "en", "ib", "ob", "on" };
+	static const char *const middle2[] = { "an", "ar", "ek", "ob" };
+	static const char *const endings[] = { "er", "ab", "n", "tik" };
+	if (!name[0] || !strchr("GJKLVXZ", name[0]))
+		return false;
+	// tries every way through: each middle part is optional
+	auto ends_well = [] (const char *rest)
+	{
+		return std::any_of(std::begin(endings), std::end(endings), [rest] (const char *ending)
+			{ return !strcmp(rest, ending); });
+	};
+	auto after_middle2 = [&] (const char *rest)
+	{
+		if (ends_well(rest))
+			return true;
+		for (const char *part : middle2)
+		{
+			size_t part_len = strlen(part);
+			if (!strncmp(rest, part, part_len) && ends_well(rest + part_len))
+				return true;
+		}
+		return false;
+	};
+	const char *rest = name + 1;
+	if (after_middle2(rest))
+		return true;
+	for (const char *part : middle1)
+	{
+		size_t part_len = strlen(part);
+		if (!strncmp(rest, part, part_len) && after_middle2(rest + part_len))
+			return true;
+	}
+	return false;
 }
 
 std::string Fight_OwnerOf (const char *name)

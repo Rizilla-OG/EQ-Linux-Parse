@@ -105,6 +105,10 @@ void Fight_ResetNames ();  // another character's log: learn names afresh
 // "Quorra`s warder" -> "Quorra" (pet damage goes to the owner); else name
 std::string Fight_OwnerOf (const char *name);
 
+// a name EQ could have made for a summoned pet ("Kebaner", "Gartik"): such a name
+// that never showed as a player is shown as "Kebaner (pet)", not a raider
+bool Fight_IsSummonedPetName (const char *name);
+
 // pet name -> owner, learned from /pet who leader answers. Kept apart from
 // the fights so a pet named late still folds into fights seen before.
 typedef std::unordered_map<std::string, std::string> pet_map_t;

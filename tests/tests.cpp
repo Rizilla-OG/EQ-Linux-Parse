@@ -492,6 +492,10 @@ void TestFights ()
 		CHECK(uzah && uzah->people.count("Velketor") == 0);
 		CHECK_EQ(Fight_OwnerOf("Velketor`s Experiment Uzah"), "Velketor`s Experiment Uzah");
 		CHECK_EQ(Fight_OwnerOf("Fennick`s familiar"), "Fennick");
+		for (const char *pet : { "Kebaner", "Libarer", "Kektik", "Zonartik", "Gartik", "Xabartik", "Zobobn", "Vobn" })
+			CHECK(Fight_IsSummonedPetName(pet));
+		for (const char *player : { "Fennick", "Tibbo", "Gartiks", "Zan", "Tester", "Xabby" })
+			CHECK(!Fight_IsSummonedPetName(player));
 	}
 
 	// pets.txt keeps up with a pet's new owner (a renamed character), not only new pets
