@@ -221,7 +221,9 @@ void Meter_Rows (const fight_t &fight, meter_mode_t mode, std::vector<meter_row_
 		row.own_per_second = row.per_second;
 		if (mode == MODE_DAMAGE)
 		{
-			row.own_seconds = std::max(1, Fight_DamageSeconds(person));
+			// fights saved before hit times were kept have none: the whole fight then
+			int own = Fight_DamageSeconds(person);
+			row.own_seconds = own > 0 ? own : fight.Seconds();
 			row.own_per_second = (double)value / row.own_seconds;
 		}
 		rows->push_back(row);

@@ -1922,6 +1922,11 @@ void TestHistory ()
 	std::vector<meter_row_t> rows;
 	Meter_Rows(a, MODE_DAMAGE, &rows);
 	CHECK(rows.size() == 1 && rows[0].own_seconds == 20 && rows[0].own_per_second == 30.0 && rows[0].per_second == 10.0);
+	// an older saved fight with no hit times: DPS falls back to the whole fight
+	fight_t old = a;
+	old.people["Bob"].first_damage = old.people["Bob"].last_damage = 0;
+	Meter_Rows(old, MODE_DAMAGE, &rows);
+	CHECK(rows.size() == 1 && rows[0].own_per_second == rows[0].per_second);
 	// combined: two stretches 10 min apart add up (20 + 20); 6 s or less apart they're one stretch
 	c.people["Bob"].first_damage = 1610;
 	c.people["Bob"].last_damage = 1629;
