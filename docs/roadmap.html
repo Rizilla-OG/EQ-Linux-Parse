@@ -27,7 +27,7 @@
     <a class="back" href="./">&larr; EQ-Linux-Parse</a>
     <h1>Roadmap</h1>
     <p class="lead">Where things stand. Pretty much everything EQLogParser does works here now, plus a bunch it doesn't.
-      You can grab it on GitHub as a beta AppImage (newest: v0.2.2), or build it yourself. From here, the plan is to
+      You can grab it on GitHub as a beta AppImage (newest: v0.2.3), or build it yourself. From here, the plan is to
       fix whatever a raid night shows us is missing.</p>
     <p class="updated">Updated 2026-12-07</p>
     <div class="legend">
@@ -43,8 +43,8 @@
     <ol class="roadmap">
       <li class="milestone next">
         <span class="id">Next</span><h3>Up next</h3><span class="status">WORKING ON IT</span>
-        <p>Triggers that act exactly like they do in EQLogParser, then the stuff people keep asking for: mez breaks,
-          coin splits and fairer DPS numbers.</p>
+        <p>The last bits EQLogParser reads that we don't yet: mez breaks, coin splits, charmed mobs, interrupts, and
+          spotting players better.</p>
       </li>
       <li class="milestone done">
         <span class="id">1</span><h3>The parser</h3><span class="status">DONE</span>
@@ -79,12 +79,26 @@
       <div class="task-group">
         <h3>Up next <span>0 / 6</span></h3>
         <ul class="tasks">
-          <li>Triggers: "end early" stops only the timer it matches, and says or shows its own text</li>
-          <li>Triggers: <code>{1}</code>-style groups, looping timers that repeat, <code>{COUNTER}</code> and priority the way EQLogParser does them</li>
           <li>Mez breaks: who woke what up</li>
           <li>Coin split totals</li>
-          <li>DPS for each player over the time they were actually fighting</li>
           <li>Charmed mobs count for whoever charmed them</li>
+          <li>Interrupts and fizzles for everyone</li>
+          <li>Spotting players: raid and group joins, /who anonymous, fix a name by hand</li>
+          <li>Fights a few seconds apart join up</li>
+        </ul>
+      </div>
+
+      <div class="task-group">
+        <h3>v0.2.3 · Triggers, fairer DPS, discs <span>done</span></h3>
+        <ul class="tasks">
+          <li class="done">Triggers: "end early" stops only the timer it matches, and says or shows its own text</li>
+          <li class="done">Triggers: <code>{1}</code>-style groups, looping timers, <code>{COUNTER}</code> and priority the way EQLogParser does them</li>
+          <li class="done">DPS over each player's own fighting time, plus SDPS over the whole fight</li>
+          <li class="done">Your spells by resist type on each mob</li>
+          <li class="done">Harm Touch, Mana Burn and Life Burn marked by the name</li>
+          <li class="done">Riposte, Flurry, Rampage, Double Bow Shot and other hit counts</li>
+          <li class="done">Everyone's disciplines: when, how long, and DPS while they were up</li>
+          <li class="done">Failed feign deaths counted for monks</li>
         </ul>
       </div>
 

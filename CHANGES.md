@@ -3,7 +3,7 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
-## v0.2.3 (beta)
+## v0.2.3 (beta), 2026-12-07
 
 - Triggers now work the way EQLogParser runs them (checked with a 2,691-trigger raid pack):
   - A timer's "ends early" lines get the start line's codes filled in: with "{S} has been mesmerized." and "{S} has been slain", one mob dying ends only that mob's bar, not every mez bar (18 end lines in the pack).

@@ -49,7 +49,10 @@ trigger packs your guild already shares, so you don't have to start over.
   of EverQuest's art comes with EQ-Linux-Parse. No picture, and you get the text tag.
 - Ctrl- or Shift-click fights to see them as one parse. DPS only counts the time spent
   fighting, and a fight's clock starts at the first hit on the mob, so the walk between
-  pulls and the pull itself don't drag it down.
+  pulls and the pull itself don't drag it down. As in EQLogParser, **DPS** is over each
+  player's own fighting time and **SDPS** over the whole fight; the overlay shows either.
+- Harm Touch, Mana Burn and Life Burn are marked by the name (HT, MB, LB), and a player's
+  breakdown counts Ripostes, Flurries, Rampages, Double Bow Shots and the rest.
 - The numbers are checked line by line against EQLogParser's, on real logs.
 
 | Healing | Tanking |
@@ -59,8 +62,12 @@ trigger packs your guild already shares, so you don't have to start over.
 **Digging into a fight**
 - **Charts** of damage, healing or damage taken over a fight, and hit sizes.
 - **Timeline** of every spell, song, discipline and death, player by player.
-- **Hits & deaths**: who died, what killed them and the 20 seconds before it.
-- **Casts**, and **NPCs** (each mob's avoidance, resists and who hurt it most).
+- **Hits & deaths**: who died, what killed them and the 20 seconds before it, and failed
+  feign deaths for monks (a mob's mass feign doesn't count).
+- **Casts**, and **NPCs** (each mob's avoidance, resists, who hurt it most, and which of
+  your spells by resist type landed or got resisted).
+- **Disciplines**: everyone's, how long each was up and their DPS while it was, as green
+  bands on the DPS chart too.
 - **Fight replay**: play a fight back second by second at up to 10× speed. See the meter
   as it was then (by player or by ability: "Punch (Melee)", "Arc of Storms (DD)"), who cast
   what and when, and what each player did every second. You can jump to each death, boss
