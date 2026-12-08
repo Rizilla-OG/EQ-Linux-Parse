@@ -122,7 +122,7 @@ std::string Share_Table (const fight_t &fight, meter_mode_t mode)
 	std::string out = fight.name + "\t" + clock + "\n";
 
 	static const char *const headers[NUM_MODES] = {
-		"Rank\tName\tDamage\tDPS\tPercent\tMelee\tNuke\tDoT\tDamage shield\tCrits\tMax hit\tMax hit with\n",
+		"Rank\tName\tDamage\tDPS\tSDPS\tPercent\tMelee\tNuke\tDoT\tDamage shield\tCrits\tMax hit\tMax hit with\n",
 		"Rank\tName\tHealed\tHPS\tPercent\tOverheal\tHealed in\n",
 		"Rank\tName\tTaken\tTaken per sec\tPercent\tMelee taken\tSpell taken\tHits taken\tMisses\tParries\tDodges\tRipostes\tBlocks\tDeaths\n",
 	};
@@ -136,8 +136,8 @@ std::string Share_Table (const fight_t &fight, meter_mode_t mode)
 		switch (mode)
 		{
 		case MODE_DAMAGE:
-			snprintf(buf, sizeof(buf), "%d\t%s\t%lld\t%.0f\t%.1f\t%lld\t%lld\t%lld\t%lld\t%d\t%d\t%s\n", i + 1, row.name.c_str(),
-				(long long)row.total, row.per_second, row.share * 100, (long long)person.dmg_melee, (long long)person.dmg_nuke,
+			snprintf(buf, sizeof(buf), "%d\t%s\t%lld\t%.0f\t%.0f\t%.1f\t%lld\t%lld\t%lld\t%lld\t%d\t%d\t%s\n", i + 1, row.name.c_str(),
+				(long long)row.total, row.own_per_second, row.per_second, row.share * 100, (long long)person.dmg_melee, (long long)person.dmg_nuke,
 				(long long)person.dmg_dot, (long long)person.dmg_ds, person.crits, person.max_hit, person.max_hit_with.c_str());
 			break;
 		case MODE_HEALING:

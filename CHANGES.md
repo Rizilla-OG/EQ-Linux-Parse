@@ -14,6 +14,7 @@ Each heading is a release, and matches its tag on GitHub
   - A warning as long as the timer, or longer, is skipped instead of firing at the start.
   - Priority: a line drops less urgent speech still waiting and cuts off a less urgent line being said; lines as urgent or more wait their turn. Before, priority 1 cut off everything, even another priority 1, and nothing else was dropped.
   - EQLogParser "Fast Countdown" timers import as timers instead of being dropped.
+- DPS and SDPS, as EQLogParser names them: the Damage table's **DPS** is now over each player's own time (first hit to last; combined fights 6 s or less apart count as one stretch; hover it to see the time) and the new **SDPS** is over the whole fight (what DPS was before). The overlay shows SDPS unless **Overlay > DPS over each player's own time** is ticked (also Settings > Overlay). Copy table has both columns. Fight history keeps each player's first and last hit from now on; older fights show SDPS for both.
 
 ## v0.2.2 (beta), 2026-12-07
 

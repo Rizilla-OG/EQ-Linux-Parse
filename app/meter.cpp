@@ -214,7 +214,17 @@ void Meter_Rows (const fight_t &fight, meter_mode_t mode, std::vector<meter_row_
 		}
 		if (value <= 0)
 			continue;
-		rows->push_back({ name, value, (double)value / fight.Seconds(), 0 });
+		meter_row_t row;
+		row.name = name;
+		row.total = value;
+		row.per_second = (double)value / fight.Seconds();
+		row.own_per_second = row.per_second;
+		if (mode == MODE_DAMAGE)
+		{
+			row.own_seconds = std::max(1, Fight_DamageSeconds(person));
+			row.own_per_second = (double)value / row.own_seconds;
+		}
+		rows->push_back(row);
 		sum += value;
 	}
 

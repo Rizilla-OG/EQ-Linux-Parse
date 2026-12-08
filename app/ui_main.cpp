@@ -393,14 +393,15 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 	static std::vector<meter_row_t> rows;
 	Meter_Rows(fight, mode, &rows);
 
-	static const char *const headers[NUM_MODES][7] = {
-		{ "Total", "DPS", "%", "Melee", "Spell/DoT", "DS", "Max hit" },
-		{ "Healed", "HPS", "%", "Overheal", "OH %", "Top heal", nullptr },
-		{ "Taken", "Melee", "Spell", "Hits", "Avoid %", "Healed in", "Deaths" },
+	// eqlp: DPS over each player's own damage time, SDPS over the whole fight (EQLogParser's names)
+	static const char *const headers[NUM_MODES][8] = {
+		{ "Total", "DPS", "SDPS", "%", "Melee", "Spell/DoT", "DS", "Max hit" },
+		{ "Healed", "HPS", "%", "Overheal", "OH %", "Top heal", nullptr, nullptr },
+		{ "Taken", "Melee", "Spell", "Hits", "Avoid %", "Healed in", "Deaths", nullptr },
 	};
 
 	int columns = 2;
-	while (columns < 9 && headers[mode][columns - 2])
+	while (columns < 10 && headers[mode][columns - 2])
 		columns++;
 
 	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp;
@@ -482,7 +483,14 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)row.total));
 			NextCell(pad);
+			ImGui::TextUnformatted(Fmt_Num(row.own_per_second));
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("DPS over %s's own time: %d:%02d from first to last hit\n(fights 6 s or less apart count as one)",
+					row.name.c_str(), row.own_seconds / 60, row.own_seconds % 60);
+			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num(row.per_second));
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("SDPS: DPS over the whole fight");
 			NextCell(pad);
 			ImGui::Text("%.1f", row.share * 100);
 			NextCell(pad);
@@ -894,6 +902,7 @@ void MenuBar (bool *quit)
 		ImGui::TextDisabled("  locked: clicks go through to the game");
 		static const char *const modes[] = { "Damage", "Healing", "Tanking" };
 		ImGui::Combo("Meter", &cfg.overlay_mode, modes, NUM_MODES);
+		ImGui::MenuItem("DPS over each player's own time", nullptr, &cfg.overlay_own_dps);
 		ImGui::SliderInt("Rows", &cfg.overlay_rows, 3, 40);
 		ImGui::SliderFloat("Background", &cfg.overlay_opacity, 0.0f, 1.0f, "%.2f");
 		ImGui::EndMenu();

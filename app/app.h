@@ -94,6 +94,7 @@ struct config_t
 	bool presence_zone = true;  // show the zone
 	bool presence_fight = true;  // show the fight and your DPS while fighting
 	bool class_icons = false;  // with class_tags: the class picture beside "SHM" (main table still, overlay animated)
+	bool overlay_own_dps = false;  // overlay damage: DPS over each player's own time instead of the whole fight (SDPS)
 };
 
 extern config_t cfg;
@@ -177,7 +178,9 @@ struct meter_row_t
 {
 	std::string name;
 	int64_t total = 0;
-	double per_second = 0;
+	double per_second = 0;  // over the whole fight (SDPS)
+	double own_per_second = 0;  // damage: over their own damage time (DPS); other modes: per_second
+	int own_seconds = 0;  // damage: that time
 	double share = 0;  // 0..1 of the fight's total for this mode
 };
 

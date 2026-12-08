@@ -122,6 +122,13 @@ void Overlay ()
 	static const char *const modes[] = { "Damage", "Healing", "Tanking" };
 	ImGui::SetNextItemWidth(200);
 	changed |= ImGui::Combo("Shows", &cfg.overlay_mode, modes, NUM_MODES);
+	ImGui::TextUnformatted("Damage DPS over:");
+	ImGui::SameLine();
+	int own = cfg.overlay_own_dps ? 1 : 0;
+	changed |= ImGui::RadioButton("the whole fight (SDPS)", &own, 0);
+	ImGui::SameLine();
+	changed |= ImGui::RadioButton("each player's own time (DPS)", &own, 1);
+	cfg.overlay_own_dps = own != 0;
 	ImGui::SetNextItemWidth(200);
 	ImGui::SliderInt("Rows", &cfg.overlay_rows, 3, 40);
 	SaveWhenDone();

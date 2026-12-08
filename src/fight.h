@@ -35,8 +35,12 @@ const int MELEE_GAP = 6;
 struct combatant_t
 {
 	bool is_npc = false;
-	time_t first_active = 0;  // first damage or heal out, for personal DPS
+	time_t first_active = 0;  // first damage or heal out
 	time_t last_active = 0;
+	// eqlp: their own damage time, for DPS over the time they fought (EQLogParser's DPS; the fight's whole length gives SDPS)
+	time_t first_damage = 0;  // first and last damage out in this fight
+	time_t last_damage = 0;
+	std::vector<std::pair<time_t, time_t>> damage_spans;  // (not saved) combined fights: each one's first..last damage, joined when 6 s or less apart
 
 	// damage out, by kind
 	int64_t dmg_melee = 0;
@@ -90,6 +94,10 @@ struct fight_t
 	int Seconds () const { return active_seconds > 0 ? active_seconds : (int)(end - start) + 1; }
 	static int64_t DamageOut (const combatant_t &person) { return person.dmg_melee + person.dmg_nuke + person.dmg_dot + person.dmg_ds; }
 };
+
+// seconds a person spent doing damage: first to last hit in each fight, fights
+// 6 s or less apart counted as one stretch (EQLogParser's rule); 0 = none
+int Fight_DamageSeconds (const combatant_t &person);
 
 // is this a player name? One capitalised word, no pet "`s" tail, and not
 // a single-word NPC the log has shown to be one

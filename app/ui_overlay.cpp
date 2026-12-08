@@ -138,7 +138,8 @@ void UI_Overlay (const session_t *session, view_t *view)
 			snprintf(rank, sizeof(rank), "%d. ", i + 1);
 			const char *tag = cfg.class_tags ? Class_Short(Class_Of(row.name)) : "";
 			snprintf(text, sizeof(text), "%s", row.name.c_str());
-			snprintf(value, sizeof(value), "%s  %s  %.0f%%", Fmt_Num(row.per_second), Fmt_Num((double)row.total), row.share * 100);
+			double rate = cfg.overlay_own_dps ? row.own_per_second : row.per_second;
+			snprintf(value, sizeof(value), "%s  %s  %.0f%%", Fmt_Num(rate), Fmt_Num((double)row.total), row.share * 100);
 			float value_width = ImGui::CalcTextSize(value).x;
 
 			// dark shadow under the text so it reads on any bar or game background

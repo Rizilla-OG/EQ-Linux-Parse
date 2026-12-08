@@ -5,6 +5,7 @@
 #include "files.h"
 
 #include <algorithm>
+#include <numeric>
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -179,6 +180,9 @@ void AddDamage (fight_t &fight, const log_event_t *event, const std::string &sou
 																		: "unknown";
 		AddAbility(s.damage_by, Damage_AbilityKey(what, (damage_kind_t)event->miss), event->amount, crit);
 		MarkActive(s, event->when);
+		if (!s.first_damage)
+			s.first_damage = event->when;
+		s.last_damage = std::max(s.last_damage, event->when);
 	}
 
 	combatant_t &t = Person(fight, target);
@@ -204,9 +208,40 @@ void AddMap (std::unordered_map<std::string, ability_stats_t> &dst, const std::u
 	}
 }
 
+// a damage stretch into a sorted list, joined with any it comes within 6 s of
+const int DAMAGE_GAP = 6;
+void AddSpan (std::vector<std::pair<time_t, time_t>> &spans, time_t first, time_t last)
+{
+	spans.push_back({ first, last });
+	std::sort(spans.begin(), spans.end());
+	std::vector<std::pair<time_t, time_t>> joined;
+	for (const auto &span : spans)
+	{
+		if (!joined.empty() && span.first <= joined.back().second + DAMAGE_GAP)
+			joined.back().second = std::max(joined.back().second, span.second);
+		else
+			joined.push_back(span);
+	}
+	spans.swap(joined);
+}
+
 // adds every number in src into dst; `tag` marks the source in ability names
 void AddCombatant (combatant_t &dst, const combatant_t &src, const std::string &tag)
 {
+	// eqlp: damage stretches: what dst had (one fight's first..last if it was never combined), then src's
+	if (dst.damage_spans.empty() && dst.first_damage)
+		dst.damage_spans.push_back({ dst.first_damage, dst.last_damage });
+	if (!src.damage_spans.empty())
+	{
+		for (const auto &span : src.damage_spans)
+			AddSpan(dst.damage_spans, span.first, span.second);
+	}
+	else if (src.first_damage)
+		AddSpan(dst.damage_spans, src.first_damage, src.last_damage);
+	if (src.first_damage && (!dst.first_damage || src.first_damage < dst.first_damage))
+		dst.first_damage = src.first_damage;
+	dst.last_damage = std::max(dst.last_damage, src.last_damage);
+
 	if (src.first_active && (!dst.first_active || src.first_active < dst.first_active))
 		dst.first_active = src.first_active;
 	if (src.last_active > dst.last_active)
@@ -724,4 +759,12 @@ fight_t Fight_Merge (const std::vector<const fight_t *> &fights)
 	active += (int)(run_end - run_start) + 1;
 	out.active_seconds = active;
 	return out;
+}
+
+int Fight_DamageSeconds (const combatant_t &person)
+{
+	if (person.damage_spans.empty())
+		return person.first_damage ? (int)(person.last_damage - person.first_damage) + 1 : 0;
+	return std::accumulate(person.damage_spans.begin(), person.damage_spans.end(), 0, [] (int seconds, const auto &span)
+		{ return seconds + (int)(span.second - span.first) + 1; });
 }

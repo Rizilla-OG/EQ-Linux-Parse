@@ -1877,6 +1877,8 @@ void TestHistory ()
 	p.melee_seconds = 50;
 	p.too_far = 4;
 	p.no_sight = 1;
+	p.first_damage = 1010;
+	p.last_damage = 1029;
 	p.damage_by["slash"] = { 600, 10, 2, 90 };
 	a.people["Big Boss"].is_npc = true;
 
@@ -1900,6 +1902,7 @@ void TestHistory ()
 	CHECK_EQ(b.people["Bob"].melee_seconds, 50);
 	CHECK_EQ(b.people["Bob"].too_far, 4);
 	CHECK_EQ(b.people["Bob"].no_sight, 1);
+	CHECK(b.people["Bob"].first_damage == 1010 && b.people["Bob"].last_damage == 1029);
 	CHECK(b.people["Big Boss"].is_npc);
 	CHECK(Fight_Read(f, &b));
 	CHECK(!Fight_Read(f, &b));
@@ -1913,6 +1916,24 @@ void TestHistory ()
 	std::vector<const fight_t *> two = { &a, &c };
 	fight_t both = Fight_Merge(two);
 	CHECK_EQ(both.Seconds(), 90);
+
+	// DPS over their own time: Bob hit from 1010 to 1029 (20 s) in a 60 s fight
+	CHECK_EQ(Fight_DamageSeconds(a.people["Bob"]), 20);
+	std::vector<meter_row_t> rows;
+	Meter_Rows(a, MODE_DAMAGE, &rows);
+	CHECK(rows.size() == 1 && rows[0].own_seconds == 20 && rows[0].own_per_second == 30.0 && rows[0].per_second == 10.0);
+	// combined: two stretches 10 min apart add up (20 + 20); 6 s or less apart they're one stretch
+	c.people["Bob"].first_damage = 1610;
+	c.people["Bob"].last_damage = 1629;
+	CHECK_EQ(Fight_DamageSeconds(Fight_Merge(two).people["Bob"]), 40);
+	fight_t close = c;
+	close.people["Bob"].first_damage = 1035;  // 6 s after 1029
+	close.people["Bob"].last_damage = 1040;
+	fight_t later = c;
+	later.people["Bob"].first_damage = 1047;  // 7 s after 1040
+	later.people["Bob"].last_damage = 1047;
+	std::vector<const fight_t *> three = { &a, &close, &later };
+	CHECK_EQ(Fight_DamageSeconds(Fight_Merge(three).people["Bob"]), 31 + 1);
 	CHECK_EQ(both.people["Bob"].dmg_melee, 1200);
 	// overlapping fights (adds) count their shared time once
 	fight_t add = a;

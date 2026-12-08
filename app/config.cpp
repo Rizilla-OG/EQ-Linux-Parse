@@ -190,6 +190,7 @@ const cfg_key_t cfg_keys[] = {
 	{ "class_colors", 'b', &cfg.class_colors },
 	{ "class_tags", 'b', &cfg.class_tags },
 	{ "class_icons", 'b', &cfg.class_icons },
+	{ "overlay_own_dps", 'b', &cfg.overlay_own_dps },
 	{ "target_timers", 'b', &cfg.target_timers },
 	{ "target_warn_seconds", 'i', &cfg.target_warn_seconds },
 	{ "buff_warn_seconds", 'i', &cfg.buff_warn_seconds },
