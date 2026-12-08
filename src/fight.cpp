@@ -181,6 +181,18 @@ void AddDamage (fight_t &fight, const log_event_t *event, const std::string &sou
 																		: "unknown";
 		AddAbility(s.damage_by, Damage_AbilityKey(what, (damage_kind_t)event->miss), event->amount, crit);
 		MarkActive(s, event->when);
+		// eqlp: hits by tag; a riposte the other side struck through isn't a riposte (EQLogParser's rule)
+		uint16_t tags = event->flags;
+		if (tags & HIT_STRIKETHRU)
+			tags &= ~HIT_RIPOSTE;
+		for (int bit = 0; bit < NUM_HIT_TAGS; bit++)
+		{
+			if (tags & (1 << bit))
+			{
+				s.tag_hits[bit]++;
+				s.tag_damage[bit] += event->amount;
+			}
+		}
 		// eqlp: a Harm Touch, Mana Burn or Life Burn nuke landed (EQLogParser's specials, "Harm Touch XII" too)
 		if (event->type == EV_NUKE)
 		{
@@ -253,6 +265,11 @@ void AddCombatant (combatant_t &dst, const combatant_t &src, const std::string &
 	dst.last_damage = std::max(dst.last_damage, src.last_damage);
 	for (int special = 0; special < NUM_SPECIALS; special++)
 		dst.specials[special] += src.specials[special];
+	for (int bit = 0; bit < NUM_HIT_TAGS; bit++)
+	{
+		dst.tag_hits[bit] += src.tag_hits[bit];
+		dst.tag_damage[bit] += src.tag_damage[bit];
+	}
 
 	if (src.first_active && (!dst.first_active || src.first_active < dst.first_active))
 		dst.first_active = src.first_active;
@@ -791,4 +808,11 @@ const char *Fight_SpecialName (int special)
 {
 	static const char *const names[NUM_SPECIALS] = { "Harm Touch", "Mana Burn", "Life Burn" };
 	return special >= 0 && special < NUM_SPECIALS ? names[special] : "";
+}
+
+const char *Fight_TagName (int bit)
+{
+	static const char *const names[NUM_HIT_TAGS] = { "Crit", "Riposte", "Flurry", "Rampage", "Lucky", "Twincast", "Finishing Blow",
+		"Double Bow Shot", "Headshot", "Assassinate", "Slay", "Strikethrough", "Wild Rampage" };
+	return bit >= 0 && bit < NUM_HIT_TAGS ? names[bit] : "";
 }

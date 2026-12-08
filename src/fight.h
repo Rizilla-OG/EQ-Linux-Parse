@@ -32,6 +32,8 @@ struct ability_stats_t
 // gaps between swings up to this long are still "in melee" (slow weapons, hasted or not)
 const int MELEE_GAP = 6;
 
+const int NUM_HIT_TAGS = 13;  // HIT_CRIT .. HIT_WILDRAMPAGE
+
 struct combatant_t
 {
 	bool is_npc = false;
@@ -70,7 +72,10 @@ struct combatant_t
 	int64_t heal_in = 0;
 
 	int32_t deaths = 0;
-	int32_t specials[3] = {};  // special_t: their Harm Touch, Mana Burn, Life Burn landed (EQLogParser marks them)
+	int32_t specials[3] = {};
+	// eqlp: hits by tag ("(Riposte)", "(Flurry)", "(Double Bow Shot)"...), index = HIT_* bit number, as EQLogParser counts them
+	int32_t tag_hits[NUM_HIT_TAGS] = {};
+	int64_t tag_damage[NUM_HIT_TAGS] = {};  // special_t: their Harm Touch, Mana Burn, Life Burn landed (EQLogParser marks them)
 
 	std::unordered_map<std::string, ability_stats_t> damage_by;  // Damage_AbilityKey(spell/verb, kind) -> totals
 	std::unordered_map<std::string, ability_stats_t> heals_by;
@@ -95,6 +100,9 @@ struct fight_t
 	int Seconds () const { return active_seconds > 0 ? active_seconds : (int)(end - start) + 1; }
 	static int64_t DamageOut (const combatant_t &person) { return person.dmg_melee + person.dmg_nuke + person.dmg_dot + person.dmg_ds; }
 };
+
+// "Riposte", "Flurry"...: the tag for HIT_* bit number `bit`
+const char *Fight_TagName (int bit);
 
 // the big once-in-a-while spells EQLogParser marks on a player (combatant_t::specials)
 enum special_t

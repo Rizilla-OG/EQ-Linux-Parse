@@ -83,6 +83,15 @@ bool ReadPerson (char **fields, int field_count, fight_t *fight)
 		for (int special = 0; special < NUM_SPECIALS; special++)
 			person.specials[special] = atoi(fields[at++]);
 	}
+	// and hits and damage by tag
+	if (field_count >= PERSON_FIELDS + 5 + NUM_SPECIALS + 2 * NUM_HIT_TAGS)
+	{
+		for (int bit = 0; bit < NUM_HIT_TAGS; bit++)
+		{
+			person.tag_hits[bit] = atoi(fields[at++]);
+			person.tag_damage[bit] = atoll(fields[at++]);
+		}
+	}
 	return true;
 }
 
@@ -118,6 +127,8 @@ void Fight_Write (FILE *file, const fight_t &fight)
 			(long long)person.first_damage, (long long)person.last_damage);
 		for (int special = 0; special < NUM_SPECIALS; special++)
 			fprintf(file, "\t%d", person.specials[special]);
+		for (int bit = 0; bit < NUM_HIT_TAGS; bit++)
+			fprintf(file, "\t%d\t%lld", person.tag_hits[bit], (long long)person.tag_damage[bit]);
 		fprintf(file, "\n");
 		WriteAbilities(file, 'D', name, person.damage_by);
 		WriteAbilities(file, 'H', name, person.heals_by);
@@ -132,13 +143,13 @@ bool Fight_Read (FILE *file, fight_t *fight)
 {
 	*fight = fight_t();
 	char line[2048];
-	char *fields[40];
+	char *fields[80];
 	bool started = false;  // inside a block
 	bool broken = false;  // that block had a bad line
 	while (fgets(line, sizeof(line), file))
 	{
 		line[strcspn(line, "\r\n")] = 0;
-		int field_count = SplitTabs(line, fields, 40);
+		int field_count = SplitTabs(line, fields, 80);
 		switch (line[0])
 		{
 		case 'F':

@@ -17,6 +17,7 @@ Each heading is a release, and matches its tag on GitHub
 - DPS and SDPS, as EQLogParser names them: the Damage table's **DPS** is now over each player's own time (first hit to last; combined fights 6 s or less apart count as one stretch; hover it to see the time) and the new **SDPS** is over the whole fight (what DPS was before). The overlay shows SDPS unless **Overlay > DPS over each player's own time** is ticked (also Settings > Overlay). Copy table has both columns. Fight history keeps each player's first and last hit from now on; older fights show SDPS for both.
 - NPCs tab: click a mob for **Your spells by resist type**: your (and your pets') spells of each type that landed on it ("for 512 points of fire damage") and the ones it resisted (the spell's type from the game's spell file), with a resist %. Same idea as EQLogParser's spell resist stats.
 - Damage table: **HT**, **MB** or **LB** after a player's name for each Harm Touch, Mana Burn or Life Burn they landed (hover for counts), as EQLogParser marks them. Kept in fight history too.
+- Hits by tag: click a player for their Riposte, Flurry, Rampage, Double Bow Shot, Headshot, Assassinate, Slay, Lucky, Twincast, Finishing Blow and Strikethrough counts (hover for the damage and share), as EQLogParser counts them; a riposte that was struck through isn't counted as one. Kept in fight history.
 
 ## v0.2.2 (beta), 2026-12-07
 

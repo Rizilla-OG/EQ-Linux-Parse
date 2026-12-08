@@ -667,6 +667,24 @@ void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 			ImGui::SameLine(0, 20);
 			ImGui::TextColored(color_warn, "too far %d, can't see %d", person.too_far, person.no_sight);
 		}
+
+		// eqlp: hits by tag (crits are in the table): "Riposte 12  Flurry 40  Double Bow Shot 200"
+		int all_hits = std::max(1, std::accumulate(sorted.begin(), sorted.end(), 0, [] (int count, const auto &ability)
+									   { return count + ability.second.count; }));
+		bool first_tag = true;
+		for (int bit = 1; bit < NUM_HIT_TAGS; bit++)
+		{
+			if (!person.tag_hits[bit])
+				continue;
+			if (!first_tag)
+				ImGui::SameLine(0, 16);
+			first_tag = false;
+			ImGui::TextColored(color_dim, "%s %d", Fight_TagName(bit), person.tag_hits[bit]);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s: %d hits (%.1f%% of their hits), %s damage (%.1f%%)", Fight_TagName(bit), person.tag_hits[bit],
+					100.0 * person.tag_hits[bit] / all_hits, Fmt_Num((double)person.tag_damage[bit]),
+					sum > 0 ? 100.0 * person.tag_damage[bit] / sum : 0.0);
+		}
 	}
 	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp;
 	if (!ImGui::BeginTable("abilities", 7, flags))

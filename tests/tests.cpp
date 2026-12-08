@@ -335,6 +335,9 @@ void TestDamageKinds ()
 		"Pellwick punches a test rat for 10 points of damage.",
 		"Pellwick hit a test rat for 4000 points of magic damage by Harm Touch XII.",
 		"Pellwick hit a test rat for 900 points of magic damage by Mana Burn.",
+		"Pellwick kicks a test rat for 20 points of damage. (Riposte)",
+		"Pellwick kicks a test rat for 30 points of damage. (Riposte Strikethrough)",
+		"Pellwick punches a test rat for 40 points of damage. (Critical Flurry)",
 	};
 	for (const char *line : lines)
 	{
@@ -345,8 +348,12 @@ void TestDamageKinds ()
 	if (!log->open.empty())
 	{
 		const auto &abilities = log->open[0].people["Pellwick"].damage_by;
-		CHECK_EQ(abilities.size(), (size_t)5);
+		CHECK_EQ(abilities.size(), (size_t)6);
 		const combatant_t &pellwick = log->open[0].people["Pellwick"];
+		// hits by tag: a struck-through riposte isn't a riposte
+		CHECK(pellwick.tag_hits[1] == 1 && pellwick.tag_damage[1] == 20);  // Riposte
+		CHECK(pellwick.tag_hits[11] == 1 && pellwick.tag_hits[2] == 1 && pellwick.tag_damage[2] == 40);  // Strikethrough, Flurry
+		CHECK_EQ(std::string(Fight_TagName(7)), "Double Bow Shot");
 		CHECK(pellwick.specials[SPECIAL_HARM_TOUCH] == 1 && pellwick.specials[SPECIAL_MANA_BURN] == 1 && pellwick.specials[SPECIAL_LIFE_BURN] == 0);
 		// the resist type rides along into the event records
 		int poison = 0, magic = 0;
@@ -1896,6 +1903,8 @@ void TestHistory ()
 	p.first_damage = 1010;
 	p.last_damage = 1029;
 	p.specials[SPECIAL_LIFE_BURN] = 2;
+	p.tag_hits[12] = 5;
+	p.tag_damage[12] = 777;
 	p.damage_by["slash"] = { 600, 10, 2, 90 };
 	a.people["Big Boss"].is_npc = true;
 
@@ -1921,6 +1930,7 @@ void TestHistory ()
 	CHECK_EQ(b.people["Bob"].no_sight, 1);
 	CHECK(b.people["Bob"].first_damage == 1010 && b.people["Bob"].last_damage == 1029);
 	CHECK_EQ(b.people["Bob"].specials[SPECIAL_LIFE_BURN], 2);
+	CHECK(b.people["Bob"].tag_hits[12] == 5 && b.people["Bob"].tag_damage[12] == 777);
 	CHECK(b.people["Big Boss"].is_npc);
 	CHECK(Fight_Read(f, &b));
 	CHECK(!Fight_Read(f, &b));
