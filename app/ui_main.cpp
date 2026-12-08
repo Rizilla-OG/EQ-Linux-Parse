@@ -685,6 +685,52 @@ void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 					100.0 * person.tag_hits[bit] / all_hits, Fmt_Num((double)person.tag_damage[bit]),
 					sum > 0 ? 100.0 * person.tag_damage[bit] / sum : 0.0);
 		}
+
+		// eqlp: their disciplines: times started, and their DPS while each was up against the rest of the fight
+		struct disc_total_t
+		{
+			std::vector<time_t> starts;
+			int seconds = 0;
+			int64_t damage = 0;
+		};
+		std::map<std::string, disc_total_t> discs;
+		for (const disc_use_t &use : Discs_InFight(session, view))
+		{
+			if (use.player != view->person)
+				continue;
+			disc_total_t &total = discs[use.disc];
+			total.starts.push_back(use.start);
+			total.seconds += Discs_SecondsInFight(use, view->fight);
+			total.damage += use.damage;
+		}
+		int64_t all_damage = fight_t::DamageOut(person);
+		for (auto &[disc, total] : discs)
+		{
+			std::string when;
+			for (time_t start : total.starts)
+			{
+				long at = (long)(start - view->fight.start);
+				char clock[24];
+				snprintf(clock, sizeof(clock), "%s%s%ld:%02ld", when.empty() ? "" : ", ", at < 0 ? "-" : "", labs(at) / 60, labs(at) % 60);
+				when += clock;
+			}
+			double during = (double)total.damage / std::max(1, total.seconds);
+			int rest_seconds = view->fight.Seconds() - total.seconds;
+			double rest = rest_seconds > 0 ? (double)(all_damage - total.damage) / rest_seconds : 0;
+			std::string name = disc;
+			size_t cut = name.rfind(" Discipline");
+			if (cut != std::string::npos)
+				name.erase(cut);
+			ImGui::TextColored(ImVec4(0.55f, 0.85f, 0.55f, 1.0f), "%s x%d (%s)", name.c_str(), (int)total.starts.size(), when.c_str());
+			ImGui::SameLine(0, 12);
+			if (rest_seconds > 0)
+				ImGui::TextColored(color_dim, "%s DPS while up, %s the rest", Fmt_Num(during), Fmt_Num(rest));
+			else
+				ImGui::TextColored(color_dim, "%s DPS while up", Fmt_Num(during));
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s: up %d s of the fight, %s damage then\n(started at: %s; a minus time is before the fight started)\nHow long it lasts comes from the game's spell file.",
+					disc.c_str(), total.seconds, Fmt_Num((double)total.damage), when.c_str());
+		}
 	}
 	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp;
 	if (!ImGui::BeginTable("abilities", 7, flags))

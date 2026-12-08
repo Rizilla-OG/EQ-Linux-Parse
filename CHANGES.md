@@ -18,6 +18,7 @@ Each heading is a release, and matches its tag on GitHub
 - NPCs tab: click a mob for **Your spells by resist type**: your (and your pets') spells of each type that landed on it ("for 512 points of fire damage") and the ones it resisted (the spell's type from the game's spell file), with a resist %. Same idea as EQLogParser's spell resist stats.
 - Damage table: **HT**, **MB** or **LB** after a player's name for each Harm Touch, Mana Burn or Life Burn they landed (hover for counts), as EQLogParser marks them. Kept in fight history too.
 - Hits by tag: click a player for their Riposte, Flurry, Rampage, Double Bow Shot, Headshot, Assassinate, Slay, Lucky, Twincast, Finishing Blow and Strikethrough counts (hover for the damage and share), as EQLogParser counts them; a riposte that was struck through isn't counted as one. Kept in fight history.
+- Disciplines: everyone's ("Bob activates Innerflame Discipline."), with how long each lasts from the game's spell file. Click a player for each disc they used, when, and their DPS while it was up against the rest of the fight. Casts tab: a **Disciplines** box lists everyone's for the fight. Charts: the picked player's discs show as green bands on the DPS chart. A disc started just before the pull still counts for its part inside it.
 
 ## v0.2.2 (beta), 2026-12-07
 

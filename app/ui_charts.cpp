@@ -248,7 +248,8 @@ void PickColors (chart_t &chart)
 	}
 }
 
-void DrawChart (chart_t &chart)
+// bands: disciplines to shade behind the lines (one player's)
+void DrawChart (chart_t &chart, const std::vector<disc_use_t> &bands)
 {
 	ImVec2 origin = ImGui::GetCursorScreenPos();
 	ImVec2 size(ImGui::GetContentRegionAvail().x, std::max(160.0f, ImGui::GetContentRegionAvail().y * 0.55f));
@@ -283,6 +284,29 @@ void DrawChart (chart_t &chart)
 		float clock_width = ImGui::CalcTextSize(clock).x;
 		float clock_x = std::min(x - clock_width / 2, plot_max.x - clock_width);  // keep the last one inside
 		draw->AddText(ImVec2(clock_x, plot_max.y + 3), label, clock);
+	}
+
+	// eqlp: the picked player's disciplines as shaded bands while each was up
+	for (size_t band = 0; band < bands.size(); band++)
+	{
+		const disc_use_t &use = bands[band];
+		float span = (float)std::max(1, chart.seconds - 1);
+		float from = std::max(0.0f, (float)(use.start - chart.start) / span);
+		float to = std::min(1.0f, (float)(use.end - chart.start) / span);
+		if (to <= from)
+			continue;
+		ImVec2 band_min(plot_min.x + plot_width * from, plot_min.y);
+		ImVec2 band_max(plot_min.x + plot_width * to, plot_max.y);
+		draw->AddRectFilled(band_min, band_max, IM_COL32(90, 200, 110, 34));
+		draw->AddLine(ImVec2(band_min.x, plot_min.y), ImVec2(band_min.x, plot_max.y), IM_COL32(90, 200, 110, 140));
+		std::string name = use.disc;
+		size_t cut = name.rfind(" Discipline");
+		if (cut != std::string::npos)
+			name.erase(cut);
+		float row = (float)(band % 3) * ImGui::GetTextLineHeight();  // stagger labels that would sit on each other
+		draw->PushClipRect(band_min, band_max, true);
+		draw->AddText(ImVec2(band_min.x + 3, plot_min.y + 2 + row), IM_COL32(150, 230, 160, 230), name.c_str());
+		draw->PopClipRect();
 	}
 
 	// the lines
@@ -431,7 +455,18 @@ void UI_Charts (const session_t *session, view_t *view)
 		BuildHitSizes(session, view, who, &sizes);
 	}
 
-	DrawChart(chart);
+	// the picked player's disciplines (you when nobody is picked)
+	static std::vector<disc_use_t> bands;
+	bands.clear();
+	const std::vector<disc_use_t> &uses = Discs_InFight(session, view);
+	std::copy_if(uses.begin(), uses.end(), std::back_inserter(bands), [&] (const disc_use_t &use)
+		{ return use.player == who; });
+	if (!bands.empty())
+	{
+		ImGui::SameLine(0, 20);
+		ImGui::TextColored(ImVec4(0.55f, 0.85f, 0.6f, 1.0f), "green bands: %s's disciplines", who.c_str());
+	}
+	DrawChart(chart, bands);
 	ImGui::Separator();
 	DrawHitSizes(sizes);
 }

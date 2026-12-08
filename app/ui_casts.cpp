@@ -70,6 +70,76 @@ void BuildCasts (const session_t *session, const view_t *view, casts_t *casts)
 		[&] (const std::string &a, const std::string &b)
 		{ return casts->by_spell[a] > casts->by_spell[b]; });
 }
+// eqlp: everyone's disciplines in the fight: times started, how long they were up, and their DPS
+// then against the rest of the fight
+void DiscTable (const session_t *session, view_t *view)
+{
+	struct disc_row_t
+	{
+		std::string player, disc;
+		std::vector<time_t> starts;
+		int seconds = 0;
+		int64_t damage = 0;
+	};
+	std::map<std::pair<std::string, std::string>, disc_row_t> rows;
+	for (const disc_use_t &use : Discs_InFight(session, view))
+	{
+		disc_row_t &row = rows[{ use.player, use.disc }];
+		row.player = use.player;
+		row.disc = use.disc;
+		row.starts.push_back(use.start);
+		row.seconds += Discs_SecondsInFight(use, view->fight);
+		row.damage += use.damage;
+	}
+	ImGui::TextDisabled("%zu used. How long each lasts comes from the game's spell file; click a name to pick them.", rows.size());
+	if (rows.empty())
+		return;
+	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp;
+	if (!ImGui::BeginTable("discs", 7, flags, ImVec2(0, ImGui::GetContentRegionAvail().y)))
+		return;
+	ImGui::TableSetupScrollFreeze(0, 1);
+	ImGui::TableSetupColumn("Player", ImGuiTableColumnFlags_WidthStretch, 1.5f);
+	ImGui::TableSetupColumn("Discipline", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+	ImGui::TableSetupColumn("Times");
+	ImGui::TableSetupColumn("Started");
+	ImGui::TableSetupColumn("Up");
+	ImGui::TableSetupColumn("DPS while up");
+	ImGui::TableSetupColumn("DPS the rest");
+	ImGui::TableHeadersRow();
+	for (auto &[key, row] : rows)
+	{
+		auto person = view->fight.people.find(row.player);
+		int64_t all_damage = person != view->fight.people.end() ? fight_t::DamageOut(person->second) : 0;
+		int rest_seconds = view->fight.Seconds() - row.seconds;
+		std::string when;
+		for (time_t start : row.starts)
+		{
+			long at = (long)(start - view->fight.start);
+			char clock[24];
+			snprintf(clock, sizeof(clock), "%s%s%ld:%02ld", when.empty() ? "" : ", ", at < 0 ? "-" : "", labs(at) / 60, labs(at) % 60);
+			when += clock;
+		}
+		ImGui::TableNextRow();
+		ImGui::TableNextColumn();
+		const char *tag = Class_Short(Class_Of(row.player));
+		std::string label = (tag[0] ? std::string(tag) + "  " : std::string()) + row.player + "##" + row.disc;
+		if (ImGui::Selectable(label.c_str(), view->person == row.player, ImGuiSelectableFlags_SpanAllColumns))
+			view->person = row.player;
+		ImGui::TableNextColumn();
+		ImGui::TextUnformatted(row.disc.c_str());
+		ImGui::TableNextColumn();
+		ImGui::Text("%d", (int)row.starts.size());
+		ImGui::TableNextColumn();
+		ImGui::TextUnformatted(when.c_str());
+		ImGui::TableNextColumn();
+		ImGui::Text("%d:%02d", row.seconds / 60, row.seconds % 60);
+		ImGui::TableNextColumn();
+		ImGui::TextUnformatted(row.damage > 0 ? Fmt_Num((double)row.damage / std::max(1, row.seconds)) : "-");
+		ImGui::TableNextColumn();
+		ImGui::TextUnformatted(rest_seconds > 0 && all_damage > 0 ? Fmt_Num((double)(all_damage - row.damage) / rest_seconds) : "-");
+	}
+	ImGui::EndTable();
+}
 }
 
 void UI_Casts (const session_t *session, view_t *view)
@@ -94,6 +164,16 @@ void UI_Casts (const session_t *session, view_t *view)
 		return;
 	}
 
+	static bool discs_only = false;
+	ImGui::Checkbox("Disciplines", &discs_only);
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("Everyone's disciplines (\"Bob activates Innerflame Discipline.\"): how often, how long they were up\nand the damage done meanwhile. EQLogParser counts them as casts too.");
+	ImGui::SameLine(0, 20);
+	if (discs_only)
+	{
+		DiscTable(session, view);
+		return;
+	}
 	ImGui::SetNextItemWidth(240);
 	ImGui::InputTextWithHint("##castfilter", "search spells", &filter);
 	ImGui::SameLine(0, 20);

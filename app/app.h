@@ -440,6 +440,23 @@ struct view_cache_t
 // live fight (at most once a second). A finished fight never changes.
 bool View_Stale (const session_t *session, const view_t *view, const std::string &key, view_cache_t *cache);  // an alerts overlay window ("" = the main one)
 
+// --- disciplines in a fight (app/discs.cpp)
+
+// one discipline someone started: up from start to end (cut at the fight's end)
+struct disc_use_t
+{
+	std::string player;
+	std::string disc;  // "Innerflame Discipline"
+	time_t start = 0;
+	time_t end = 0;
+	int64_t damage = 0;  // theirs (pets too) inside the fight while it was up
+};
+
+// every disc up during the shown fight (cached; rebuilt when the fight or records change)
+const std::vector<disc_use_t> &Discs_InFight (const session_t *session, const view_t *view);
+// the part of a use inside the fight, in seconds
+int Discs_SecondsInFight (const disc_use_t &use, const fight_t &fight);
+
 // --- player classes (app/classes.cpp)
 
 enum

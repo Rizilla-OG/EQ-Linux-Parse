@@ -2064,6 +2064,49 @@ void TestHistory ()
 	delete next_pull;
 }
 
+// disciplines: started before the pull still count for their part inside it, with the damage meanwhile
+void TestDiscs ()
+{
+	printf("discs\n");
+	Log_SetPlayer("Tester");
+	Buffs_Init(fixtures + "/eq/Logs/eqlog_Tester_testserver.txt");  // loads the spell file (Test Wolf lasts 2160 s)
+	std::string path = fixtures + "/../discs_test_log.txt";
+	FILE *file = fopen(path.c_str(), "w");
+	CHECK(file != nullptr);
+	if (!file)
+		return;
+	fputs("[Mon Dec 07 10:00:00 2026] Pellwick activates Test Wolf.\n"
+		  "[Mon Dec 07 10:00:00 2026] Pellwick activates Test Nuke.\n"
+		  "[Mon Dec 07 10:00:10 2026] Pellwick hits a test rat for 100 points of damage.\n"
+		  "[Mon Dec 07 10:00:13 2026] Pellwick hits a test rat for 50 points of damage.\n"
+		  "[Mon Dec 07 10:00:14 2026] a test rat has been slain by Pellwick!\n"
+		  "[Mon Dec 07 10:00:15 2026] Pellwick activates Test Wolf.\n",
+		file);  // after the fight: not in it
+	fclose(file);
+	session_t *session = new session_t();
+	CHECK(Session_Open(session, path.c_str(), ""));
+	Fight_Tick(&session->log, 0, true);
+	CHECK_EQ(session->log.done.size(), (size_t)1);
+	if (!session->log.done.empty())
+	{
+		view_t view = {};
+		view.fight = session->log.done[0];
+		const std::vector<disc_use_t> &uses = Discs_InFight(session, &view);
+		CHECK_EQ(uses.size(), (size_t)1);  // Test Nuke has no duration: not a disc
+		if (!uses.empty())
+		{
+			CHECK_EQ(uses[0].player, "Pellwick");
+			CHECK_EQ(uses[0].disc, "Test Wolf");
+			CHECK_EQ(uses[0].damage, (int64_t)150);
+			CHECK(uses[0].start < view.fight.start && uses[0].end == view.fight.end);
+			CHECK_EQ(Discs_SecondsInFight(uses[0], view.fight), view.fight.Seconds());
+		}
+	}
+	Session_Close(session);
+	delete session;
+	unlink(path.c_str());
+}
+
 // optional: a real log, melee total vs a plain text count
 void TestSample ()
 {
@@ -2147,6 +2190,7 @@ int main (int argc, char **argv)
 	TestBuffCasters();
 	TestShare();
 	TestHistory();
+	TestDiscs();
 	TestSample();
 
 	std::string cleanup = std::string("rm -r -- '") + dir + "'";

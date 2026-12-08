@@ -33,7 +33,7 @@ target_link_libraries(imgui PUBLIC SDL3::SDL3)
 add_executable(eq-linux-parse app/main.cpp app/config.cpp app/meter.cpp app/ui_main.cpp app/ui_overlay.cpp
 	app/alerts.cpp app/speech.cpp app/ui_triggers.cpp app/clickthrough.cpp app/share.cpp app/buffs.cpp app/classes.cpp app/class_icons.cpp app/history.cpp
 	app/ui_charts.cpp app/ui_timeline.cpp app/ui_logs.cpp app/ui_casts.cpp
-	app/ui_npcs.cpp app/ui_who.cpp app/ui_logview.cpp
+	app/ui_npcs.cpp app/discs.cpp app/ui_who.cpp app/ui_logview.cpp
 	app/ui_loot.cpp app/logarchive.cpp app/multichar.cpp
 	app/ui_fct.cpp app/webhook.cpp app/ui_spawns.cpp app/ui_exp.cpp app/report.cpp app/death_recap.cpp app/ui_bests.cpp app/recast.cpp app/ui_settings.cpp app/setup.cpp app/backup.cpp app/buffcheck.cpp app/tray.cpp app/single.cpp app/loot_helper.cpp app/ui_replay.cpp
 	app/discord_ipc.cpp app/discord_presence.cpp app/discord_voice.cpp app/ui_voice.cpp app/ui_records.cpp)
@@ -46,7 +46,7 @@ target_link_libraries(eqlp_dump eqlp_core)
 # tests: made-up data in tests/fixtures; `ctest` or ./build/eqlp_tests
 enable_testing()
 add_executable(eqlp_tests tests/tests.cpp app/config.cpp app/meter.cpp app/share.cpp
-	app/buffs.cpp app/classes.cpp app/history.cpp)
+	app/buffs.cpp app/classes.cpp app/history.cpp app/discs.cpp)
 target_include_directories(eqlp_tests PRIVATE app)
 # lets a build that isn't installed find its icon in the source tree
 target_compile_definitions(eq-linux-parse PRIVATE EQLP_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
