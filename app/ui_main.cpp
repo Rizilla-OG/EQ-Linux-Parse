@@ -456,11 +456,25 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 		if (self)
 			ImGui::PushStyleColor(ImGuiCol_Text, color_self);
 		const char *tag = cfg.class_tags ? Class_Short(Class_Of(row.name)) : "";
-		std::string label = tag[0] ? std::string(tag) + "  " + row.name + "##" + row.name : row.name;
+		// eqlp: Harm Touch, Mana Burn, Life Burn landed, marked after the name as EQLogParser marks them
+		std::string specials;
+		std::string specials_tip;
+		if (mode == MODE_DAMAGE)
+		{
+			for (int special = 0; special < NUM_SPECIALS; special++)
+			{
+				int times = person.specials[special];
+				if (!times)
+					continue;
+				specials += std::string("  ") + Fight_SpecialShort(special) + (times > 1 ? "x" + std::to_string(times) : "");
+				specials_tip += std::string("\n") + Fight_SpecialName(special) + " x" + std::to_string(times);
+			}
+		}
+		std::string label = (tag[0] ? std::string(tag) + "  " : std::string()) + row.name + specials + "##" + row.name;
 		if (ImGui::Selectable(label.c_str(), !whole && view->person == row.name, ImGuiSelectableFlags_SpanAllColumns))
 			view->person = row.name;
 		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("%s  (right-click to set class)", Class_Long(Class_Of(row.name)));
+			ImGui::SetTooltip("%s  (right-click to set class)%s", Class_Long(Class_Of(row.name)), specials_tip.c_str());
 		if (ImGui::BeginPopupContextItem())
 		{
 			ImGui::TextDisabled("%s is a...", row.name.c_str());

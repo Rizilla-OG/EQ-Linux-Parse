@@ -8,6 +8,7 @@
 
 #include "app.h"
 #include "damage_kind.h"
+#include "spells.h"
 #include "imgui.h"
 
 #include <algorithm>
@@ -42,7 +43,30 @@ struct npc_detail_t
 	std::map<std::string, spell_on_npc_t> spells;  // what hurt it
 	std::map<std::string, int> resisted;  // spell -> times
 	std::map<std::string, std::array<int, 3>> taunts;  // taunter -> results
+	// eqlp: your (and your pets') spells on it by resist type: landed, resisted (EQLogParser's spell resist stats)
+	int landed[NUM_RESISTS] = {};
+	int resisted_by[NUM_RESISTS] = {};
 };
+
+// you, or a pet of yours
+bool IsMine (const session_t *session, const std::string &name)
+{
+	if (name == Log_Player())
+		return true;
+	auto pet = session->log.pets.find(name);
+	return Fight_OwnerOf(name.c_str()) == Log_Player() || (pet != session->log.pets.end() && pet->second == Log_Player());
+}
+
+// a spell's resist type from the spell file ("" names and unknown spells: RESIST_UNKNOWN)
+int ResistOf (const std::string &spell)
+{
+	std::string lower = spell;
+	std::transform(lower.begin(), lower.end(), lower.begin(), [] (unsigned char c)
+		{ return (char)tolower(c); });
+	const spell_db_t &db = Spells_Db();
+	auto found = db.by_name.find(lower);
+	return found != db.by_name.end() && !found->second.empty() ? db.spells[found->second[0]].resist : RESIST_UNKNOWN;
+}
 
 bool IsDamage (uint8_t type)
 {
@@ -94,6 +118,8 @@ void BuildNpcs (const session_t *session, const view_t *view, std::vector<npc_ro
 				spell.count++;
 				spell.max = std::max(spell.max, record.amount);
 				spell.crits += (record.flags & HIT_CRIT) != 0;
+				if (record.type == EV_NUKE && record.resist != RESIST_UNKNOWN && record.resist < NUM_RESISTS && IsMine(session, source))
+					detail->landed[record.resist]++;
 			}
 		}
 		if (IsDamage(record.type) && source_npc)
@@ -104,7 +130,13 @@ void BuildNpcs (const session_t *session, const view_t *view, std::vector<npc_ro
 		{
 			row_for(target).resisted++;
 			if (target == picked)
+			{
 				detail->resisted[store.Name(record.spell)]++;
+				// eqlp: only your own spells' resists are in your log
+				int resist = ResistOf(store.Name(record.spell));
+				if (resist != RESIST_UNKNOWN && (source.empty() || IsMine(session, source)))
+					detail->resisted_by[resist]++;
+			}
 		}
 		if (record.type == EV_TAUNT && target_npc)
 		{
@@ -137,6 +169,8 @@ void UI_Npcs (const session_t *session, view_t *view)
 	static npc_detail_t detail;
 	static std::string picked;
 	static view_cache_t cache;
+	if (picked.empty() && !view->person.empty() && !Fight_IsPlayerName(view->person.c_str()))
+		picked = view->person;  // --person on a mob (screenshots)
 	std::string key = view->fight.name + "|" + std::to_string(view->fight.start) + "|" + std::to_string(view->fight.end) + "|" + picked;
 	if (View_Stale(session, view, key, &cache))
 	{
@@ -229,6 +263,36 @@ void UI_Npcs (const session_t *session, view_t *view)
 		ImGui::TextDisabled("nothing (only your own spells' resists show in your log)");
 	for (auto &[spell, times] : detail.resisted)
 		ImGui::BulletText("%s x%d", spell.c_str(), times);
+	ImGui::SeparatorText("Your spells by resist type");
+	bool any_typed = false;
+	for (int resist = 1; resist < NUM_RESISTS; resist++)
+		any_typed |= detail.landed[resist] + detail.resisted_by[resist] > 0;
+	if (!any_typed)
+		ImGui::TextDisabled("none (your nukes name their type: \"points of fire damage\")");
+	else if (ImGui::BeginTable("resists", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit))
+	{
+		ImGui::TableSetupColumn("Type");
+		ImGui::TableSetupColumn("Landed");
+		ImGui::TableSetupColumn("Resisted");
+		ImGui::TableSetupColumn("Resist %");
+		ImGui::TableHeadersRow();
+		for (int resist = 1; resist < NUM_RESISTS; resist++)
+		{
+			int landed = detail.landed[resist], resisted = detail.resisted_by[resist];
+			if (landed + resisted == 0)
+				continue;
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(Log_ResistName(resist));
+			ImGui::TableNextColumn();
+			ImGui::Text("%d", landed);
+			ImGui::TableNextColumn();
+			ImGui::Text("%d", resisted);
+			ImGui::TableNextColumn();
+			ImGui::Text("%.0f%%", 100.0 * resisted / (landed + resisted));
+		}
+		ImGui::EndTable();
+	}
 	ImGui::SeparatorText("Taunts (took / partly / failed)");
 	if (detail.taunts.empty())
 		ImGui::TextDisabled("none");

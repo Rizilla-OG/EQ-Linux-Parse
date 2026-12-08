@@ -77,6 +77,12 @@ bool ReadPerson (char **fields, int field_count, fight_t *fight)
 		person.first_damage = (time_t)atoll(fields[at++]);
 		person.last_damage = (time_t)atoll(fields[at++]);
 	}
+	// and the Harm Touch / Mana Burn / Life Burn counts
+	if (field_count >= PERSON_FIELDS + 5 + NUM_SPECIALS)
+	{
+		for (int special = 0; special < NUM_SPECIALS; special++)
+			person.specials[special] = atoi(fields[at++]);
+	}
 	return true;
 }
 
@@ -107,9 +113,12 @@ void Fight_Write (FILE *file, const fight_t &fight)
 			(long long)person.taken_melee, (long long)person.taken_spell, person.hits_taken, person.resisted);
 		for (int kind = 0; kind <= MISS_ABSORB; kind++)
 			fprintf(file, "\t%d", person.avoided[kind]);
-		fprintf(file, "\t%lld\t%lld\t%lld\t%d\t%d\t%d\t%d\t%lld\t%lld\n", (long long)person.heal_out, (long long)person.overheal_out,
+		fprintf(file, "\t%lld\t%lld\t%lld\t%d\t%d\t%d\t%d\t%lld\t%lld", (long long)person.heal_out, (long long)person.overheal_out,
 			(long long)person.heal_in, person.deaths, person.melee_seconds, person.too_far, person.no_sight,
 			(long long)person.first_damage, (long long)person.last_damage);
+		for (int special = 0; special < NUM_SPECIALS; special++)
+			fprintf(file, "\t%d", person.specials[special]);
+		fprintf(file, "\n");
 		WriteAbilities(file, 'D', name, person.damage_by);
 		WriteAbilities(file, 'H', name, person.heals_by);
 	}

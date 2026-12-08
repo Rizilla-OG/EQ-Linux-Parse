@@ -100,6 +100,7 @@ void Record (fight_log_t *log, uint32_t serial, const log_event_t *event, const 
 	record.type = event->type;
 	record.miss = event->miss;
 	record.flags = event->flags;
+	record.resist = event->resist;
 	store.events.push_back(record);
 }
 
@@ -180,6 +181,15 @@ void AddDamage (fight_t &fight, const log_event_t *event, const std::string &sou
 																		: "unknown";
 		AddAbility(s.damage_by, Damage_AbilityKey(what, (damage_kind_t)event->miss), event->amount, crit);
 		MarkActive(s, event->when);
+		// eqlp: a Harm Touch, Mana Burn or Life Burn nuke landed (EQLogParser's specials, "Harm Touch XII" too)
+		if (event->type == EV_NUKE)
+		{
+			for (int special = 0; special < NUM_SPECIALS; special++)
+			{
+				if (strstr(event->spell, Fight_SpecialName(special)))
+					s.specials[special]++;
+			}
+		}
 		if (!s.first_damage)
 			s.first_damage = event->when;
 		s.last_damage = std::max(s.last_damage, event->when);
@@ -241,6 +251,8 @@ void AddCombatant (combatant_t &dst, const combatant_t &src, const std::string &
 	if (src.first_damage && (!dst.first_damage || src.first_damage < dst.first_damage))
 		dst.first_damage = src.first_damage;
 	dst.last_damage = std::max(dst.last_damage, src.last_damage);
+	for (int special = 0; special < NUM_SPECIALS; special++)
+		dst.specials[special] += src.specials[special];
 
 	if (src.first_active && (!dst.first_active || src.first_active < dst.first_active))
 		dst.first_active = src.first_active;
@@ -767,4 +779,16 @@ int Fight_DamageSeconds (const combatant_t &person)
 		return person.first_damage ? (int)(person.last_damage - person.first_damage) + 1 : 0;
 	return std::accumulate(person.damage_spans.begin(), person.damage_spans.end(), 0, [] (int seconds, const auto &span)
 		{ return seconds + (int)(span.second - span.first) + 1; });
+}
+
+const char *Fight_SpecialShort (int special)
+{
+	static const char *const shorts[NUM_SPECIALS] = { "HT", "MB", "LB" };
+	return special >= 0 && special < NUM_SPECIALS ? shorts[special] : "";
+}
+
+const char *Fight_SpecialName (int special)
+{
+	static const char *const names[NUM_SPECIALS] = { "Harm Touch", "Mana Burn", "Life Burn" };
+	return special >= 0 && special < NUM_SPECIALS ? names[special] : "";
 }

@@ -70,6 +70,7 @@ struct combatant_t
 	int64_t heal_in = 0;
 
 	int32_t deaths = 0;
+	int32_t specials[3] = {};  // special_t: their Harm Touch, Mana Burn, Life Burn landed (EQLogParser marks them)
 
 	std::unordered_map<std::string, ability_stats_t> damage_by;  // Damage_AbilityKey(spell/verb, kind) -> totals
 	std::unordered_map<std::string, ability_stats_t> heals_by;
@@ -94,6 +95,19 @@ struct fight_t
 	int Seconds () const { return active_seconds > 0 ? active_seconds : (int)(end - start) + 1; }
 	static int64_t DamageOut (const combatant_t &person) { return person.dmg_melee + person.dmg_nuke + person.dmg_dot + person.dmg_ds; }
 };
+
+// the big once-in-a-while spells EQLogParser marks on a player (combatant_t::specials)
+enum special_t
+{
+	SPECIAL_HARM_TOUCH,
+	SPECIAL_MANA_BURN,
+	SPECIAL_LIFE_BURN,
+	NUM_SPECIALS
+};
+
+// "HT", "MB", "LB"; and the full names
+const char *Fight_SpecialShort (int special);
+const char *Fight_SpecialName (int special);
 
 // seconds a person spent doing damage: first to last hit in each fight, fights
 // 6 s or less apart counted as one stretch (EQLogParser's rule); 0 = none

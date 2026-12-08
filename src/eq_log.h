@@ -52,6 +52,27 @@ enum miss_kind_t : uint8_t
 	MISS_ABSORB,  // "...but Y's magical skin absorbs the blow!"
 };
 
+// a spell's resist type: from "for 512 points of fire damage by X", or the
+// spell file (spells_us.txt [29] + 1)
+enum resist_type_t : uint8_t
+{
+	RESIST_UNKNOWN,  // not said
+	RESIST_UNRESISTABLE,
+	RESIST_MAGIC,
+	RESIST_FIRE,
+	RESIST_COLD,
+	RESIST_POISON,
+	RESIST_DISEASE,
+	RESIST_CHROMATIC,  // the lowest of the resists
+	RESIST_PRISMATIC,  // their average
+	RESIST_PHYSICAL,
+	RESIST_CORRUPTION,
+	NUM_RESISTS
+};
+
+// "Fire", "Cold"... ("" for RESIST_UNKNOWN)
+const char *Log_ResistName (int resist);
+
 // what an EV_CAST was, in log_event_t::miss
 enum cast_kind_t : uint8_t
 {
@@ -94,6 +115,7 @@ struct log_event_t
 	time_t when;
 	event_type_t type;
 	uint8_t miss;  // miss_kind_t for EV_MISS; cast_kind_t, taunt_result_t; damage_kind_t for damage
+	uint8_t resist;  // resist_type_t: the damage type a nuke line names
 	uint16_t flags;  // HIT_* bits
 	int32_t amount;  // damage, or heal actually landed
 	int32_t full;  // heal before overheal cut; == amount otherwise

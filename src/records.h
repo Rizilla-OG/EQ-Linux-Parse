@@ -27,6 +27,7 @@ struct event_record_t
 	uint8_t type;  // event_type_t
 	uint8_t miss;  // miss_kind_t for EV_MISS
 	uint16_t flags;  // HIT_* bits
+	uint8_t resist;  // resist_type_t a nuke line named (fits in the padding: no bigger)
 };
 
 struct record_store_t

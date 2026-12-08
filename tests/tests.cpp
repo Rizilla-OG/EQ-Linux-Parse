@@ -138,6 +138,9 @@ void TestParser ()
 	CHECK_EQ(ev.type, EV_NUKE);
 	CHECK_EQ(ev.spell, "Tears of Solusek");
 	CHECK_EQ(ev.amount, 512);
+	CHECK_EQ((int)ev.resist, (int)RESIST_FIRE);
+	CHECK_EQ((int)Parse("a gnoll hit you for 300 points of unresistable damage by Harm Touch.").resist, (int)RESIST_UNRESISTABLE);
+	CHECK_EQ((int)Parse("Rocko has taken 575 damage by Caustic Mist.").resist, (int)RESIST_UNKNOWN);
 
 	ev = Parse("Advisor Zekuzh has taken 106 damage from Breath of Ro by Pellwick.");
 	CHECK_EQ(ev.type, EV_DOT);
@@ -330,6 +333,8 @@ void TestDamageKinds ()
 		"Pellwick hit a test rat for 100 points of poison damage by Envenomed Bolt.",
 		"A test rat has taken 50 damage from Envenomed Bolt by Pellwick.",
 		"Pellwick punches a test rat for 10 points of damage.",
+		"Pellwick hit a test rat for 4000 points of magic damage by Harm Touch XII.",
+		"Pellwick hit a test rat for 900 points of magic damage by Mana Burn.",
 	};
 	for (const char *line : lines)
 	{
@@ -340,7 +345,17 @@ void TestDamageKinds ()
 	if (!log->open.empty())
 	{
 		const auto &abilities = log->open[0].people["Pellwick"].damage_by;
-		CHECK_EQ(abilities.size(), (size_t)3);
+		CHECK_EQ(abilities.size(), (size_t)5);
+		const combatant_t &pellwick = log->open[0].people["Pellwick"];
+		CHECK(pellwick.specials[SPECIAL_HARM_TOUCH] == 1 && pellwick.specials[SPECIAL_MANA_BURN] == 1 && pellwick.specials[SPECIAL_LIFE_BURN] == 0);
+		// the resist type rides along into the event records
+		int poison = 0, magic = 0;
+		for (const event_record_t &record : log->records.events)
+		{
+			poison += record.resist == RESIST_POISON;
+			magic += record.resist == RESIST_MAGIC;
+		}
+		CHECK(poison == 1 && magic == 2);
 		CHECK(abilities.count(Damage_AbilityKey("Envenomed Bolt", DMG_DIRECT)));
 		CHECK(abilities.count(Damage_AbilityKey("Envenomed Bolt", DMG_DOT)));
 		CHECK(abilities.count(Damage_AbilityKey("punch", DMG_MELEE)));
@@ -1697,6 +1712,7 @@ void TestSpells ()
 		const spell_info_t &s = db.spells[wolf->second[0]];
 		CHECK_EQ(s.seconds, 2160);
 		CHECK(s.beneficial);
+		CHECK_EQ((int)s.resist, (int)RESIST_UNRESISTABLE);  // [29] = 0
 		CHECK_EQ(s.class_mask, (uint16_t)((1 << CLASS_RNG) | (1 << CLASS_DRU) | (1 << CLASS_SHM) | (1 << CLASS_BST)));
 		CHECK_EQ(s.land_other, " is surrounded by a test aura.");
 	}
@@ -1879,6 +1895,7 @@ void TestHistory ()
 	p.no_sight = 1;
 	p.first_damage = 1010;
 	p.last_damage = 1029;
+	p.specials[SPECIAL_LIFE_BURN] = 2;
 	p.damage_by["slash"] = { 600, 10, 2, 90 };
 	a.people["Big Boss"].is_npc = true;
 
@@ -1903,6 +1920,7 @@ void TestHistory ()
 	CHECK_EQ(b.people["Bob"].too_far, 4);
 	CHECK_EQ(b.people["Bob"].no_sight, 1);
 	CHECK(b.people["Bob"].first_damage == 1010 && b.people["Bob"].last_damage == 1029);
+	CHECK_EQ(b.people["Bob"].specials[SPECIAL_LIFE_BURN], 2);
 	CHECK(b.people["Big Boss"].is_npc);
 	CHECK(Fight_Read(f, &b));
 	CHECK(!Fight_Read(f, &b));

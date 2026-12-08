@@ -19,6 +19,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string_view>
+#include <strings.h>
 
 namespace
 {
@@ -272,6 +273,17 @@ bool ParseNuke (const char *body, int len, log_event_t *event)
 	CopyName(event->target, hit + 5, (int)(for_at - (hit + 5)));
 	event->amount = event->full = atoi(for_at + 5);
 	CopyN(event->spell, LOG_SPELL_LEN, by + 11, (int)(body + len - 1 - (by + 11)));
+
+	// eqlp: "points of fire damage": the word before " damage by" is the resist type (EQLogParser keeps it for NPC resist stats)
+	const char *word = by;
+	while (word > for_at && word[-1] != ' ')
+		word--;
+	std::string type(word, by - word);
+	for (int resist = RESIST_UNRESISTABLE; resist < NUM_RESISTS; resist++)
+	{
+		if (!strcasecmp(type.c_str(), Log_ResistName(resist)))
+			event->resist = (uint8_t)resist;
+	}
 
 	// "Brisco hit Brisco ... by Cannibalize" -- self damage, keep it but as nuke on self
 	return true;
@@ -1078,4 +1090,11 @@ bool Log_MySpellFailed (const char *body, int len, std::string *spell)
 		return true;
 	}
 	return false;
+}
+
+const char *Log_ResistName (int resist)
+{
+	static const char *const names[NUM_RESISTS] = { "", "Unresistable", "Magic", "Fire", "Cold", "Poison", "Disease",
+		"Chromatic", "Prismatic", "Physical", "Corruption" };
+	return resist > RESIST_UNKNOWN && resist < NUM_RESISTS ? names[resist] : "";
 }
