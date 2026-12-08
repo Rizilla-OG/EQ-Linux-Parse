@@ -45,6 +45,16 @@ std::thread piper_reader;
 
 std::vector<pid_t> sound_players;  // pw-play children, reaped by Speech_Tick
 uint64_t piper_last_write;  // SDL ticks of the last line sent to piper
+std::atomic<uint64_t> piper_last_audio;  // SDL ticks of the last audio piper gave back
+
+// eqlp: lines not yet handed to the engine, and the priority of the one it's saying
+struct waiting_line_t
+{
+	std::string line;
+	int priority = 0;
+};
+std::deque<waiting_line_t> waiting;
+int saying_priority;
 
 // espeak worker
 std::thread espeak_worker;
@@ -172,6 +182,7 @@ void PiperReader (int fd)
 		int whole = have & ~1;
 		if (audio_stream && whole)
 			SDL_PutAudioStreamData(audio_stream, buf, whole);
+		piper_last_audio = SDL_GetTicks();
 		carried = have - whole;
 		if (carried)
 			buf[0] = buf[whole];
@@ -324,28 +335,32 @@ void Speech_Stop ()
 	running_engine = TTS_OFF;
 }
 
-void Speech_Say (const std::string &text, bool interrupt)
+namespace
 {
-	if (text.empty())
-		return;
-	if (interrupt)
-		Speech_Silence();
-	if (audio_stream)
-		SDL_SetAudioStreamGain(audio_stream, cfg.tts_volume);
-
-	// one line per utterance (piper reads stdin line by line), and only
-	// speakable characters: packs hold stray ^ ~ _ that voices read aloud
-	std::string line;
-	for (char c : text)
+// is the engine still saying (or about to say) the last line it was given?
+bool Saying ()
+{
+	uint64_t now = SDL_GetTicks();
+	if (audio_stream && SDL_GetAudioStreamQueued(audio_stream) > 0)
+		return true;
+	if (running_engine == TTS_PIPER && piper_in >= 0)
 	{
-		if (isalnum((unsigned char)c) || strchr(" .,!?;:'\"-()", c))
-			line += c;
-		else if (c == '\n' || c == '\r' || c == '_' || c == '/')
-			line += ' ';
+		uint64_t heard = piper_last_audio;
+		// audio comes in pieces: a short quiet gap isn't the end; no audio at all for 5 s is a line piper skipped
+		return now - heard < 250 || (heard < piper_last_write && now - piper_last_write < 5000);
 	}
-	if (line.find_first_not_of(" .,!?;:'\"-()") == std::string::npos)
-		return;
+	if (running_engine == TTS_ESPEAK)
+	{
+		std::lock_guard<std::mutex> hold(espeak_lock);
+		return !espeak_queue.empty() || espeak_pid > 0;
+	}
+	return false;
+}
 
+// hands the engine one line
+void SayNow (const std::string &text)
+{
+	std::string line = text;
 	if (running_engine == TTS_PIPER && piper_in >= 0)
 	{
 		line += '\n';
@@ -366,6 +381,53 @@ void Speech_Say (const std::string &text, bool interrupt)
 	}
 }
 
+// the next waiting line goes to the engine once it's done with the last
+void Pump ()
+{
+	if (waiting.empty() || Saying())
+		return;
+	saying_priority = waiting.front().priority;
+	SayNow(waiting.front().line);
+	waiting.pop_front();
+}
+}
+
+void Speech_Say (const std::string &text, int priority)
+{
+	if (text.empty())
+		return;
+	if (audio_stream)
+		SDL_SetAudioStreamGain(audio_stream, cfg.tts_volume);
+
+	// one line per utterance (piper reads stdin line by line), and only
+	// speakable characters: packs hold stray ^ ~ _ that voices read aloud
+	std::string line;
+	for (char c : text)
+	{
+		if (isalnum((unsigned char)c) || strchr(" .,!?;:'\"-()", c))
+			line += c;
+		else if (c == '\n' || c == '\r' || c == '_' || c == '/')
+			line += ' ';
+	}
+	if (line.find_first_not_of(" .,!?;:'\"-()") == std::string::npos)
+		return;
+
+	// eqlp: less urgent lines still waiting are dropped, and a less urgent line being said is cut off
+	// (EQLogParser's AudioManager); as urgent or more waits its turn
+	waiting.erase(std::remove_if(waiting.begin(), waiting.end(), [priority] (const waiting_line_t &other)
+					  { return other.priority > priority; }),
+		waiting.end());
+	if (Saying() && saying_priority > priority)
+	{
+		std::deque<waiting_line_t> kept;
+		kept.swap(waiting);
+		Speech_Silence();
+		waiting.swap(kept);
+	}
+	waiting.push_back({ line, priority });
+	Pump();
+}
+
 void Speech_Silence ()
 {
 	// lines piper already took in would keep coming out of its pipe:
@@ -379,6 +441,8 @@ void Speech_Silence ()
 	if (audio_stream)
 		SDL_ClearAudioStream(audio_stream);
 
+	waiting.clear();
+	saying_priority = 0;
 	std::lock_guard<std::mutex> hold(espeak_lock);
 	espeak_queue.clear();
 	if (espeak_pid > 0)
@@ -419,4 +483,5 @@ void Speech_Tick ()
 		piper_in = -1;
 		problem = "piper stopped";
 	}
+	Pump();
 }

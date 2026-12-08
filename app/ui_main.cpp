@@ -919,7 +919,7 @@ void MenuBar (bool *quit)
 		ImGui::SetNextItemWidth(160);
 		ImGui::SliderFloat("Voice volume", &cfg.tts_volume, 0.0f, 1.0f, "%.2f");
 		if (ImGui::IsItemDeactivatedAfterEdit())
-			Speech_Say("Volume check", true);
+			Speech_Say("Volume check", 0);
 		ImGui::MenuItem("Show alerts window", nullptr, &cfg.alerts_on);
 		ImGui::MenuItem("Death recap when I die", nullptr, &cfg.death_recap);
 		ImGui::MenuItem("Recast timers for my spells", nullptr, &cfg.recast_timers);

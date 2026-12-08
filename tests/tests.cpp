@@ -764,6 +764,119 @@ void TestFights ()
 	delete s;
 }
 
+trigger_engine_t *Engine (std::vector<trigger_t> triggers);
+void Fire (trigger_engine_t *e, const char *body, uint64_t ms);
+
+// the timer and {COUNTER} rules EQLogParser follows (eqlp-compare/5-triggers.md)
+void TestTriggerTimersLikeEqlp ()
+{
+	printf("triggers like EQLogParser\n");
+	auto said = [] (const trigger_engine_t *e, const std::string &text)
+	{
+		return std::any_of(e->alerts.begin(), e->alerts.end(), [&] (const alert_t &a)
+			{ return a.speak == text; });
+	};
+
+	// end early ends only the timer its {S} matches, and says its own text
+	trigger_t mez;
+	mez.name = "mez";
+	mez.pattern = "{S} has been mesmerized.";
+	mez.timer_seconds = 30;
+	mez.timer_name = "Mez {S}";
+	mez.end_speak = "mez off {S}";
+	mez.end_early.push_back({ "{S} has died.", false });
+	mez.end_early_speak = "{S} broke";
+	trigger_t root = mez;
+	root.name = "root";
+	root.pattern = "{S} is rooted.";
+	root.end_early.assign(1, { "^{S} is free", true });
+	root.end_early_speak = "{null}";
+	root.end_speak = "root off";
+	trigger_t plain = mez;
+	plain.name = "plain";
+	plain.pattern = "{S} is stunned.";
+	plain.end_early_speak.clear();
+	plain.end_speak = "stun off {S}";
+	trigger_engine_t *e = Engine({ mez, root, plain });
+	Fire(e, "a guard has been mesmerized.", 1000);
+	Fire(e, "a gnoll has been mesmerized.", 1000);
+	Fire(e, "a gnoll has died.", 2000);
+	CHECK_EQ(e->timers.size(), (size_t)1);
+	CHECK(e->timers.size() == 1 && e->timers[0].name == "Mez a guard");
+	CHECK(said(e, "a gnoll broke"));
+	Trig_StopAll(e);
+
+	// a regex ender gets the capture escaped: "a.b" doesn't end on "aXb"; {null} says nothing
+	e->alerts.clear();
+	Fire(e, "a.b is rooted.", 3000);
+	Fire(e, "aXb is free", 3500);
+	CHECK_EQ(e->timers.size(), (size_t)1);
+	Fire(e, "a.b is free", 4000);
+	CHECK(e->timers.empty());
+	CHECK(e->alerts.empty());  // no start text, and {null} at the end
+
+	// no end-early text: the end text instead
+	e->alerts.clear();
+	Fire(e, "a bat is stunned.", 5000);
+	Fire(e, "a bat has died.", 6000);
+	CHECK(said(e, "stun off a bat"));
+	Trig_Free(e);
+	delete e;
+
+	// {1} {2}: groups with no name
+	trigger_t hits;
+	hits.pattern = "^(\\w+) hits (\\w+) for";
+	hits.regex = true;
+	hits.speak = "{1} on ${2}";
+	// a looping timer says its own text again each time round; a warning as long as the timer is skipped
+	trigger_t loop;
+	loop.pattern = "start the drums";
+	loop.speak = "drums";
+	loop.timer_seconds = 10;
+	loop.timer_loops = 1;
+	loop.warning_seconds = 10;
+	loop.warning_speak = "never";
+	loop.end_speak = "beat";
+	e = Engine({ hits, loop });
+	Fire(e, "Fennick hits Cleo for 5 points.", 1000);
+	CHECK(said(e, "Fennick on Cleo"));
+	e->alerts.clear();
+	Fire(e, "start the drums", 1000);
+	Trig_Tick(e, 2000);
+	Trig_Tick(e, 11000);
+	CHECK(said(e, "beat"));
+	CHECK_EQ(std::count_if(e->alerts.begin(), e->alerts.end(), [] (const alert_t &a)
+				 { return a.speak == "drums"; }),
+		(long)2);
+	CHECK(!said(e, "never"));
+	CHECK_EQ(e->timers.size(), (size_t)1);
+	Trig_Tick(e, 21000);
+	CHECK(e->timers.empty());
+	Trig_Free(e);
+	delete e;
+
+	// {COUNTER}: the fires within 0.75 s of the first (whole seconds) count up; sliding moves the window
+	trigger_t count;
+	count.pattern = "a wave";
+	count.speak = "wave {COUNTER}";
+	trigger_t slide = count;
+	slide.pattern = "a slide";
+	slide.speak = "slide {COUNTER}";
+	slide.counter_slides = true;
+	e = Engine({ count, slide });
+	for (uint64_t ms : { 1000, 1000, 1000, 1900, 2000 })
+		Fire(e, "a wave", ms);
+	for (uint64_t ms : { 1000, 1900, 2800, 3700 })
+		Fire(e, "a slide", ms);
+	std::vector<std::string> spoken(e->alerts.size());
+	std::transform(e->alerts.begin(), e->alerts.end(), spoken.begin(), [] (const alert_t &a)
+		{ return a.speak; });
+	std::vector<std::string> want = { "wave 1", "wave 2", "wave 3", "wave 4", "wave 1", "slide 1", "slide 2", "slide 3", "slide 4" };
+	CHECK(spoken == want);
+	Trig_Free(e);
+	delete e;
+}
+
 trigger_engine_t *Engine (std::vector<trigger_t> triggers)
 {
 	trigger_engine_t *e = new trigger_engine_t();
@@ -857,14 +970,14 @@ void TestTriggers ()
 	CHECK(e->timers.size() == 1 && e->timers[0].end_ms - e->timers[0].start_ms == 90000);
 	Trig_StopAll(e);
 
-	// lockout and counter
+	// lockout (and {COUNTER} back to 1: the second fire is long past the 0.75 s window)
 	e->alerts.clear();
 	Fire(e, "spam", 40000);
 	Fire(e, "spam", 41000);
 	Fire(e, "spam", 46000);
 	CHECK_EQ(e->alerts.size(), (size_t)2);
 	if (e->alerts.size() == 2)
-		CHECK_EQ(e->alerts[1].speak, "spam 2");
+		CHECK_EQ(e->alerts[1].speak, "spam 1");
 
 	// test a trigger over a whole log
 	trigger_t rat;
@@ -1013,6 +1126,10 @@ void TestTriggers ()
 		tempest.warning_seconds = 5;
 		tempest.warning_speak = "Tempest in five";
 		tempest.end_early.push_back({ "Overlord Vexxa has been slain", false });
+		tempest.end_early_display = "Vexxa down";
+		tempest.end_early_speak = "{null}";
+		tempest.counter_reset = 30;
+		tempest.counter_slides = true;
 		tempest.previous_pattern = "Overlord Vexxa roars";
 		tempest.webhook_url = "https://discord.com/api/webhooks/secret";
 		tempest.webhook_text = "Tempest!";
@@ -1042,6 +1159,9 @@ void TestTriggers ()
 			CHECK(imported_tempest.timer_again == TIMER_RESTART && imported_tempest.warning_seconds == 5 && imported_tempest.warning_speak == "Tempest in five");
 			CHECK(imported_tempest.end_early.size() == 1 && imported_tempest.end_early[0].pattern == "Overlord Vexxa has been slain");
 			CHECK_EQ(imported_tempest.previous_pattern, "Overlord Vexxa roars");
+			CHECK(imported_tempest.end_early_display == "Vexxa down" && imported_tempest.end_early_speak == "{null}");
+			CHECK(imported_tempest.counter_reset == 30 && imported_tempest.counter_slides);
+			CHECK(imported_tell.counter_reset == 0.75f && !imported_tell.counter_slides);
 			CHECK_EQ(imported_tempest.sound, "alarm.wav");  // no folder path
 			CHECK(imported_tempest.webhook_url.empty() && imported_tempest.webhook_text == "Tempest!");  // never the webhook address
 			CHECK(imported_tempest.characters.empty());
@@ -1432,6 +1552,19 @@ void TestTriggers ()
 		std::vector<trigger_t> crlf_back;
 		CHECK(Trig_Load(&crlf_back, path));
 		CHECK(crlf_back.size() == 1 && crlf_back[0].comments == "line one\r\nline two");
+
+		// the end-early texts and the {COUNTER} window too (an unset window stays 0.75 s)
+		std::vector<trigger_t> early(2);
+		early[0].end_early_display = "broke {S}";
+		early[0].end_early_speak = "{null}";
+		early[0].counter_reset = 0;
+		early[0].counter_slides = true;
+		CHECK(Trig_Save(early, path));
+		std::vector<trigger_t> early_back;
+		CHECK(Trig_Load(&early_back, path));
+		CHECK(early_back.size() == 2 && early_back[0].end_early_display == "broke {S}" && early_back[0].end_early_speak == "{null}");
+		CHECK(early_back.size() == 2 && early_back[0].counter_reset == 0 && early_back[0].counter_slides);
+		CHECK(early_back.size() == 2 && early_back[1].counter_reset == 0.75f && !early_back[1].counter_slides);
 		CHECK(Trig_Save(e->triggers, path));
 	}
 	if (back.size() == e->triggers.size())
@@ -1952,6 +2085,7 @@ int main (int argc, char **argv)
 	TestMeleeCoach();
 	TestFights();
 	TestTriggers();
+	TestTriggerTimersLikeEqlp();
 	TestImport();
 	TestSpells();
 	TestBuffs();

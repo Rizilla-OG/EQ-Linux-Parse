@@ -95,6 +95,10 @@ struct trigger_t
 	std::string webhook_url;
 	std::string webhook_text;  // "" = its display text
 	float lockout = 0;  // seconds to ignore repeats after firing
+	// {COUNTER}: fires within this many seconds of the first one count up (EQLogParser's RepeatedResetTime);
+	// with counter_slides each fire starts the window over (how GINA counted)
+	float counter_reset = 0.75f;
+	bool counter_slides = false;
 
 	// timer, when timer_seconds > 0
 	float timer_seconds = 0;
@@ -108,6 +112,9 @@ struct trigger_t
 	std::string end_speak;
 	std::string end_sound;
 	std::vector<end_early_t> end_early;
+	// said when an end-early line stops the timer ("" = the end text and sound; "{null}" = nothing)
+	std::string end_early_display;
+	std::string end_early_speak;
 };
 
 // something for the app to show, say and/or play right now
@@ -132,6 +139,9 @@ struct live_timer_t
 	bool warned = false;
 	int loops_done = 0;
 	std::vector<std::string> captures;  // for warning/end text: name, value pairs
+	// eqlp: per end-early pattern, its text with this timer's captures put in ("" = the trigger's own,
+	// it had none): a "{S} died" ender ends only the timer started for that {S}
+	std::vector<std::string> end_keys;
 };
 
 // "{N>=50}": the number in group must pass op against value
@@ -148,6 +158,7 @@ struct trigger_match_t
 	pcre2_real_code_8 *code = nullptr;
 	std::string literal;  // lowercase text every match must hold ("" = none)
 	std::vector<std::string> group_names;  // lowercased, index = group number
+	int groups = 0;  // capture groups in the pattern, named or not
 	std::vector<number_check_t> checks;
 };
 
@@ -161,6 +172,7 @@ struct trigger_engine_t
 	std::string previous_lower;
 	std::vector<uint64_t> last_fired_ms;
 	std::vector<int> counter;  // {COUNTER}
+	std::vector<uint64_t> counter_start_ms;  // when the {COUNTER} window opened
 	std::vector<int> compiled_ids;  // trigger ids at the last compile, to carry lockouts over
 	int next_id = 1;
 	std::unordered_map<std::string, std::string> variables;  // lower-case name -> value
@@ -168,6 +180,7 @@ struct trigger_engine_t
 	std::vector<std::string> errors;  // per trigger, "" when the pattern compiled
 
 	std::vector<live_timer_t> timers;
+	std::unordered_map<std::string, trigger_match_t> end_cache;  // live_timer_t::end_keys -> compiled
 	std::vector<alert_t> alerts;  // new since the app last took them
 	pcre2_real_match_data_8 *match_data = nullptr;
 	std::string player;  // {C}

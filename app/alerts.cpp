@@ -259,7 +259,7 @@ void Alerts_Frame (uint64_t now_ms)
 
 	for (const alert_t &alert : trigger_engine.alerts)
 	{
-		Speech_Say(alert.speak, alert.priority <= 1);
+		Speech_Say(alert.speak, alert.priority);
 		Speech_PlaySound(alert.sound);
 		if (!alert.display.empty())
 			shown_alerts.push_back({ alert.display, now_ms + (uint64_t)(cfg.alert_seconds * 1000), alert.priority,

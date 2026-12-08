@@ -316,12 +316,12 @@ void UI_SetupWindow (bool *open)
 		cfg.piper_voice = Cfg_DataDir() + "/voices/en_US-amy-medium.onnx";
 		cfg.tts_engine = TTS_PIPER;
 		Speech_Start();
-		Speech_Say("Hello " + std::string(Log_Player()) + ", your voice is ready.", true);
+		Speech_Say("Hello " + std::string(Log_Player()) + ", your voice is ready.", 0);
 	}
 	if (cfg.tts_engine != TTS_OFF && !voice_running)
 	{
 		if (ImGui::Button("Say hello"))
-			Speech_Say("Hello " + std::string(Log_Player()) + ", triggers are ready.", true);
+			Speech_Say("Hello " + std::string(Log_Player()) + ", triggers are ready.", 0);
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth(160);
 		ImGui::SliderFloat("Volume", &cfg.tts_volume, 0.0f, 1.0f, "%.2f");

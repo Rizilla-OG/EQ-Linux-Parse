@@ -377,6 +377,6 @@ void UI_BuffCheckWindow (bool *open)
 	ImGui::Text("%zu here: %s", roster.size(), summary.c_str());
 	ImGui::SameLine();
 	if (ImGui::SmallButton("Say it"))
-		Speech_Say(summary, true);
+		Speech_Say(summary, 0);
 	ImGui::End();
 }

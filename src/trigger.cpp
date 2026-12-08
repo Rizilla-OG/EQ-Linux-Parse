@@ -308,6 +308,12 @@ trigger_match_t Compile (const std::string &pattern, bool regex, const std::stri
 	pcre2_jit_compile(match.code, PCRE2_JIT_COMPLETE);
 	match.literal = FixedText(pattern, regex);
 
+	uint32_t capture_count = 0;
+	pcre2_pattern_info(match.code, PCRE2_INFO_CAPTURECOUNT, &capture_count);
+	match.groups = (int)capture_count;
+	if ((int)match.group_names.size() <= match.groups)
+		match.group_names.resize(match.groups + 1);
+
 	// name table: entries of [2-byte group number][name\0]
 	uint32_t count = 0, entry_size = 0;
 	PCRE2_SPTR table = nullptr;
@@ -421,7 +427,14 @@ values_t Values (const trigger_match_t &match, const char *body, int len, pcre2_
 	uint32_t pairs = pcre2_get_ovector_count(md);
 	for (int g = 1; g < (int)match.group_names.size() && g < (int)pairs; g++)
 	{
-		if (match.group_names[g].empty() || ov[2 * g] == PCRE2_UNSET)
+		// eqlp: a group with no name is {1}, {2}... as in EQLogParser (one that took no part is "")
+		if (match.group_names[g].empty())
+		{
+			std::string text = ov[2 * g] == PCRE2_UNSET ? "" : std::string(body + ov[2 * g], ov[2 * g + 1] - ov[2 * g]);
+			values.push_back({ std::to_string(g), text });
+			continue;
+		}
+		if (ov[2 * g] == PCRE2_UNSET)
 			continue;
 		// with duplicate names the first group that took part wins
 		bool have = false;
@@ -606,6 +619,14 @@ bool Trig_Load (std::vector<trigger_t> *triggers, const char *path)
 			trigger->end_early.push_back({ value, false });
 		else if (!strcmp(key, "end_early_re"))
 			trigger->end_early.push_back({ value, true });
+		else if (!strcmp(key, "end_early_display"))
+			trigger->end_early_display = value;
+		else if (!strcmp(key, "end_early_speak"))
+			trigger->end_early_speak = value;
+		else if (!strcmp(key, "counter_reset"))
+			trigger->counter_reset = number;
+		else if (!strcmp(key, "counter_slides"))
+			trigger->counter_slides = number != 0;
 		else if (!strcmp(key, "previous_pattern"))
 			trigger->previous_pattern = value;
 		else if (!strcmp(key, "previous_regex"))
@@ -658,6 +679,11 @@ bool Trig_Save (const std::vector<trigger_t> &triggers, const char *path)
 			text("end_sound", trigger.end_sound);
 			for (const end_early_t &ender : trigger.end_early)
 				text(ender.regex ? "end_early_re" : "end_early", ender.pattern);
+			text("end_early_display", trigger.end_early_display);
+			text("end_early_speak", trigger.end_early_speak);
+			if (trigger.counter_reset != 0.75f)
+				fprintf(file, "counter_reset=%g\n", trigger.counter_reset);
+			number("counter_slides", trigger.counter_slides);
 			text("previous_pattern", trigger.previous_pattern);
 			number("previous_regex", trigger.previous_regex);
 			fprintf(file, "\n");
@@ -675,6 +701,9 @@ void Trig_Free (trigger_engine_t *engine)
 	}
 	for (trigger_match_t &previous : engine->compiled_previous)
 		FreeMatch(previous);
+	for (auto &[key, match] : engine->end_cache)
+		FreeMatch(match);
+	engine->end_cache.clear();  // running timers keep their keys and compile them again when next used
 	engine->compiled.clear();
 	engine->compiled_end.clear();
 	engine->compiled_previous.clear();
@@ -697,9 +726,15 @@ void Trig_Compile (trigger_engine_t *engine)
 	}
 
 	// lockout and {COUNTER} state carries over to the same triggers
-	std::unordered_map<int, std::pair<uint64_t, int>> kept;
+	struct kept_t
+	{
+		uint64_t last_fired_ms;
+		int counter;
+		uint64_t counter_start_ms;
+	};
+	std::unordered_map<int, kept_t> kept;
 	for (size_t i = 0; i < engine->compiled_ids.size() && i < engine->last_fired_ms.size(); i++)
-		kept[engine->compiled_ids[i]] = { engine->last_fired_ms[i], engine->counter[i] };
+		kept[engine->compiled_ids[i]] = { engine->last_fired_ms[i], engine->counter[i], engine->counter_start_ms[i] };
 
 	// only enabled triggers are compiled: a big imported pack is mostly off
 	size_t n = engine->triggers.size();
@@ -709,6 +744,7 @@ void Trig_Compile (trigger_engine_t *engine)
 	engine->errors.assign(n, "");
 	engine->last_fired_ms.assign(n, 0);
 	engine->counter.assign(n, 0);
+	engine->counter_start_ms.assign(n, 0);
 	engine->compiled_ids.resize(n);
 	for (size_t i = 0; i < n; i++)
 	{
@@ -716,8 +752,9 @@ void Trig_Compile (trigger_engine_t *engine)
 		auto old = kept.find(engine->triggers[i].id);
 		if (old != kept.end())
 		{
-			engine->last_fired_ms[i] = old->second.first;
-			engine->counter[i] = old->second.second;
+			engine->last_fired_ms[i] = old->second.last_fired_ms;
+			engine->counter[i] = old->second.counter;
+			engine->counter_start_ms[i] = old->second.counter_start_ms;
 		}
 	}
 	for (size_t i = 0; i < n; i++)
@@ -819,6 +856,61 @@ bool ConditionHolds (const std::string &condition, const std::unordered_map<std:
 }
 
 // starts (or restarts) a timer for trigger i, following its fires-again rule
+// eqlp: EQLogParser puts the start line's captures into a timer's end-early patterns, so "{S} died" ends
+// only the timer started for that {S}. {C}, {L}, {TS} and {COUNTER} are left to the pattern itself.
+std::string FillEndPattern (const std::string &pattern, bool regex, const values_t &values)
+{
+	std::string out;
+	size_t i = 0;
+	while (i < pattern.size())
+	{
+		size_t open = pattern[i] == '$' && i + 1 < pattern.size() && pattern[i + 1] == '{' ? i + 1 : i;
+		size_t close = pattern[open] == '{' ? pattern.find('}', open) : std::string::npos;
+		if (close != std::string::npos)
+		{
+			std::string key = Str_Lower(pattern.substr(open + 1, close - open - 1));
+			bool word = !key.empty() && std::all_of(key.begin(), key.end(), [] (unsigned char c)
+											{ return isalnum(c) || c == '_'; });
+			bool own_code = key == "c" || key == "l" || key == "ts" || key == "counter";
+			auto found = std::find_if(values.begin(), values.end(), [&] (const auto &v)
+				{ return v.first == key; });
+			if (word && !own_code && found != values.end())
+			{
+				// a regex gets the text escaped; a plain pattern is escaped later, by ToRegex
+				if (regex)
+					AppendEscaped(out, found->second.c_str(), (int)found->second.size());
+				else
+					out += found->second;
+				i = close + 1;
+				continue;
+			}
+		}
+		out += pattern[i++];
+	}
+	return out;
+}
+
+// frees cached end-early patterns no running timer uses
+void DropUnusedEnds (trigger_engine_t *engine)
+{
+	std::unordered_map<std::string, bool> used;
+	for (const live_timer_t &timer : engine->timers)
+	{
+		for (const std::string &key : timer.end_keys)
+			used[key] = true;
+	}
+	for (auto it = engine->end_cache.begin(); it != engine->end_cache.end();)
+	{
+		if (used.count(it->first))
+		{
+			++it;
+			continue;
+		}
+		FreeMatch(it->second);
+		it = engine->end_cache.erase(it);
+	}
+}
+
 void StartTimer (trigger_engine_t *engine, int i, const values_t &values, double seconds, uint64_t now_ms)
 {
 	const trigger_t &trigger = engine->triggers[i];
@@ -862,7 +954,42 @@ void StartTimer (trigger_engine_t *engine, int i, const values_t &values, double
 		timer.captures.push_back(v.first);
 		timer.captures.push_back(v.second);
 	}
+	for (const end_early_t &ender : trigger.end_early)
+	{
+		if (ender.pattern.empty())
+			continue;  // as in Trig_Compile, so end_keys lines up with compiled_end
+		std::string filled = FillEndPattern(ender.pattern, ender.regex, values);
+		timer.end_keys.push_back(filled == ender.pattern ? "" : (ender.regex ? "r" : "p") + filled);
+	}
 	timers.push_back(timer);
+}
+
+// the end-early pattern k of a running timer, compiled
+const trigger_match_t &EndMatch (trigger_engine_t *engine, const live_timer_t &timer, int k)
+{
+	static const trigger_match_t none = {};
+	const std::vector<trigger_match_t> &own = engine->compiled_end[timer.trigger];
+	if (k >= (int)timer.end_keys.size() || timer.end_keys[k].empty())
+		return k < (int)own.size() ? own[k] : none;
+	const std::string &key = timer.end_keys[k];
+	auto found = engine->end_cache.find(key);
+	if (found == engine->end_cache.end())
+	{
+		// timers whose names come and go could fill it without end: keep only what running timers use
+		if (engine->end_cache.size() >= 256)
+			DropUnusedEnds(engine);
+		found = engine->end_cache.emplace(key, Compile(key.substr(1), key[0] == 'r', engine->player, nullptr)).first;
+	}
+	return found->second;
+}
+
+// "" falls back to the other text; "{null}" means say nothing
+const std::string &OrElse (const std::string &text, const std::string &fallback)
+{
+	static const std::string nothing;
+	if (Str_Lower(text) == "{null}")
+		return nothing;
+	return text.empty() ? fallback : text;
 }
 
 const std::string *Find (const values_t &values, const char *key)
@@ -889,13 +1016,30 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 	// early enders first, so a line that restarts a timer can't also kill it
 	for (size_t i = 0; i < engine->timers.size();)
 	{
-		bool ended = false;
-		for (const trigger_match_t &match : engine->compiled_end[engine->timers[i].trigger])
-			ended |= Match(match, body, len, lower, engine->match_data);
-		if (ended)
-			engine->timers.erase(engine->timers.begin() + i);
-		else
+		const live_timer_t &timer = engine->timers[i];
+		int enders = (int)engine->compiled_end[timer.trigger].size();
+		int hit = -1;
+		for (int k = 0; k < enders && hit < 0; k++)
+		{
+			if (Match(EndMatch(engine, timer, k), body, len, lower, engine->match_data))
+				hit = k;
+		}
+		if (hit < 0)
+		{
 			i++;
+			continue;
+		}
+
+		// eqlp: says its end-early text, or else its end text (EQLogParser does the same)
+		const trigger_t &trigger = engine->triggers[timer.trigger];
+		values_t values = Values(EndMatch(engine, timer, hit), body, len, engine->match_data, engine->player);
+		for (size_t k = 0; k + 1 < timer.captures.size(); k += 2)
+			values.push_back({ timer.captures[k], timer.captures[k + 1] });
+		const std::string &speak = OrElse(trigger.end_early_speak, trigger.end_speak);
+		const std::string &sound = trigger.end_early_speak.empty() ? trigger.end_sound : "";
+		PushAlert(engine, Expand(OrElse(trigger.end_early_display, trigger.end_display), values), Expand(speak, values), sound,
+			trigger.priority, now_ms, trigger.window);
+		engine->timers.erase(engine->timers.begin() + i);
 	}
 
 	for (size_t i = 0; i < engine->triggers.size(); i++)
@@ -955,8 +1099,20 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 				values.push_back({ "var:" + name, engine->variables[name] });
 		}
 
-		// {COUNTER}: fires in a row, a 10 s gap starts over
-		engine->counter[i] = last && now_ms - last < 10000 ? engine->counter[i] + 1 : 1;
+		// {COUNTER}: fires within counter_reset seconds of the window's start count up, as EQLogParser counts
+		// (whole seconds past the start, so with the 0.75 s default it's the fires in the same second)
+		uint64_t &window = engine->counter_start_ms[i];
+		if (!last || (now_ms - window) / 1000 > trigger.counter_reset)
+		{
+			engine->counter[i] = 1;
+			window = now_ms;
+		}
+		else
+		{
+			engine->counter[i]++;
+			if (trigger.counter_slides)
+				window = now_ms;
+		}
 		engine->last_fired_ms[i] = now_ms;
 		fired++;
 		values.push_back({ "counter", std::to_string(engine->counter[i]) });
@@ -992,7 +1148,9 @@ void Trig_Tick (trigger_engine_t *engine, uint64_t now_ms)
 		for (size_t k = 0; k + 1 < timer.captures.size(); k += 2)
 			values.push_back({ timer.captures[k], timer.captures[k + 1] });
 
-		if (!timer.warned && trigger.warning_seconds > 0 && now_ms + (uint64_t)(trigger.warning_seconds * 1000) >= timer.end_ms)
+		// eqlp: a warning as long as the timer, or longer, is skipped (EQLogParser does the same)
+		uint64_t warning_ms = (uint64_t)(trigger.warning_seconds * 1000);
+		if (!timer.warned && trigger.warning_seconds > 0 && warning_ms < timer.end_ms - timer.start_ms && now_ms + warning_ms >= timer.end_ms)
 		{
 			timer.warned = true;
 			PushAlert(engine, Expand(trigger.warning_display, values), Expand(trigger.warning_speak, values), "", trigger.priority, now_ms, trigger.window);
@@ -1009,6 +1167,8 @@ void Trig_Tick (trigger_engine_t *engine, uint64_t now_ms)
 				timer.start_ms = now_ms;
 				timer.end_ms = now_ms + length;
 				timer.warned = false;
+				// eqlp: each loop fires the trigger's own text again, as EQLogParser's repeating timers do
+				PushAlert(engine, Expand(trigger.display, values), Expand(trigger.speak, values), trigger.sound, trigger.priority, now_ms, trigger.window);
 				i++;
 				continue;
 			}

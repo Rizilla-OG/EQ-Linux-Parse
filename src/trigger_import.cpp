@@ -92,7 +92,8 @@ trigger_t FromEqlp (const json_t &node, const std::vector<std::string> &path)
 	int timer_type = (int)d.Get("TimerType").Num();
 	if (timer_type == 0 && d.Get("EnableTimer").Bool())  // old exports
 		timer_type = 1;
-	if (timer_type == 1 || timer_type == 3 || timer_type == 4)
+	// 1 countdown, 2 fast countdown (tenths shown), 3 stopwatch, 4 repeating: all bars here
+	if (timer_type >= 1 && timer_type <= 4)
 	{
 		trigger.timer_seconds = (float)d.Get("DurationSeconds").Num();
 		trigger.timer_loops = timer_type == 4 ? (int)d.Get("TimesToLoop").Num() : 0;
@@ -108,6 +109,11 @@ trigger_t FromEqlp (const json_t &node, const std::vector<std::string> &path)
 	trigger.end_display = d.Get("EndTextToDisplay").Str();
 	trigger.end_speak = d.Get("EndTextToSpeak").Str();
 	trigger.end_sound = d.Get("EndSoundToPlay").Str();
+	trigger.end_early_display = d.Get("EndEarlyTextToDisplay").Str();
+	trigger.end_early_speak = d.Get("EndEarlyTextToSpeak").Str();
+	if (d.Get("RepeatedResetTime").type == JSON_NUMBER)
+		trigger.counter_reset = (float)d.Get("RepeatedResetTime").Num();
+	trigger.counter_slides = d.Get("RepeatedResetSlides").Bool();
 	trigger.previous_pattern = d.Get("PreviousPattern").Str();
 	// a pack's webhook URL is never taken (it could send your log text anywhere); its text is
 	trigger.webhook_text = d.Get("TextToSendToChat").Str();
@@ -119,6 +125,7 @@ trigger_t FromEqlp (const json_t &node, const std::vector<std::string> &path)
 	trigger.timer_seconds = seconds(trigger.timer_seconds);
 	trigger.lockout = seconds(trigger.lockout);
 	trigger.warning_seconds = seconds(trigger.warning_seconds);
+	trigger.counter_reset = seconds(trigger.counter_reset);
 	trigger.timer_loops = std::min(std::max(trigger.timer_loops, 0), 1000);
 	trigger.priority = std::min(std::max(trigger.priority, 1), 5);
 	AddEnd(&trigger, d, "EndEarlyPattern", "EndUseRegex");

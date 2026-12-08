@@ -90,6 +90,10 @@ json_t Data (const trigger_t &trigger)
 	set("EndTextToDisplay", Text(trigger.end_display));
 	set("EndTextToSpeak", Text(trigger.end_speak));
 	set("EndSoundToPlay", Text(FileName(trigger.end_sound)));
+	set("EndEarlyTextToDisplay", Text(trigger.end_early_display));
+	set("EndEarlyTextToSpeak", Text(trigger.end_early_speak));
+	set("RepeatedResetTime", Number(trigger.counter_reset));
+	set("RepeatedResetSlides", Bool(trigger.counter_slides));
 	static const char *const end_keys[3][2] = { { "EndEarlyPattern", "EndUseRegex" },
 		{ "EndEarlyPattern2", "EndUseRegex2" }, { "EndEarlyPattern3", "EndUseRegex3" } };
 	for (int i = 0; i < 3; i++)

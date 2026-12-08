@@ -459,10 +459,17 @@ void TriggerForm (trigger_t &trigger)
 		ImGui::SetNextItemWidth(120);
 		dirty |= ImGui::SliderInt("##priority", &trigger.priority, 1, 5);
 		ImGui::SameLine();
-		ImGui::TextColored(color_dim, "1 cuts off other speech");
+		ImGui::TextColored(color_dim, "1 is most urgent: cuts off and skips less urgent speech");
 		Row("Lockout");
 		ImGui::SetNextItemWidth(120);
 		dirty |= ImGui::InputFloat("##lockout", &trigger.lockout, 1, 5, "%.1f s");
+		Row("{COUNTER}");
+		ImGui::SetNextItemWidth(120);
+		dirty |= ImGui::InputFloat("##counterreset", &trigger.counter_reset, 0.25f, 1, "%.2f s");
+		ImGui::SameLine();
+		dirty |= ImGui::Checkbox("Each fire restarts it", &trigger.counter_slides);
+		ImGui::SameLine();
+		ImGui::TextColored(color_dim, "fires this close together count up");
 		Row("Notes");
 		dirty |= ImGui::InputTextMultiline("##notes", &trigger.comments, ImVec2(-1, ImGui::GetTextLineHeight() * 2.5f));
 		ImGui::EndTable();
@@ -513,6 +520,10 @@ void TriggerForm (trigger_t &trigger)
 			SoundField("##esound", &trigger.end_sound, SOUND_END);
 			Row("Ends early");
 			EndEarlyList(trigger);
+			Row("Early show");
+			Field("##eeshow", &trigger.end_early_display, "empty = End show; {null} = nothing");
+			Row("Early say");
+			Field("##eesay", &trigger.end_early_speak, "empty = End say and sound; {null} = nothing");
 			ImGui::EndTable();
 		}
 	}
@@ -798,7 +809,7 @@ void SpeechBar ()
 	}
 	ImGui::SameLine();
 	if (ImGui::Button("Say hello"))
-		Speech_Say("Hello " + std::string(Log_Player()) + ", triggers are ready.", true);
+		Speech_Say("Hello " + std::string(Log_Player()) + ", triggers are ready.", 0);
 	ImGui::SameLine();
 	if (ImGui::Button("Silence"))
 	{

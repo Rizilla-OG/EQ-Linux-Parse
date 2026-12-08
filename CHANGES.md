@@ -3,6 +3,18 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
+## v0.2.3 (beta)
+
+- Triggers now work the way EQLogParser runs them (checked with a 2,691-trigger raid pack):
+  - A timer's "ends early" lines get the start line's codes filled in: with "{S} has been mesmerized." and "{S} has been slain", one mob dying ends only that mob's bar, not every mez bar (18 end lines in the pack).
+  - Ending early says something: the new **Early show** / **Early say** text, or the end text when those are empty; `{null}` says nothing. Imported from EQLogParser packs (EndEarlyTextToDisplay / Speak) and exported with them.
+  - Regex groups with no name fill `{1}`, `{2}`... (and `${1}`).
+  - Repeating timers fire the trigger's own text again each time round, not only the end text.
+  - `{COUNTER}` counts fires within 0.75 s of the first (EQLogParser's default), set per trigger, with **Each fire restarts it** for GINA's way; it was any fires less than 10 s apart.
+  - A warning as long as the timer, or longer, is skipped instead of firing at the start.
+  - Priority: a line drops less urgent speech still waiting and cuts off a less urgent line being said; lines as urgent or more wait their turn. Before, priority 1 cut off everything, even another priority 1, and nothing else was dropped.
+  - EQLogParser "Fast Countdown" timers import as timers instead of being dropped.
+
 ## v0.2.2 (beta), 2026-12-07
 
 - Class icons: Settings > General > Class tags (under Meters) is now Off / Text / Icons (also in the overlay's Class tags menu). Icons puts EverQuest's own class picture beside "MNK" and the name: still in the main window's table, animated in the overlay DPS meter (each row on its own beat). The pictures are read from your EverQuest folder (uifiles/default, next to Logs); nothing of EverQuest's ships with EQ-Linux-Parse. A class with no picture, or no EQ folder, shows the text tag alone.
