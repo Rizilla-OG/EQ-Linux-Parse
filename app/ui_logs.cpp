@@ -161,6 +161,26 @@ void UI_Logs (const session_t *session, view_t *view)
 	ImGui::SameLine(0, 30);
 	ImGui::TextDisabled("click one for what happened in the %d s before", DEATH_RECAP_SECONDS);
 
+	// eqlp: failed feign deaths ("Bob has fallen to the ground."), most first
+	std::vector<std::pair<int, std::string>> feigners;
+	for (const auto &[name, person] : view->fight.people)
+	{
+		if (person.feign_fails)
+			feigners.push_back({ person.feign_fails, name });
+	}
+	if (!feigners.empty())
+	{
+		std::sort(feigners.begin(), feigners.end(), [] (const auto &a, const auto &b)
+			{ return a.first != b.first ? a.first > b.first : a.second < b.second; });
+		std::string line;
+		for (const auto &[count, name] : feigners)
+			line += (line.empty() ? "" : ",  ") + name + " " + std::to_string(count);
+		ImGui::SameLine(0, 30);
+		ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.35f, 1.0f), "Feign failed: %s", line.c_str());
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("\"X has fallen to the ground.\": a feign death that didn't take");
+	}
+
 	std::string key = view->fight.name + "|" + std::to_string(view->fight.start) + "|" + std::to_string(view->fight.end) + "|" + who + "|" + (taken ? "t" : "d") + (show_misses ? "m" : "");
 	if (View_Stale(session, view, key, &cache))
 	{

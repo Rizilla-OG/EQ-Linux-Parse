@@ -667,6 +667,13 @@ void Breakdown (const session_t *session, view_t *view, meter_mode_t mode)
 			ImGui::SameLine(0, 20);
 			ImGui::TextColored(color_warn, "too far %d, can't see %d", person.too_far, person.no_sight);
 		}
+		if (person.feign_fails)
+		{
+			ImGui::SameLine(0, 20);
+			ImGui::TextColored(color_warn, "feign failed %d", person.feign_fails);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("\"%s has fallen to the ground.\" %d time%s this fight", view->person.c_str(), person.feign_fails, person.feign_fails == 1 ? "" : "s");
+		}
 
 		// eqlp: hits by tag (crits are in the table): "Riposte 12  Flurry 40  Double Bow Shot 200"
 		int all_hits = std::max(1, std::accumulate(sorted.begin(), sorted.end(), 0, [] (int count, const auto &ability)

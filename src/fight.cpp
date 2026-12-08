@@ -284,6 +284,7 @@ void AddCombatant (combatant_t &dst, const combatant_t &src, const std::string &
 	dst.swings_missed += src.swings_missed;
 	dst.melee_seconds += src.melee_seconds;
 	dst.too_far += src.too_far;
+	dst.feign_fails += src.feign_fails;
 	dst.no_sight += src.no_sight;
 	dst.crits += src.crits;
 	if (src.max_hit > dst.max_hit)
@@ -603,6 +604,18 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 			Person(*fight, source).too_far++;
 		else if (fight && event->miss == ATTACK_NO_SIGHT)
 			Person(*fight, source).no_sight++;
+		return;
+	}
+
+	// eqlp: a feign death that failed, on the fight they were last in (none open: ignored)
+	if (event->type == EV_FEIGN_FAIL)
+	{
+		fight_t *fight = LastActive(log);
+		if (fight && Fight_IsPlayerName(source.c_str()))
+		{
+			Person(*fight, source).feign_fails++;
+			Record(log, fight->serial, event, source, "");
+		}
 		return;
 	}
 

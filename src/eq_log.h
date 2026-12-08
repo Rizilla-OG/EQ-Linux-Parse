@@ -30,6 +30,7 @@ enum event_type_t : uint8_t
 	EV_TAUNT,  // "X has captured Y's attention!" -- result (taunt_result_t) in miss
 	EV_LOGON,  // "Logging to 'eqlog.txt' is now *ON*." -- session marker
 	EV_ATTACK_FAIL,  // "Your target is too far away, get closer!" -- why (attack_fail_t) in miss, source = you
+	EV_FEIGN_FAIL,  // "X has fallen to the ground." -- a feign death that failed, source = X
 };
 
 // why you couldn't swing, for EV_ATTACK_FAIL

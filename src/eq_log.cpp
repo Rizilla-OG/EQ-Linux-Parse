@@ -982,6 +982,16 @@ bool Log_ParseLine (const char *line, int len, log_event_t *out)
 		return true;
 	}
 
+	// eqlp: a failed feign death: "Bob has fallen to the ground." (yours shows with your name too)
+	static const char fallen[] = " has fallen to the ground.";
+	const int fallen_len = (int)sizeof(fallen) - 1;
+	if (body_len > fallen_len && !strcmp(body + body_len - fallen_len, fallen) && !memchr(body, ' ', body_len - fallen_len))
+	{
+		out->type = EV_FEIGN_FAIL;
+		CopyName(out->source, body, body_len - fallen_len);
+		return true;
+	}
+
 	// chat first: a quoted line can hold any of the shapes below
 	if (ParsePetOwner(body, body_len, out))
 		return true;

@@ -55,6 +55,7 @@ struct combatant_t
 	time_t last_swing = 0;  // (not saved) the last own swing, for melee_seconds
 	int32_t too_far = 0;  // "Your target is too far away" (the logging character only)
 	int32_t no_sight = 0;  // "You cannot see your target."
+	int32_t feign_fails = 0;  // "X has fallen to the ground.": a feign death that didn't take
 	int32_t crits = 0;
 	int32_t max_hit = 0;
 	std::string max_hit_with;

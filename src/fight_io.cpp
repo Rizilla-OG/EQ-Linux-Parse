@@ -92,6 +92,9 @@ bool ReadPerson (char **fields, int field_count, fight_t *fight)
 			person.tag_damage[bit] = atoll(fields[at++]);
 		}
 	}
+	// and failed feign deaths
+	if (field_count >= PERSON_FIELDS + 5 + NUM_SPECIALS + 2 * NUM_HIT_TAGS + 1)
+		person.feign_fails = atoi(fields[at++]);
 	return true;
 }
 
@@ -129,7 +132,7 @@ void Fight_Write (FILE *file, const fight_t &fight)
 			fprintf(file, "\t%d", person.specials[special]);
 		for (int bit = 0; bit < NUM_HIT_TAGS; bit++)
 			fprintf(file, "\t%d\t%lld", person.tag_hits[bit], (long long)person.tag_damage[bit]);
-		fprintf(file, "\n");
+		fprintf(file, "\t%d\n", person.feign_fails);
 		WriteAbilities(file, 'D', name, person.damage_by);
 		WriteAbilities(file, 'H', name, person.heals_by);
 	}

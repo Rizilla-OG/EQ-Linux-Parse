@@ -382,6 +382,10 @@ void TestMeleeCoach ()
 	CHECK_EQ(ev.source, "Tester");
 	CHECK_EQ(Parse("You cannot see your target.").miss, (uint8_t)ATTACK_NO_SIGHT);
 	CHECK_EQ(Parse("You must first click on the being you wish to attack!").miss, (uint8_t)ATTACK_NO_TARGET);
+	ev = Parse("Pellwick has fallen to the ground.");
+	CHECK_EQ(ev.type, EV_FEIGN_FAIL);
+	CHECK_EQ(ev.source, "Pellwick");
+	CHECK(Parse("A goblin scout has fallen to the ground.").type != EV_FEIGN_FAIL);  // one-word names only
 
 	// no fight open: ignored; in a fight: counted on it
 	fight_log_t *log = new fight_log_t();
@@ -401,6 +405,9 @@ void TestMeleeCoach ()
 	feed("Your target is too far away, get closer!", 6);
 	feed("Your target is too far away, get closer!", 7);
 	feed("You cannot see your target.", 8);
+	feed("Tester has fallen to the ground.", 9);
+	feed("Pellwick has fallen to the ground.", 9);
+	feed("Pellwick has fallen to the ground.", 10);
 	feed("You punch a test rat for 10 points of damage.", 20);  // 15 s gap: out of melee, counts 1
 	CHECK(!log->open.empty());
 	if (!log->open.empty())
@@ -409,6 +416,8 @@ void TestMeleeCoach ()
 		CHECK_EQ(me.melee_seconds, 6);
 		CHECK_EQ(me.too_far, 2);
 		CHECK_EQ(me.no_sight, 1);
+		CHECK_EQ(me.feign_fails, 1);
+		CHECK_EQ(log->open[0].people["Pellwick"].feign_fails, 2);
 	}
 	delete log;
 	Fight_ResetNames();
@@ -1905,6 +1914,7 @@ void TestHistory ()
 	p.specials[SPECIAL_LIFE_BURN] = 2;
 	p.tag_hits[12] = 5;
 	p.tag_damage[12] = 777;
+	p.feign_fails = 3;
 	p.damage_by["slash"] = { 600, 10, 2, 90 };
 	a.people["Big Boss"].is_npc = true;
 
@@ -1931,6 +1941,7 @@ void TestHistory ()
 	CHECK(b.people["Bob"].first_damage == 1010 && b.people["Bob"].last_damage == 1029);
 	CHECK_EQ(b.people["Bob"].specials[SPECIAL_LIFE_BURN], 2);
 	CHECK(b.people["Bob"].tag_hits[12] == 5 && b.people["Bob"].tag_damage[12] == 777);
+	CHECK_EQ(b.people["Bob"].feign_fails, 3);
 	CHECK(b.people["Big Boss"].is_npc);
 	CHECK(Fight_Read(f, &b));
 	CHECK(!Fight_Read(f, &b));
