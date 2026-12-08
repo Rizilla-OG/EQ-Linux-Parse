@@ -691,6 +691,9 @@ int main (int argc, char **argv)
 	Records_Init(shot_dir.empty());
 	LootLog_Init(shot_dir.empty());
 	Class_Load();
+	// eqlp: failed feigns count for monks only, by their class when it happened (personas change it; /who keeps it current)
+	Fight_SetFeignFilter([] (const char *name)
+		{ return Class_Of(name) == CLASS_MNK; });
 	session.on_new_line = Alerts_OnLine;
 	if (!path.empty() && !App_OpenLog(path, false))
 		fprintf(stderr, "can't open %s\n", path.c_str());

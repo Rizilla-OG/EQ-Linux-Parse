@@ -102,6 +102,9 @@ struct fight_t
 	static int64_t DamageOut (const combatant_t &person) { return person.dmg_melee + person.dmg_nuke + person.dmg_dot + person.dmg_ds; }
 };
 
+// eqlp: who a failed feign death counts for (the app: monks, by their class at the time); none set = everyone
+void Fight_SetFeignFilter (bool (*counts)(const char *name));
+
 // "Riposte", "Flurry"...: the tag for HIT_* bit number `bit`
 const char *Fight_TagName (int bit);
 
@@ -154,6 +157,16 @@ struct fight_log_t
 	bool reading_old = false;  // the backlog: old lines add pets, never change a known owner
 	record_store_t records;  // every event, for the detail views
 	uint32_t next_serial = 1;
+	// eqlp: failed feigns counted in the last few seconds (fight serial, who, when), taken back if a mob's
+	// mass feign (Wave of Death) shows up around them; and when the last mass feign landed
+	struct feign_t
+	{
+		uint32_t serial = 0;
+		std::string who;
+		time_t when = 0;
+	};
+	std::vector<feign_t> recent_feigns;
+	time_t last_mass_feign = 0;
 };
 
 // one fight covering several: summed people, earliest start to latest end,

@@ -419,6 +419,24 @@ void TestMeleeCoach ()
 		CHECK_EQ(me.feign_fails, 1);
 		CHECK_EQ(log->open[0].people["Pellwick"].feign_fails, 2);
 	}
+	// with a filter (the app: monks only) others aren't counted
+	Fight_SetFeignFilter([] (const char *name)
+		{ return !strcmp(name, "Pellwick"); });
+	feed("Tester has fallen to the ground.", 21);
+	feed("Pellwick has fallen to the ground.", 21);
+	if (!log->open.empty())
+		CHECK(log->open[0].people["Tester"].feign_fails == 1 && log->open[0].people["Pellwick"].feign_fails == 3);
+	Fight_SetFeignFilter(nullptr);
+
+	// a mob's mass feign (Wave of Death): "has fallen" lines just before or after it aren't fails
+	CHECK_EQ(Parse("Bob falls to the ground and convulses.").type, EV_FEIGN_FAIL);
+	CHECK_EQ(Parse("Bob falls to the ground and convulses.").miss, (uint8_t)1);
+	feed("Pellwick has fallen to the ground.", 24);  // counted for now: 4
+	feed("Bob falls to the ground and convulses.", 25);  // takes it back: 3
+	feed("Pellwick has fallen to the ground.", 27);  // in the window: skipped
+	feed("Pellwick has fallen to the ground.", 31);  // past it: 4
+	if (!log->open.empty())
+		CHECK_EQ(log->open[0].people["Pellwick"].feign_fails, 4);
 	delete log;
 	Fight_ResetNames();
 }

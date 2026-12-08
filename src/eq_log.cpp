@@ -991,6 +991,15 @@ bool Log_ParseLine (const char *line, int len, log_event_t *out)
 		CopyName(out->source, body, body_len - fallen_len);
 		return true;
 	}
+	static const char convulses[] = " falls to the ground and convulses.";
+	const int convulses_len = (int)sizeof(convulses) - 1;
+	if (body_len > convulses_len && !strcmp(body + body_len - convulses_len, convulses))
+	{
+		out->type = EV_FEIGN_FAIL;
+		out->miss = 1;
+		CopyName(out->source, body, body_len - convulses_len);
+		return true;
+	}
 
 	// chat first: a quoted line can hold any of the shapes below
 	if (ParsePetOwner(body, body_len, out))

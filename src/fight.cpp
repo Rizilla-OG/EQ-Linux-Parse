@@ -524,6 +524,13 @@ void Fight_Tick (fight_log_t *log, time_t now, bool force)
 	}
 }
 
+static bool (*feign_counts)(const char *name) = nullptr;  // Fight_SetFeignFilter
+
+void Fight_SetFeignFilter (bool (*counts)(const char *name))
+{
+	feign_counts = counts;
+}
+
 void Fight_Feed (fight_log_t *log, const log_event_t *event)
 {
 	if (event->type == EV_NONE)
@@ -608,13 +615,40 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	}
 
 	// eqlp: a feign death that failed, on the fight they were last in (none open: ignored)
+	// A mob's mass feign (Wave of Death) drops everyone at once, and a monk caught in it gets the same
+	// "has fallen" line: any within MASS_FEIGN_SECONDS of one, before or after, isn't their fail.
 	if (event->type == EV_FEIGN_FAIL)
 	{
+		const time_t MASS_FEIGN_SECONDS = 3;
+		auto &recent = log->recent_feigns;
+		recent.erase(std::remove_if(recent.begin(), recent.end(), [&] (const fight_log_t::feign_t &feign)
+						 { return event->when - feign.when > MASS_FEIGN_SECONDS; }),
+			recent.end());
+		if (event->miss == 1)
+		{
+			log->last_mass_feign = event->when;
+			for (const fight_log_t::feign_t &feign : recent)
+			{
+				for (std::vector<fight_t> *list : { &log->open, &log->done })
+				{
+					for (fight_t &fight : *list)
+					{
+						auto person = fight.people.find(feign.who);
+						if (fight.serial == feign.serial && person != fight.people.end() && person->second.feign_fails > 0)
+							person->second.feign_fails--;
+					}
+				}
+			}
+			recent.clear();
+			return;
+		}
+		if (log->last_mass_feign && event->when - log->last_mass_feign <= MASS_FEIGN_SECONDS)
+			return;
 		fight_t *fight = LastActive(log);
-		if (fight && Fight_IsPlayerName(source.c_str()))
+		if (fight && Fight_IsPlayerName(source.c_str()) && (!feign_counts || feign_counts(source.c_str())))
 		{
 			Person(*fight, source).feign_fails++;
-			Record(log, fight->serial, event, source, "");
+			recent.push_back({ fight->serial, source, event->when });
 		}
 		return;
 	}
