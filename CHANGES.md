@@ -3,6 +3,17 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
+## v0.2.4 (beta)
+
+- Buff timers are now triggers, the way EQLogParser and GINA do them: a buff's landing line starts a bar as long as the game's spell file says, its wear-off line (or your death) ends it, and a warning can say it's fading. They live in the trigger list's **Buffs** folders, so you can change, share and export them like any other trigger.
+  - Triggers > **Buffs** tab: the buffs seen on you, your spells seen on others and the "worn off" lines, each with **Make trigger** (or **Make all shown**), plus a search of the whole spell file. The warning times are set there too.
+  - Your choices from before (spoken buffs, bars, your spells on others, worn-off alerts) are turned into triggers once, on first start; the old lists stay as "seen" lists.
+  - Your spells on others get one bar per target, and only from your own cast: a helper trigger, **Your last cast**, remembers it for 15 s (forgotten when it's interrupted, fizzles or is resisted).
+  - A buff whose landing line other spells of other lengths share (bard songs: "You feel replenished.") only starts when someone was seen casting it in the last 15 s (helper trigger **Casts seen**). Spells that land with the same line and last as long share one trigger.
+  - Gone: the separate buff and target timer code, and pausing timers in the Nexus, PoK and the Bazaar (EQLogParser doesn't either). Timers don't carry over a restart, as in EQLogParser.
+- Triggers: a **set** variable can forget itself after a number of seconds (**forget after**), and a variable's name can hold codes (`cast {spell}`).
+- Export to EQLogParser says how many triggers use variables or "only if", which EQLogParser doesn't have (there they fire on every match).
+
 ## v0.2.3 (beta), 2026-12-07
 
 - Triggers now work the way EQLogParser runs them (checked with a 2,691-trigger raid pack):

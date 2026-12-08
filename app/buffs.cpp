@@ -1,15 +1,11 @@
-// buffs.cpp -- timers for your own buffs and disciplines, from EQ's spell data.
+// buffs.cpp -- EQ's spell data, and the buffs and spells you've been seen using.
 //
-// When a log line is exactly a spell's "lands on you" text and the spell is
-// yours (you began casting it just before, or it's self-only: disciplines,
-// self buffs), its timer starts, as long as the spell file says; the spell's
-// "wears off" text ends it. Shortly before a timer runs out, "<buff> fading"
-// is said and shown; bars on the alerts window are an option. Buffs others
-// put on you get no timer here: triggers time those. Choices per buff are
-// kept in buffs.txt.
-//
-// Times here are on the log's clock (local time read as UTC, like the
-// stamps), so buffs from before a restart come back with the right time left.
+// eqlp: buff timers are triggers now, as in EQLogParser (src/buff_triggers.h
+// makes them). This file loads the spell file, notes which buffs landed on
+// you, which of your spells landed on others and which wore off them (the
+// Buffs tab offers triggers for those), and marks your disciplines for the
+// Replay tab. Choices made before triggers took over (buffs.txt,
+// spells_on_others.txt, worn_off.txt) are read once, to make the first set.
 
 #include "app.h"
 #include "damage_kind.h"
@@ -23,20 +19,14 @@
 #include <ctime>
 #include <deque>
 
-std::vector<active_buff_t> active_buffs;
-std::vector<target_timer_t> target_timers;
-
 namespace
 {
 const int CAST_MEMORY = 15;  // seconds a "begins casting" line can explain a landing
-const int MIN_BAR = 60;  // shorter buffs get no bar by default (songs, procs)
-const int MIN_SPOKEN = 600;  // buffs this long or longer warn by voice by default
+const int MIN_BAR = 60;  // shorter buffs got no bar by default (songs, procs)
+const int MIN_SPOKEN = 600;  // buffs this long or longer warned by voice by default
 
 spell_db_t db;
 bool db_loaded;
-time_t frozen_checked;  // log time timers were last moved along (zones that stop buffs)
-bool was_frozen;
-std::string buffs_zone;  // where you are, from Buffs_SetZone
 std::string db_dir;
 bool dirty;
 std::map<std::string, buff_pref_t> prefs;  // spell name -> bar / voice choices
@@ -152,19 +142,10 @@ const spell_db_t &Spells_Db ()
 	return db;
 }
 
-time_t Buffs_Now ()
-{
-	return Log_Now();
-}
-
 void Buffs_Init (const std::string &log_path)
 {
-	active_buffs.clear();
 	recent_casts.clear();
 	disc_marks.clear();
-	target_timers.clear();
-	frozen_checked = 0;
-	was_frozen = false;
 	my_cast = my_cast_t();  // its spell index may not exist in reloaded data
 
 	std::string dir = Spells_EqDirFromLog(log_path);
@@ -318,62 +299,8 @@ bool Buffs_Ready ()
 	return db_loaded;
 }
 
-// Some zones (the Nexus, the Plane of Knowledge, the Bazaar, guild halls)
-// stop buffs from counting down. While you're in one, every timer here is
-// pushed later by the time spent there, so they hold still and resume when
-// you leave; how long a buff "lasted" leaves that time out too.
-bool Buffs_ZoneFreezes (const std::string &zone)
+void Buffs_Line (const char *line, int len, const log_event_t &event)
 {
-	std::string lower = Str_Lower(zone);
-	size_t start = 0;
-	while (!lower.empty() && start < cfg.frozen_zones.size())
-	{
-		size_t semicolon = cfg.frozen_zones.find(';', start);
-		std::string one = Str_Lower(cfg.frozen_zones.substr(start, semicolon == std::string::npos ? std::string::npos : semicolon - start));
-		size_t first = one.find_first_not_of(' '), last = one.find_last_not_of(' ');
-		if (first != std::string::npos && lower.find(one.substr(first, last - first + 1)) != std::string::npos)
-			return true;
-		if (semicolon == std::string::npos)
-			break;
-		start = semicolon + 1;
-	}
-	return false;
-}
-
-// moves the timers along for time spent in a zone that stops them; called
-// with each line's time and each frame's
-void Buffs_ZoneTime (time_t now)
-{
-	if (was_frozen && frozen_checked && now > frozen_checked)
-	{
-		time_t held = now - frozen_checked;
-		for (active_buff_t &buff : active_buffs)
-		{
-			buff.start += held;
-			if (buff.end)
-				buff.end += held;
-		}
-		for (target_timer_t &timer : target_timers)
-		{
-			timer.start += held;
-			timer.end += held;
-		}
-	}
-	if (now > frozen_checked)
-		frozen_checked = now;
-	was_frozen = Buffs_ZoneFreezes(buffs_zone);
-}
-
-void Buffs_SetZone (const std::string &zone)
-{
-	buffs_zone = zone;
-}
-
-void Buffs_Line (const char *line, int len, const log_event_t &event, bool live)
-{
-	if (event.when)
-		Buffs_ZoneTime(event.when);
-
 	// your spells wearing off someone else (works without the spell files)
 	if (len > 32 && !memcmp(line + 27, "Your ", 5))
 	{
@@ -392,12 +319,6 @@ void Buffs_Line (const char *line, int len, const log_event_t &event, bool live)
 				worn_dirty = true;
 			}
 			it->second.seen++;
-			target_timers.erase(std::remove_if(target_timers.begin(), target_timers.end(),
-									[&] (const target_timer_t &t)
-									{ return t.spell == spell && t.target == target; }),
-				target_timers.end());
-			if (live && cfg.buff_alerts && it->second.alert)
-				Alerts_Test(spell + " worn off " + target, spell + " worn off " + target, "", 3);
 			return;
 		}
 	}
@@ -422,18 +343,8 @@ void Buffs_Line (const char *line, int len, const log_event_t &event, bool live)
 			recent_casts.pop_front();
 		return;
 	}
-	// dying takes every buff; a target dying takes your spells on it
 	if (event.type == EV_DEATH)
-	{
-		if (!strcmp(event.target, Log_Player()))
-			active_buffs.clear();
-		std::string who = event.target;
-		target_timers.erase(std::remove_if(target_timers.begin(), target_timers.end(),
-								[&] (const target_timer_t &t)
-								{ return t.target == who; }),
-			target_timers.end());
 		return;
-	}
 
 	// the text after the stamp, without line ends
 	while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
@@ -470,11 +381,6 @@ void Buffs_Line (const char *line, int len, const log_event_t &event, bool live)
 				target_dirty = true;
 			}
 			pref.seen++;
-			target_timers.erase(std::remove_if(target_timers.begin(), target_timers.end(),
-									[&] (const target_timer_t &t)
-									{ return t.spell == spell.name && t.target == target; }),
-				target_timers.end());
-			target_timers.push_back({ spell.name, target, event.when, event.when + spell.seconds, false, npc });
 			my_cast.landed = event.when;
 			return;
 		}
@@ -494,65 +400,6 @@ void Buffs_Line (const char *line, int len, const log_event_t &event, bool live)
 				disc_marks.erase(disc_marks.begin(), disc_marks.begin() + DISC_MARKS_MOST / 4);
 			disc_marks.push_back({ event.when, spell.name });
 		}
-		int length = spell.seconds;
-		active_buffs.erase(std::remove_if(active_buffs.begin(), active_buffs.end(),
-							   [&] (const active_buff_t &b)
-							   { return b.name == spell.name; }),
-			active_buffs.end());
-		active_buffs.push_back({ spell.name, spell.fade, event.when, length > 0 ? event.when + length : 0, false, Log_Player() });
-		return;
-	}
-
-	auto fade = db.by_fade.find(body);
-	if (fade != db.by_fade.end())
-	{
-		for (size_t i = 0; i < active_buffs.size(); i++)
-		{
-			const active_buff_t &b = active_buffs[i];
-			if (b.fade != body)
-				continue;
-			active_buffs.erase(active_buffs.begin() + i);
-			break;
-		}
 	}
 }
 
-void Buffs_Tick (bool speak)
-{
-	time_t now = Buffs_Now();
-	Buffs_ZoneTime(now);
-	for (size_t i = 0; i < target_timers.size();)
-	{
-		target_timer_t &t = target_timers[i];
-		if (now >= t.end + 5)
-		{
-			target_timers.erase(target_timers.begin() + i);
-			continue;
-		}
-		if (!t.warned && now < t.end && t.end - now <= cfg.target_warn_seconds)
-		{
-			t.warned = true;
-			if (speak && cfg.target_timers && target_prefs[t.spell].warn)
-				Alerts_Test(t.spell + " fading on " + t.target, t.spell + " fading on " + t.target, "", 2);
-		}
-		i++;
-	}
-
-	for (size_t i = 0; i < active_buffs.size();)
-	{
-		active_buff_t &b = active_buffs[i];
-		if (b.end && now >= b.end + 5)  // a little slack for the fade line to arrive
-		{
-			active_buffs.erase(active_buffs.begin() + i);
-			continue;
-		}
-		const buff_pref_t &pref = prefs[b.name];
-		if (b.end && !b.warned && now < b.end && b.end - now <= cfg.buff_warn_seconds)
-		{
-			b.warned = true;
-			if (speak && cfg.buff_alerts && pref.speak)
-				Alerts_Test(b.name + " fading", b.name + " fading", "", 3);
-		}
-		i++;
-	}
-}

@@ -87,8 +87,9 @@ struct trigger_t
 
 	// a variable it changes when it fires, and a condition it needs
 	int var_action = VAR_NONE;
-	std::string var_name;
+	std::string var_name;  // codes work: "cast {spell}"
 	std::string var_value;  // set: text (codes work); add: the step ("" = 1)
+	float var_seconds = 0;  // set: the variable forgets itself this long after (0 = keeps it)
 	std::string condition;  // "adds >= 3", "phase == two" ("" = always)
 
 	// a Discord (or other) webhook it posts to
@@ -176,6 +177,7 @@ struct trigger_engine_t
 	std::vector<int> compiled_ids;  // trigger ids at the last compile, to carry lockouts over
 	int next_id = 1;
 	std::unordered_map<std::string, std::string> variables;  // lower-case name -> value
+	std::unordered_map<std::string, uint64_t> variable_ends_ms;  // set for a while (var_seconds): when it's forgotten
 	std::vector<webhook_post_t> webhooks;  // new posts since the app last took them
 	std::vector<std::string> errors;  // per trigger, "" when the pattern compiled
 

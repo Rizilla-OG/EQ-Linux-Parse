@@ -23,6 +23,7 @@
 #include "settings_backup.h"
 #include "spawns.h"
 #include "spells.h"
+#include "buff_triggers.h"
 #include "trigger.h"
 #include "trigger_export.h"
 #include "trigger_import.h"
@@ -926,6 +927,136 @@ void TestTriggerTimersLikeEqlp ()
 	delete e;
 }
 
+// eqlp: buff and spell timers made as triggers, run through the trigger engine
+void TestBuffTriggers ()
+{
+	printf("buff triggers\n");
+	auto said = [] (const trigger_engine_t *e, const std::string &text)
+	{
+		return std::any_of(e->alerts.begin(), e->alerts.end(), [&] (const alert_t &a)
+			{ return a.speak == text; });
+	};
+	auto running = [] (const trigger_engine_t *e, const std::string &name)
+	{
+		return std::any_of(e->timers.begin(), e->timers.end(), [&] (const live_timer_t &t)
+			{ return t.name == name; });
+	};
+
+	spell_info_t wolf;
+	wolf.name = "Spirit of Wolf";
+	wolf.seconds = 600;
+	wolf.beneficial = true;
+	wolf.land_you = "You feel the spirit of wolf.";
+	wolf.land_other = " runs like the wind.";
+	wolf.fade = "The spirit of wolf leaves you.";
+	spell_info_t mez;
+	mez.name = "Mesmerize";
+	mez.seconds = 24;
+	mez.land_other = " has been mesmerized.";
+	spell_info_t instant = wolf;
+	instant.seconds = 0;
+
+	trigger_t on_you, on_others, nothing;
+	CHECK(BuffTriggers_OnYou(wolf, 30, false, &on_you));
+	CHECK(!BuffTriggers_OnYou(instant, 30, false, &nothing));  // no length: no timer
+	CHECK(BuffTriggers_OnOthers(mez, 6, &on_others));
+	CHECK_EQ(BuffTriggers_Escape("a.b (c)"), "a\\.b \\(c\\)");
+	trigger_engine_t *e = Engine({ on_you, on_others, BuffTriggers_WornOff("Mesmerize"), BuffTriggers_LastCast() });
+	CHECK(std::all_of(e->errors.begin(), e->errors.end(), [] (const std::string &error)
+		{ return error.empty(); }));
+
+	// on you: lands, warns 30 s before, the fade line ends it quietly
+	Fire(e, "You feel the spirit of wolf.", 1000);
+	CHECK(running(e, "Spirit of Wolf"));
+	Trig_Tick(e, 1000 + 571 * 1000);
+	CHECK(said(e, "Spirit of Wolf fading"));
+	e->alerts.clear();
+	Fire(e, "The spirit of wolf leaves you.", 1000 + 580 * 1000);
+	CHECK(!running(e, "Spirit of Wolf") && e->alerts.empty());
+	// your death ends it too
+	Fire(e, "You feel the spirit of wolf.", 700000);
+	Fire(e, "You have been slain by a gnoll!", 701000);
+	CHECK(!running(e, "Spirit of Wolf"));
+
+	// on others: only after your own cast of it, a bar per target
+	Fire(e, "A gnoll has been mesmerized.", 800000);  // someone else's: you never cast it
+	CHECK(e->timers.empty());
+	Fire(e, "You begin casting Mesmerize.", 801000);
+	Fire(e, "A gnoll has been mesmerized.", 803000);
+	Fire(e, "A gnoll pup has been mesmerized.", 803000);  // an AE: same second
+	CHECK(running(e, "Mesmerize A gnoll") && running(e, "Mesmerize A gnoll pup"));
+	Trig_Tick(e, 803000 + 19 * 1000);
+	CHECK(said(e, "Mesmerize fading on A gnoll"));
+	// worn off ends that target's bar only, and says so
+	e->alerts.clear();
+	Fire(e, "Your Mesmerize spell has worn off of a gnoll.", 824000);
+	CHECK(!running(e, "Mesmerize A gnoll") && running(e, "Mesmerize A gnoll pup"));
+	CHECK(said(e, "Mesmerize worn off a gnoll"));
+	// the target dying ends its bar
+	Fire(e, "a gnoll pup has been slain by Bob!", 825000);
+	CHECK(e->timers.empty());
+	// another cast in between: their mez isn't yours
+	Fire(e, "You begin casting Spirit of Wolf.", 830000);
+	Fire(e, "A rat has been mesmerized.", 831000);
+	CHECK(e->timers.empty());
+
+	// your last cast is forgotten after 15 s, or when it fails: then a landing isn't yours
+	Trig_StopAll(e);
+	Fire(e, "You begin casting Mesmerize.", 900000);
+	Fire(e, "A bat has been mesmerized.", 916000);
+	CHECK(e->timers.empty());
+	trigger_engine_t *failing = Engine({ on_others, BuffTriggers_LastCast(), BuffTriggers_CastFailed() });
+	Fire(failing, "You begin casting Mesmerize.", 1000);
+	Fire(failing, "Your Mesmerize spell is interrupted.", 2000);
+	Fire(failing, "A bat has been mesmerized.", 3000);
+	CHECK(failing->timers.empty());
+	Fire(failing, "You begin casting Mesmerize.", 4000);
+	Fire(failing, "Your target resisted the Mesmerize spell.", 5000);
+	Fire(failing, "A bat has been mesmerized.", 6000);
+	CHECK(failing->timers.empty());
+	Fire(failing, "You begin casting Mesmerize.", 7000);
+	Fire(failing, "A bat has been mesmerized.", 9000);
+	CHECK_EQ(failing->timers.size(), (size_t)1);
+	Trig_Free(failing);
+	delete failing;
+
+	// a landing line shared with a spell of another length: only your own cast starts it
+	spell_db_t shared;
+	spell_info_t chorus = wolf;
+	chorus.name = "Chorus of Wolves";
+	chorus.seconds = 18;
+	shared.spells = { wolf, chorus };
+	shared.by_land[wolf.land_you] = { 0, 1 };
+	CHECK(BuffTriggers_LandingShared(shared, wolf));
+	spell_db_t alone;
+	alone.spells = { wolf };
+	alone.by_land[wolf.land_you] = { 0 };
+	CHECK(!BuffTriggers_LandingShared(alone, wolf));
+	trigger_t own_wolf;
+	CHECK(BuffTriggers_OnYou(wolf, 30, true, &own_wolf));
+	trigger_engine_t *own = Engine({ own_wolf, BuffTriggers_CastsSeen() });
+	Fire(own, "Singer begins singing Chorus of Wolves.", 500);
+	Fire(own, "You feel the spirit of wolf.", 1000);  // the bard's chorus
+	CHECK(own->timers.empty());
+	Fire(own, "Druey begins casting Spirit of Wolf.", 2000);  // someone else's wolf on you counts
+	Fire(own, "You feel the spirit of wolf.", 5000);
+	CHECK_EQ(own->timers.size(), (size_t)1);
+	CHECK_EQ(own->variables.count("cast spirit of wolf"), (size_t)1);
+	Fire(own, "Some other line.", 2000 + 15000);  // forgotten 15 s after the cast
+	CHECK_EQ(own->variables.count("cast spirit of wolf"), (size_t)0);
+	Trig_Free(own);
+	delete own;
+
+	// a spell name with regex marks still matches itself
+	trigger_engine_t *marks = Engine({ BuffTriggers_WornOff("Aura (Rk. II)") });
+	Fire(marks, "Your Aura (Rk. II) spell has worn off of Bob.", 1000);
+	CHECK(said(marks, "Aura (Rk. II) worn off Bob"));
+	Trig_Free(marks);
+	delete marks;
+	Trig_Free(e);
+	delete e;
+}
+
 trigger_engine_t *Engine (std::vector<trigger_t> triggers)
 {
 	trigger_engine_t *e = new trigger_engine_t();
@@ -1138,24 +1269,6 @@ void TestTriggers ()
 		CHECK(!vars->variables.count("adds"));
 		Trig_Free(vars);
 		delete vars;
-	}
-
-	// buffs hold still in zones that stop them (the Nexus, PoK, the Bazaar...)
-	{
-		CHECK(Buffs_ZoneFreezes("The Nexus") && Buffs_ZoneFreezes("The Plane of Knowledge") && Buffs_ZoneFreezes("The Bazaar"));
-		CHECK(Buffs_ZoneFreezes("Guild Hall") && !Buffs_ZoneFreezes("Sanctus Seru") && !Buffs_ZoneFreezes(""));
-		std::vector<active_buff_t> saved = active_buffs;
-		active_buffs = { { "Spirit of Wolf", "The spirit of wolf leaves you.", 1000, 2000, false, "" } };
-		Buffs_SetZone("Sanctus Seru");
-		Buffs_ZoneTime(1000);
-		Buffs_SetZone("The Nexus");
-		Buffs_ZoneTime(1100);  // enters: nothing held yet
-		Buffs_ZoneTime(1400);  // 300 s in the Nexus
-		Buffs_SetZone("Sanctus Seru");
-		Buffs_ZoneTime(1500);  // leaves after 100 more
-		Buffs_ZoneTime(1600);  // counting again
-		CHECK(active_buffs[0].start == 1400 && active_buffs[0].end == 2400);
-		active_buffs = saved;
 	}
 
 	// trigger packs: exported, imported back the same, minus what's private
@@ -1608,12 +1721,14 @@ void TestTriggers ()
 		early[0].end_early_speak = "{null}";
 		early[0].counter_reset = 0;
 		early[0].counter_slides = true;
+		early[0].var_seconds = 15;
 		CHECK(Trig_Save(early, path));
 		std::vector<trigger_t> early_back;
 		CHECK(Trig_Load(&early_back, path));
 		CHECK(early_back.size() == 2 && early_back[0].end_early_display == "broke {S}" && early_back[0].end_early_speak == "{null}");
 		CHECK(early_back.size() == 2 && early_back[0].counter_reset == 0 && early_back[0].counter_slides);
 		CHECK(early_back.size() == 2 && early_back[1].counter_reset == 0.75f && !early_back[1].counter_slides);
+		CHECK(early_back.size() == 2 && early_back[0].var_seconds == 15 && early_back[1].var_seconds == 0);
 		CHECK(Trig_Save(e->triggers, path));
 	}
 	if (back.size() == e->triggers.size())
@@ -1761,107 +1876,110 @@ void Feed (const char *body, int second, int minute = 0)
 	std::string line = Line(body, second, minute) + "\n";
 	log_event_t ev;
 	Log_ParseLine(line.c_str(), (int)line.size(), &ev);
-	Buffs_Line(line.c_str(), (int)line.size(), ev, true);
+	Buffs_Line(line.c_str(), (int)line.size(), ev);
 	Class_Line(line.c_str(), (int)line.size(), ev);
 }
 
+// the buffs and spells you're seen using (what the Buffs tab offers triggers for), and the one-time
+// move of the old built-in timers' choices into triggers
 void TestBuffs ()
 {
 	printf("buffs\n");
-	cfg.buff_alerts = cfg.target_timers = true;
+	cfg.buff_alerts = cfg.target_timers = cfg.buff_bars = true;
 	cfg.buff_warn_seconds = 30;
 	cfg.target_warn_seconds = 6;
 	Log_SetPlayer("Tester");
 	Buffs_Init(fixtures + "/eq/Logs/eqlog_Tester_testserver.txt");
 	CHECK(Buffs_Ready());
 
-	// your own cast lands on you, then fades
+	// your own buff lands on you: seen, and a long one would have spoken
 	Feed("You begin casting Test Wolf.", 0);
 	Feed("You feel the spirit of the test wolf.", 0);
-	CHECK(active_buffs.size() == 1 && active_buffs[0].name == "Test Wolf");
-	CHECK(Buffs_Prefs()["Test Wolf"].speak);  // a long buff warns by default
-	Feed("The test wolf leaves you.", 30);
-	CHECK(active_buffs.empty());
+	CHECK(Buffs_Prefs().count("Test Wolf") && Buffs_Prefs()["Test Wolf"].speak);
 
 	// your mez lands on a mob; someone else's a second later isn't yours
 	Feed("You begin casting Test Mez.", 0, 5);
 	Feed("A test guard has been test mesmerized.", 2, 5);
 	Feed("Bob has been test mesmerized.", 3, 5);
-	CHECK(target_timers.size() == 1 && target_timers[0].target == "a test guard");
-	CHECK(Buffs_TargetPrefs()["Test Mez"].warn);  // detrimental on a mob warns
-	Feed("Your Test Mez spell has worn off of a test guard.", 20, 5);
-	CHECK(target_timers.empty());
+	CHECK_EQ(Buffs_TargetPrefs()["Test Mez"].seen, 1);
+	CHECK(Buffs_TargetPrefs()["Test Mez"].warn);  // detrimental on a mob warned
 
-	// a landing older than the cast (a new log's backlog) isn't yours
+	// a landing older than the cast (a new log's backlog) isn't yours; nor one after a resist
 	Feed("You begin casting Test Mez.", 0, 30);
 	Feed("a test cow has been test mesmerized.", 59, 29);
-	CHECK(target_timers.empty());
-
-	// resisted: nothing lands
 	Feed("You begin casting Test Mez.", 30, 5);
 	Feed("Your target resisted the Test Mez spell.", 31, 5);
 	Feed("a test guard has been test mesmerized.", 32, 5);
-	CHECK(target_timers.empty());
+	CHECK_EQ(Buffs_TargetPrefs()["Test Mez"].seen, 1);
 
-	// worn off a player alerts; off a mob stays quiet the first time
+	// worn off: on for a player, off for a mob; nothing is said by the buff code any more
 	alerts.clear();
 	Feed("Your Test Wolf spell has worn off of Fennick.", 40, 5);
 	Feed("Your Test Root spell has worn off of a test rat.", 41, 5);
-	CHECK(alerts.size() == 1 && alerts[0] == "Test Wolf worn off Fennick");
+	CHECK(Buffs_WornPrefs()["Test Wolf"].alert && !Buffs_WornPrefs()["Test Root"].alert);
+	CHECK(alerts.empty());
+
+	// the old choices become triggers, once: none twice
+	std::vector<trigger_t> triggers;
+	int made = BuffTriggers_FromOldChoices(&triggers);
+	CHECK(made >= 5);
+	CHECK_EQ(BuffTriggers_FromOldChoices(&triggers), 0);
+	auto find = [&] (const std::string &name) -> const trigger_t *
+	{
+		auto found = std::find_if(triggers.begin(), triggers.end(), [&] (const trigger_t &trigger)
+			{ return trigger.name == name; });
+		return found == triggers.end() ? nullptr : &*found;
+	};
+	const trigger_t *wolf = find("Test Wolf"), *mez = find("Test Mez on others"), *last_cast = find("Your last cast");
+	const trigger_t *wolf_off = find("Test Wolf worn off"), *root_off = find("Test Root worn off");
+	CHECK(wolf && wolf->enabled && wolf->warning_seconds == 30 && wolf->group == BUFF_GROUP_ON_YOU);
+	CHECK(mez && mez->enabled && mez->warning_seconds == 6 && mez->timer_seconds == 24);
+	CHECK(last_cast && last_cast->enabled);
+	CHECK(wolf_off && wolf_off->enabled && root_off && !root_off->enabled);
+	CHECK(BuffTriggers_Have(triggers, BUFF_ON_OTHERS, "Test Mez") && !BuffTriggers_Have(triggers, BUFF_ON_OTHERS, "Test Wolf"));
+	CHECK(!BuffTriggers_Add(&triggers, BUFF_ON_YOU, "No Such Spell", 0));
+
+	// and they run: your mez bar, your buff ended by its fade line
+	trigger_engine_t *e = Engine(triggers);
+	CHECK(std::all_of(e->errors.begin(), e->errors.end(), [] (const std::string &error)
+		{ return error.empty(); }));
+	Fire(e, "You begin casting Test Mez.", 1000);
+	Fire(e, "A test guard has been test mesmerized.", 3000);
+	Fire(e, "You feel the spirit of the test wolf.", 3000);
+	CHECK(std::any_of(e->timers.begin(), e->timers.end(), [] (const live_timer_t &t)
+		{ return t.name == "Test Mez A test guard"; }));
+	Fire(e, "The test wolf leaves you.", 9000);
+	CHECK(e->timers.size() == 1);
+	Trig_Free(e);
+	delete e;
 }
 
-// timers only for your own beneficial spells, as long as the spell file says
+// disciplines: self-only buffs are yours with no cast line, and marked for the replay
 void TestBuffCasters ()
 {
 	printf("own buffs\n");
 	Buffs_Init(fixtures + "/eq/Logs/eqlog_Tester_testserver.txt");  // fresh: no casts from other tests
-	active_buffs.clear();
-	auto length = []
-	{ return active_buffs.empty() ? -1 : (int)(active_buffs.back().end - active_buffs.back().start); };
-
-	// someone else's buff on you: no timer (a trigger can time it)
-	Feed("Druey begins casting Test Wolf.", 0, 0);
-	Feed("You feel the spirit of the test wolf.", 1, 0);
-	CHECK(active_buffs.empty());
-	// no cast seen at all: not known to be yours, no timer
-	Feed("You feel the spirit of the test wolf.", 0, 2);
-	CHECK(active_buffs.empty());
-
-	// yours: the spell file's length, every time (nothing learned)
-	Feed("You begin casting Test Wolf.", 0, 3);
-	Feed("You feel the spirit of the test wolf.", 3, 3);
-	CHECK_EQ(length(), Buffs_DataLength("Test Wolf"));
-	Feed("The test wolf leaves you.", 3, 13);  // ran short
-	CHECK(active_buffs.empty());
-	Feed("You begin casting Test Wolf.", 0, 14);
-	Feed("You feel the spirit of the test wolf.", 3, 14);
-	CHECK_EQ(length(), Buffs_DataLength("Test Wolf"));
-	active_buffs.clear();
-
-	// a discipline: self-only, no cast line, still yours
 	Feed("You assume a test stance.", 0, 20);
-	CHECK(!active_buffs.empty() && active_buffs.back().name == "Test Stance Discipline");
-	CHECK_EQ(length(), 30);
+	CHECK(Buffs_Prefs().count("Test Stance Discipline"));
 	CHECK(!Buffs_DiscMarks().empty() && Buffs_DiscMarks().back().name == "Test Stance Discipline");
 	size_t marks_before = Buffs_DiscMarks().size();
 	Feed("You begin casting Test Wolf.", 1, 20);
 	Feed("You feel the spirit of the test wolf.", 2, 20);
 	CHECK_EQ(Buffs_DiscMarks().size(), marks_before);  // a cast buff isn't a discipline mark
-	Feed("Your test stance fades.", 30, 20);
-	CHECK(active_buffs.size() == 1 && active_buffs[0].name == "Test Wolf");
-	active_buffs.clear();
+	// someone else's buff on you isn't known to be yours
+	Feed("Singer begins singing Test Song.", 0, 21);
+	Feed("Your feet tap.", 1, 21);
+	CHECK(!Buffs_Prefs().count("Test Song"));
+	Feed("You begin singing Test Song.", 0, 22);
+	Feed("Your feet tap.", 1, 22);
+	CHECK(Buffs_Prefs().count("Test Song"));
 
-	// your spells on others: always the spell file's 24 s
-	auto mez_length = []
-	{ return target_timers.empty() ? -1 : (int)(target_timers.back().end - target_timers.back().start); };
-	Feed("You begin casting Test Mez.", 0, 52);
-	Feed("A test guard has been test mesmerized.", 2, 52);
-	CHECK_EQ(mez_length(), 24);
-	Feed("Your Test Mez spell has worn off of a test guard.", 32, 52);  // ran 30 s
-	Feed("You begin casting Test Mez.", 0, 53);
-	Feed("A test guard has been test mesmerized.", 2, 53);
-	CHECK_EQ(mez_length(), 24);
-	target_timers.clear();
+	// two songs landing with the same line share one trigger: one landing, one bar
+	std::vector<trigger_t> songs;
+	CHECK(BuffTriggers_Add(&songs, BUFF_ON_YOU, "Test Song", 0));
+	CHECK(BuffTriggers_Have(songs, BUFF_ON_YOU, "Test Chant"));
+	CHECK(!BuffTriggers_Add(&songs, BUFF_ON_YOU, "Test Chant", 0));
+	CHECK_EQ(songs.size(), (size_t)1);
 }
 
 void TestClasses ()
@@ -2212,6 +2330,7 @@ int main (int argc, char **argv)
 	TestFights();
 	TestTriggers();
 	TestTriggerTimersLikeEqlp();
+	TestBuffTriggers();
 	TestImport();
 	TestSpells();
 	TestBuffs();

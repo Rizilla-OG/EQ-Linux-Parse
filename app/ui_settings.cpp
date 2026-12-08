@@ -223,10 +223,6 @@ void Timers ()
 	ImGui::SeparatorText("Your spells");
 	Check("Recast timers", &cfg.recast_timers, "Bars until your spells and disciplines (10 s reuse or more) are ready again.");
 	Check("Say when they're ready", &cfg.recast_speak, "Spoken for reuses of a minute or more.");
-	Check("Your spells on others", &cfg.target_timers, "Bars for your mez, slow, DoTs and buffs on other people and mobs.");
-	ImGui::SetNextItemWidth(200);
-	ImGui::SliderInt("Warn before they fade (s)", &cfg.target_warn_seconds, 0, 60);
-	SaveWhenDone();
 	ImGui::SeparatorText("Spawns");
 	Check("Spawn bars", &cfg.spawn_bars, "Respawn bars for mobs in your zone, learned from your kills.");
 	Check("Say when one is up", &cfg.spawn_speak, "\"X soon\" 30 s before, \"X is up\" when it's up.");
@@ -237,20 +233,11 @@ void Timers ()
 
 void Buffs ()
 {
-	Check("Buff fading alerts", &cfg.buff_alerts, "\"<buff> fading\" before buffs on you wear off.");
-	ImGui::SetNextItemWidth(200);
-	ImGui::SliderInt("Warn before (s)", &cfg.buff_warn_seconds, 0, 120);
-	SaveWhenDone();
-	Check("Buff bars", &cfg.buff_bars, "A bar for every buff on you in the Alerts window.");
-	if (ImGui::Button("Choose buffs..."))
+	// eqlp: buff timers are triggers now, as in EQLogParser
+	ImGui::TextWrapped("Buff timers, and timers for your mez, slow and other spells on others, are triggers, as in EQLogParser. "
+					   "Make them from the spell file in the trigger editor's Buffs tab.");
+	if (ImGui::Button("Buff timers..."))
 		trigger_editor_open = true;
-	ImGui::SameLine();
-	Help("(the Buffs tab of the trigger editor)");
-	ImGui::SeparatorText("Zones that stop buffs");
-	ImGui::SetNextItemWidth(-1);
-	ImGui::InputText("##frozen", &cfg.frozen_zones);
-	SaveWhenDone();
-	Help("Buff timers hold still in these zones, as the game's do. Parts of zone names, split by ';'.");
 }
 
 void Sharing ()

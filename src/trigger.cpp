@@ -587,6 +587,8 @@ bool Trig_Load (std::vector<trigger_t> *triggers, const char *path)
 			trigger->var_name = value;
 		else if (!strcmp(key, "var_value"))
 			trigger->var_value = value;
+		else if (!strcmp(key, "var_seconds"))
+			trigger->var_seconds = (float)number;
 		else if (!strcmp(key, "condition"))
 			trigger->condition = value;
 		else if (!strcmp(key, "webhook_url"))
@@ -663,6 +665,7 @@ bool Trig_Save (const std::vector<trigger_t> &triggers, const char *path)
 			number("var_action", trigger.var_action);
 			text("var_name", trigger.var_name);
 			text("var_value", trigger.var_value);
+			number("var_seconds", trigger.var_seconds);
 			text("condition", trigger.condition);
 			text("webhook_url", trigger.webhook_url);
 			text("webhook_text", trigger.webhook_text);
@@ -1006,6 +1009,18 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 		return 0;
 	int fired = 0;
 
+	// variables set for a while (var_seconds) whose time is up are forgotten
+	for (auto it = engine->variable_ends_ms.begin(); it != engine->variable_ends_ms.end();)
+	{
+		if (now_ms < it->second)
+		{
+			++it;
+			continue;
+		}
+		engine->variables.erase(it->first);
+		it = engine->variable_ends_ms.erase(it);
+	}
+
 	const char *body = Body(line, &len);
 	static std::string lower_line;  // kept between calls: no allocation per line
 	lower_line.assign(body, len);
@@ -1074,9 +1089,14 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 			continue;
 		if (trigger.var_action != VAR_NONE && !trigger.var_name.empty())
 		{
-			std::string name = Str_Lower(trigger.var_name);
+			std::string name = Str_Lower(Expand(trigger.var_name, values));  // codes work: "cast {spell}"
+			engine->variable_ends_ms.erase(name);
 			if (trigger.var_action == VAR_SET)
+			{
 				engine->variables[name] = Expand(trigger.var_value, values);
+				if (trigger.var_seconds > 0)
+					engine->variable_ends_ms[name] = now_ms + (uint64_t)(trigger.var_seconds * 1000);
+			}
 			else if (trigger.var_action == VAR_ADD)
 			{
 				double step = trigger.var_value.empty() ? 1 : atof(Expand(trigger.var_value, values).c_str());

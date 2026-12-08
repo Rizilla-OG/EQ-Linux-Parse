@@ -7,6 +7,7 @@
 // The test box runs the trigger being edited against any line you paste.
 
 #include "app.h"
+#include "spells.h"
 #include "imgui.h"
 #include "imgui_internal.h"  // ImGuiItemFlags_MixedValue for half-on folders
 #include "imgui_stdlib.h"
@@ -16,6 +17,7 @@
 #include "trigger_import.h"
 
 #include <algorithm>
+#include <iterator>
 #include <cstring>
 #include <filesystem>
 #include <atomic>
@@ -440,9 +442,19 @@ void TriggerForm (trigger_t &trigger)
 				if (trigger.var_action != VAR_CLEAR)
 				{
 					ImGui::SameLine();
-					ImGui::SetNextItemWidth(-1);
+					ImGui::SetNextItemWidth(trigger.var_action == VAR_SET ? ImGui::GetContentRegionAvail().x - 190 : -1);
 					dirty |= ImGui::InputTextWithHint("##varvalue", trigger.var_action == VAR_ADD ? "step (1)" : "value, codes work",
 						&trigger.var_value);
+				}
+				if (trigger.var_action == VAR_SET)
+				{
+					ImGui::SameLine();
+					ImGui::SetNextItemWidth(90);
+					dirty |= ImGui::InputFloat("##varseconds", &trigger.var_seconds, 0, 0, "%.0f s");
+					ImGui::SameLine();
+					ImGui::TextColored(color_dim, "forget after");
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("The variable is forgotten this long after it's set (0 = kept until changed).");
 				}
 			}
 		}
@@ -631,119 +643,156 @@ void TriggerForm (trigger_t &trigger)
 	}
 }
 
-// every buff seen on you, with bar / voice choices
+// eqlp: buff and spell timers are triggers, as in EQLogParser. This tab makes them from the game's
+// spell file for the buffs and spells you've been seen using, or any spell by name; they go into the
+// trigger list's Buffs folders (unsaved, like an import), where they can be changed like any trigger.
+bool MakeBuffTrigger (buff_trigger_kind_t kind, const std::string &spell)
+{
+	int warn = kind == BUFF_ON_YOU ? cfg.buff_warn_seconds : kind == BUFF_ON_OTHERS ? cfg.target_warn_seconds
+																					: 0;
+	if (!BuffTriggers_Add(&editing, kind, spell, warn))
+	{
+		status = "The spell file can't time " + spell + " (no landing text or no set length).";
+		return false;
+	}
+	dirty = true;
+	tree_stale = true;
+	status = "Made a trigger for " + spell + " in the Buffs folder. Save to keep it.";
+	return true;
+}
+
+// one list of spells, each with its trigger made or a button to make it
+void BuffList (const char *id, buff_trigger_kind_t kind, const std::vector<std::string> &spells, const std::string &filter)
+{
+	std::vector<std::string> shown;
+	std::copy_if(spells.begin(), spells.end(), std::back_inserter(shown), [&] (const std::string &spell)
+		{ return filter.empty() || Contains(spell, filter); });
+	if (shown.empty())
+	{
+		ImGui::TextColored(color_dim, spells.empty() ? "None seen yet." : "None match the search.");
+		return;
+	}
+	ImGui::PushID(id);
+	// a worn-off alert needs no length; a timer needs one from the spell file
+	auto timeable = [&] (const std::string &spell)
+	{ return kind == BUFF_WORN_OFF || Buffs_DataLength(spell) > 0; };
+	int missing = (int)std::count_if(shown.begin(), shown.end(), [&] (const std::string &spell)
+		{ return timeable(spell) && !BuffTriggers_Have(editing, kind, spell); });
+	ImGui::BeginDisabled(missing == 0);
+	char label[64];
+	snprintf(label, sizeof(label), "Make all %d shown", missing);
+	if (ImGui::SmallButton(label))
+	{
+		int made = (int)std::count_if(shown.begin(), shown.end(), [&] (const std::string &spell)
+			{ return timeable(spell) && !BuffTriggers_Have(editing, kind, spell) && MakeBuffTrigger(kind, spell); });
+		int failed = missing - made;
+		snprintf(label, sizeof(label), "Made %d triggers in the Buffs folder%s. Save to keep them.", made, failed > 0 ? " (some the spell file can't time)" : "");
+		status = label;
+	}
+	ImGui::EndDisabled();
+	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp;
+	if (ImGui::BeginTable("list", 3, flags))
+	{
+		ImGui::TableSetupColumn("Spell", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+		ImGui::TableSetupColumn("Length", ImGuiTableColumnFlags_WidthFixed, 70);
+		ImGui::TableSetupColumn("Trigger", ImGuiTableColumnFlags_WidthFixed, 110);
+		ImGui::TableHeadersRow();
+		for (const std::string &spell : shown)
+		{
+			ImGui::PushID(spell.c_str());
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(spell.c_str());
+			ImGui::TableNextColumn();
+			int seconds = Buffs_DataLength(spell);
+			if (seconds > 0)
+				ImGui::Text("%d:%02d", seconds / 60, seconds % 60);
+			else
+				ImGui::TextColored(color_dim, seconds < 0 ? "until gone" : "-");
+			ImGui::TableNextColumn();
+			if (BuffTriggers_Have(editing, kind, spell))
+				ImGui::TextColored(ImVec4(0.55f, 0.85f, 0.55f, 1.0f), "made");
+			else if (!timeable(spell))
+				ImGui::TextColored(color_dim, "can't time");
+			else if (ImGui::SmallButton("Make trigger"))
+				MakeBuffTrigger(kind, spell);
+			ImGui::PopID();
+		}
+		ImGui::EndTable();
+	}
+	ImGui::PopID();
+}
+
 void BuffsTab ()
 {
-	ImGui::Checkbox("Alert when a buff is fading", &cfg.buff_alerts);
-	ImGui::SameLine();
-	ImGui::SetNextItemWidth(120);
-	ImGui::SliderInt("before it fades", &cfg.buff_warn_seconds, 5, 120, "%d s");
-	ImGui::SameLine(0, 30);
-	ImGui::Checkbox("Show buff bars on the alerts window", &cfg.buff_bars);
 	if (!Buffs_Ready())
+	{
 		ImGui::TextColored(color_bad, "No spells_us.txt next to the log's EverQuest folder, so buffs can't be timed.");
-	ImGui::TextColored(color_dim, "Your own buffs and disciplines appear here once they land on you; lengths are the spell file's. Timers for anything else come from triggers.");
+		return;
+	}
+	ImGui::TextWrapped("Buff and spell timers are triggers, as in EQLogParser: the spell's landing line starts a bar as long as the "
+					   "game's spell file says, its wear-off line ends it, and a warning can say it's fading. Make them here; "
+					   "they go into the Buffs folders of the trigger list, where you can change them, then Save.");
+	ImGui::SetNextItemWidth(140);
+	ImGui::SliderInt("warn before a buff on you fades (0 = no warning)", &cfg.buff_warn_seconds, 0, 120, "%d s");
+	ImGui::SetNextItemWidth(140);
+	ImGui::SliderInt("warn before your spell on others fades", &cfg.target_warn_seconds, 0, 60, "%d s");
+	ImGui::TextColored(color_dim, "These are for triggers made from now on; a made trigger keeps its own warning.");
 
 	static std::string filter;
 	ImGui::SetNextItemWidth(260);
-	ImGui::InputTextWithHint("##bufffilter", "search buffs", &filter);
+	ImGui::InputTextWithHint("##bufffilter", "search", &filter);
 
-	// your spells on others: timers
-	if (ImGui::CollapsingHeader("Timers for your spells on others", ImGuiTreeNodeFlags_DefaultOpen))
+	auto names = [] (const auto &seen)
 	{
-		ImGui::Checkbox("Show bars for your spells on others", &cfg.target_timers);
-		ImGui::SameLine(0, 30);
-		ImGui::SetNextItemWidth(120);
-		ImGui::SliderInt("warn before it fades##target", &cfg.target_warn_seconds, 2, 60, "%d s");
-		ImGui::TextColored(color_dim, "Mez, slow, roots and DoTs on mobs warn by default; buffs you cast on players just get bars.");
-		if (Buffs_TargetPrefs().empty())
-			ImGui::TextColored(color_dim, "None seen yet: cast something on a mob or a player.");
-		for (auto &[spell, p] : Buffs_TargetPrefs())
-		{
-			if (!filter.empty() && !Contains(spell, filter))
-				continue;
-			ImGui::PushID(spell.c_str());
-			if (ImGui::Checkbox("bar", &p.bar))
-				Buffs_SetDirty();
-			ImGui::SameLine();
-			if (ImGui::Checkbox("warn", &p.warn))
-				Buffs_SetDirty();
-			ImGui::SameLine();
-			char length[16];
-			int s = Buffs_DataLength(spell);
-			snprintf(length, sizeof(length), "%d:%02d", s / 60, s % 60);
-			ImGui::Text("%s", spell.c_str());
-			ImGui::SameLine();
-			ImGui::TextColored(color_dim, "(%s)", length);
-			ImGui::PopID();
-		}
-	}
-
-	// your spells wearing off others
-	if (ImGui::CollapsingHeader("Your spells wearing off others", ImGuiTreeNodeFlags_DefaultOpen))
-	{
-		ImGui::TextColored(color_dim, "\"Your <spell> spell has worn off of <target>.\"  On by default when it was on a player, off on a mob.");
-		if (Buffs_WornPrefs().empty())
-			ImGui::TextColored(color_dim, "None seen yet.");
-		for (auto &[spell, w] : Buffs_WornPrefs())
-		{
-			if (!filter.empty() && !Contains(spell, filter))
-				continue;
-			ImGui::PushID(spell.c_str());
-			if (ImGui::Checkbox("##worn", &w.alert))
-				Buffs_SetDirty();
-			ImGui::SameLine();
-			ImGui::Text("%s", spell.c_str());
-			ImGui::PopID();
-		}
-	}
-	ImGui::SeparatorText("Buffs on you");
-
-	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp;
-	if (!ImGui::BeginTable("buffs", 4, flags))
-		return;
-	ImGui::TableSetupScrollFreeze(0, 1);
-	ImGui::TableSetupColumn("Alert", ImGuiTableColumnFlags_WidthFixed, 40);
-	ImGui::TableSetupColumn("Bar", ImGuiTableColumnFlags_WidthFixed, 34);
-	ImGui::TableSetupColumn("Buff", ImGuiTableColumnFlags_WidthStretch, 3.0f);
-	ImGui::TableSetupColumn("Length", ImGuiTableColumnFlags_WidthFixed, 80);
-	ImGui::TableHeadersRow();
-
-	auto clock = [] (int s, char *buf, int size)
-	{
-		if (s < 0)
-			snprintf(buf, size, "until gone");
-		else if (s >= 3600)
-			snprintf(buf, size, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
-		else if (s > 0)
-			snprintf(buf, size, "%d:%02d", s / 60, s % 60);
-		else
-			snprintf(buf, size, "-");
+		std::vector<std::string> out;
+		std::transform(seen.begin(), seen.end(), std::back_inserter(out), [] (const auto &entry)
+			{ return entry.first; });
+		return out;
 	};
-	int row = 0;
-	for (auto &[name, p] : Buffs_Prefs())
+	if (ImGui::CollapsingHeader("Buffs seen on you", ImGuiTreeNodeFlags_DefaultOpen))
+		BuffList("on_you", BUFF_ON_YOU, names(Buffs_Prefs()), filter);
+	if (ImGui::CollapsingHeader("Your spells seen on others", ImGuiTreeNodeFlags_DefaultOpen))
 	{
-		if (!filter.empty() && !Contains(name, filter))
-			continue;
-		ImGui::PushID(row++);
-		ImGui::TableNextRow();
-		ImGui::TableNextColumn();
-		if (ImGui::Checkbox("##say", &p.speak))
-			Buffs_SetDirty();
-		ImGui::TableNextColumn();
-		ImGui::BeginDisabled(!cfg.buff_bars);
-		if (ImGui::Checkbox("##bar", &p.bar))
-			Buffs_SetDirty();
-		ImGui::EndDisabled();
-		ImGui::TableNextColumn();
-		ImGui::TextUnformatted(name.c_str());
-		char buf[32];
-		ImGui::TableNextColumn();
-		clock(Buffs_DataLength(name), buf, sizeof(buf));
-		ImGui::TextUnformatted(buf);
-		ImGui::PopID();
+		ImGui::TextColored(color_dim, "A bar per target, only for your own casts (the \"Your last cast\" trigger keeps track).");
+		BuffList("on_others", BUFF_ON_OTHERS, names(Buffs_TargetPrefs()), filter);
 	}
-	ImGui::EndTable();
+	if (ImGui::CollapsingHeader("Your spells wearing off others"))
+	{
+		ImGui::TextColored(color_dim, "\"Your <spell> spell has worn off of <target>.\" shown and said.");
+		BuffList("worn", BUFF_WORN_OFF, names(Buffs_WornPrefs()), filter);
+	}
+	if (ImGui::CollapsingHeader("Any spell from the spell file"))
+	{
+		static std::string spell_search;
+		ImGui::SetNextItemWidth(260);
+		ImGui::InputTextWithHint("##spellsearch", "spell name, 3 letters or more", &spell_search);
+		if (spell_search.size() >= 3)
+		{
+			std::vector<std::string> found;
+			for (const spell_info_t &spell : Spells_Db().spells)
+			{
+				if (spell.seconds > 0 && Contains(spell.name, spell_search) && std::find(found.begin(), found.end(), spell.name) == found.end())
+					found.push_back(spell.name);
+				if (found.size() >= 60)
+					break;
+			}
+			if (ImGui::BeginTabBar("anyspell"))
+			{
+				if (ImGui::BeginTabItem("On you"))
+				{
+					BuffList("any_you", BUFF_ON_YOU, found, "");
+					ImGui::EndTabItem();
+				}
+				if (ImGui::BeginTabItem("On others"))
+				{
+					BuffList("any_others", BUFF_ON_OTHERS, found, "");
+					ImGui::EndTabItem();
+				}
+				ImGui::EndTabBar();
+			}
+		}
+	}
 }
 
 // Export...: which triggers go into a pack to share, then where it's saved
@@ -917,9 +966,18 @@ void UI_TriggerEditor (bool *open)
 		{
 			std::string error;
 			int ends_dropped = 0;
-			status = Trig_ExportEqlp(export_list, export_to, &error, &ends_dropped)
-						 ? "Exported " + std::to_string(export_list.size()) + " triggers to " + export_to + (ends_dropped ? " (" + std::to_string(ends_dropped) + " had more than 3 \"ends early\" lines; EQLogParser keeps the first 3)" : "")
-						 : "Export failed: " + error;
+			// EQLogParser has no variables or "only if" conditions: those triggers fire on every match there
+			int conditions_dropped = (int)std::count_if(export_list.begin(), export_list.end(), [] (const trigger_t &trigger)
+				{ return !trigger.condition.empty() || trigger.var_action != VAR_NONE; });
+			bool exported = Trig_ExportEqlp(export_list, export_to, &error, &ends_dropped);
+			std::string notes;
+			if (ends_dropped)
+				notes += " (" + std::to_string(ends_dropped) + " had more than 3 \"ends early\" lines; EQLogParser keeps the first 3)";
+			if (conditions_dropped)
+				notes += " (" + std::to_string(conditions_dropped) + " use variables or \"only if\", which EQLogParser doesn't have: "
+																	 "there they fire on every match)";
+			status = exported ? "Exported " + std::to_string(export_list.size()) + " triggers to " + export_to + notes
+							  : "Export failed: " + error;
 		}
 		export_list.clear();
 		trigger_editor_open = true;
@@ -1023,7 +1081,7 @@ void UI_TriggerEditor (bool *open)
 			ImGui::EndTabItem();
 		}
 		char label[64];
-		snprintf(label, sizeof(label), "Buffs (%zu)###buffs", Buffs_Prefs().size());
+		snprintf(label, sizeof(label), "Buffs (%zu)###buffs", Buffs_Prefs().size() + Buffs_TargetPrefs().size());
 		if (ImGui::BeginTabItem(label))
 		{
 			BuffsTab();

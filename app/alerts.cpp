@@ -6,6 +6,7 @@
 // The alerts overlay shows text alerts (fading out) above the timer bars.
 
 #include "app.h"
+#include "buff_triggers.h"
 #include "imgui.h"
 #include "imgui_stdlib.h"
 #include "raid_roster.h"
@@ -75,6 +76,14 @@ void Alerts_Init ()
 	{
 		DefaultTriggers(&trigger_engine.triggers);
 		Trig_Save(trigger_engine.triggers, TriggersPath().c_str());
+	}
+	// eqlp: buff timers became triggers (as in EQLogParser): once, the old built-in choices turn into them
+	if (!cfg.buffs_are_triggers && Buffs_Ready())
+	{
+		if (BuffTriggers_FromOldChoices(&trigger_engine.triggers) > 0)
+			Trig_Save(trigger_engine.triggers, TriggersPath().c_str());
+		cfg.buffs_are_triggers = true;
+		Cfg_Save();
 	}
 	trigger_engine.player = Log_Player();
 	Trig_Compile(&trigger_engine);
@@ -172,7 +181,6 @@ void Alerts_OnLine (const char *line, int len, bool live, const log_event_t *eve
 		if (end > start)
 		{
 			current_zone.assign(line + start, end - start);
-			Buffs_SetZone(current_zone);
 			zone_history.push_back({ event->when, current_zone });
 		}
 	}
@@ -203,7 +211,7 @@ void Alerts_OnLine (const char *line, int len, bool live, const log_event_t *eve
 		RangeCoach(*event, now);
 	if (live)
 		Fct_Event(*event, now);
-	Buffs_Line(line, len, *event, live);
+	Buffs_Line(line, len, *event);
 	Spawns_Line(*event, live);
 	Exp_OnLine(line, len, event->when);
 	DeathRecap_Line(*event, live);
@@ -246,7 +254,6 @@ void Alerts_Test (const std::string &display, const std::string &speak, const st
 void Alerts_Frame (uint64_t now_ms)
 {
 	Trig_Tick(&trigger_engine, now_ms);
-	Buffs_Tick(true);
 
 	// keep buff and class choices, at most every 30 s
 	static uint64_t next_save;
@@ -498,7 +505,14 @@ void UI_Alerts (const std::string &window)
 		const trigger_t &trig = trigger_engine.triggers[t->trigger];
 		double left = t->end_ms > now ? (t->end_ms - now) / 1000.0 : 0;
 		double total = (t->end_ms - t->start_ms) / 1000.0;
-		DrawTimerBar(draw, width, t->name.c_str(), left, total, trig.warning_seconds > 0 && left <= trig.warning_seconds);
+		bool warn = trig.warning_seconds > 0 && left <= trig.warning_seconds;
+		// eqlp: buff timers keep their own look: green for buffs on you, purple for your spells on others
+		if (trig.group == BUFF_GROUP_ON_YOU)
+			DrawBuffBar(draw, width, t->name.c_str(), left, total, warn);
+		else if (trig.group == BUFF_GROUP_ON_OTHERS)
+			DrawTargetBar(draw, width, t->name.c_str(), left, total, warn);
+		else
+			DrawTimerBar(draw, width, t->name.c_str(), left, total, warn);
 	}
 	std::vector<Multi_timer_t> others;
 	if (main_window)
@@ -517,46 +531,6 @@ void UI_Alerts (const std::string &window)
 		double left = other.end_ms > now ? (other.end_ms - now) / 1000.0 : 0;
 		DrawTimerBar(draw, width, other.name.c_str(), left, (other.end_ms - other.start_ms) / 1000.0,
 			other.warning_seconds > 0 && left <= other.warning_seconds);
-	}
-	// your spells on others (mez, slow, DoTs, buffs you cast), purple
-	if (cfg.target_timers && main_window)
-	{
-		time_t log_now = Buffs_Now();
-		std::vector<const target_timer_t *> mine;
-		for (const target_timer_t &t : target_timers)
-		{
-			if (Buffs_TargetPrefs()[t.spell].bar)
-				mine.push_back(&t);
-		}
-		std::sort(mine.begin(), mine.end(), [] (auto *a, auto *b)
-			{ return a->end < b->end; });
-		for (const target_timer_t *t : mine)
-		{
-			double left = std::max<double>(0, (double)(t->end - log_now));
-			std::string name = t->spell + ": " + t->target;
-			DrawTargetBar(draw, width, name.c_str(), left, (double)(t->end - t->start), left <= cfg.target_warn_seconds);
-		}
-	}
-
-	// buffs on you, green, soonest to fade first; ones that last until
-	// removed sit at the end with no clock
-	if (cfg.buff_bars && main_window)
-	{
-		time_t log_now = Buffs_Now();
-		std::vector<const active_buff_t *> buffs;
-		for (const active_buff_t &b : active_buffs)
-		{
-			if (Buffs_Prefs()[b.name].bar)
-				buffs.push_back(&b);
-		}
-		std::sort(buffs.begin(), buffs.end(), [] (auto *a, auto *b)
-			{ return (a->end ? a->end : INT64_MAX) < (b->end ? b->end : INT64_MAX); });
-		for (const active_buff_t *b : buffs)
-		{
-			double left = b->end ? std::max<double>(0, (double)(b->end - log_now)) : 0;
-			double total = b->end ? (double)(b->end - b->start) : 0;
-			DrawBuffBar(draw, width, b->name.c_str(), left, total, b->end && left <= cfg.buff_warn_seconds);
-		}
 	}
 	if (placing && timers.empty())
 	{

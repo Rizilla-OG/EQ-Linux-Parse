@@ -53,17 +53,17 @@ struct config_t
 	float piper_speed = 0;  // 1 = normal; Piper's --length_scale is 1 / this
 	float tts_volume = 0;  // 0..1, also used for sound files
 
-	bool buff_alerts = false;  // "<buff> fading" alerts (on by default)
-	bool buff_bars = false;  // buff bars on the alerts window (off by default)
-	int buff_warn_seconds = 0;  // warn this long before a buff fades
+	bool buff_alerts = false;  // old built-in buff timers: "<buff> fading" (read once, to make the buff triggers)
+	bool buff_bars = false;  // old built-in buff timers: bars (read once, to make the buff triggers)
+	int buff_warn_seconds = 0;  // buff triggers made from now on warn this long before a buff on you fades
 	std::string watched_logs;  // other characters' logs for triggers, '|' between paths
 	std::string alert_windows;  // extra alert windows: "name,x,y,w,h;..."
 	bool fct_on = false;  // floating combat text window
 	int fct_x = 0, fct_y = 0, fct_w = 0, fct_h = 0;
 	bool class_colors = false;  // meter bars in class colors
 	bool class_tags = false;  // "SHM" before names in the meters
-	bool target_timers = false;  // bars for your spells on others
-	int target_warn_seconds = 0;  // warn this long before your mez/slow fades
+	bool target_timers = false;  // old built-in timers for your spells on others (read once, to make the buff triggers)
+	int target_warn_seconds = 0;  // buff triggers made from now on warn this long before your mez/slow fades
 	bool spawn_bars = false;  // respawn bars in the Alerts window
 	bool spawn_speak = false;  // say "X soon" / "X is up"
 	bool spawn_all = false;  // time every mob, not just named ones
@@ -74,7 +74,7 @@ struct config_t
 	bool recast_speak = false;  // say "X ready" (recasts of a minute or more)
 	bool box_merge = false;  // watched characters' fights count in the parse
 	bool overlay_autohide = false;  // locked meter vanishes when there's no fight
-	std::string frozen_zones;  // zones where buffs don't count down: "nexus;plane of knowledge;..."
+	std::string frozen_zones;  // unused since buff timers became triggers (kept so old settings files read the same)
 	int meter_fps = 0;  // redraws a second during a fight (10 when quiet)
 	bool setup_done = false;  // the first-run setup was finished (or settings existed before it)
 	std::string buff_check;  // key buffs: "Haste=Celerity,Swift Like the Wind;SoW=Spirit of Wolf"
@@ -95,6 +95,7 @@ struct config_t
 	bool presence_fight = true;  // show the fight and your DPS while fighting
 	bool class_icons = false;  // with class_tags: the class picture beside "SHM" (main table still, overlay animated)
 	bool overlay_own_dps = false;  // overlay damage: DPS over each player's own time instead of the whole fight (SDPS)
+	bool buffs_are_triggers = false;  // the old built-in buff timers were turned into triggers (once)
 };
 
 extern config_t cfg;
@@ -503,22 +504,10 @@ float ClassIcons_Width (int cls, float height);  // 0 = no icon for that class: 
 float ClassIcons_Draw (ImDrawList *draw, int cls, float x, float y, float height, bool animate, int phase = 0);
 class_color_t Class_Color (int cls);
 
-// --- buff timers on you (app/buffs.cpp); times are on the log's clock
+// --- buffs and spells seen (app/buffs.cpp). Their timers are triggers (src/buff_triggers.h,
+// app/buff_triggers_app.cpp); these lists are what the Buffs tab offers triggers for.
 
-struct active_buff_t
-{
-	std::string name;
-	std::string fade;  // the line that ends it
-	time_t start = 0;
-	time_t end = 0;  // 0 = lasts until it fades
-	bool warned = false;
-	std::string caster;  // who cast it on you ("" = not seen)
-};
-extern std::vector<active_buff_t> active_buffs;
-bool Buffs_ZoneFreezes (const std::string &zone);  // a zone where buffs don't count down
-void Buffs_ZoneTime (time_t now);
-void Buffs_SetZone (const std::string &zone);  // on "You have entered ..."
-
+// a buff seen landing on you; bar/speak are the choices from before triggers took over
 struct buff_pref_t
 {
 	bool known = false;
@@ -535,12 +524,10 @@ struct disc_mark_t
 	std::string name;
 };
 const std::vector<disc_mark_t> &Buffs_DiscMarks ();
-void Buffs_Line (const char *line, int len, const log_event_t &event, bool live);
-void Buffs_Tick (bool speak);
+void Buffs_Line (const char *line, int len, const log_event_t &event);
 void Buffs_Save ();
 void Buffs_SetDirty ();
 bool Buffs_Ready ();
-time_t Buffs_Now ();  // now on the log's clock
 int Buffs_DataLength (const std::string &name);  // from the spell file, -1 = until removed
 bool Buffs_IsBuff (const std::string &name);  // beneficial in the spell file
 std::map<std::string, buff_pref_t> &Buffs_Prefs ();
@@ -553,18 +540,7 @@ struct worn_pref_t
 };
 std::map<std::string, worn_pref_t> &Buffs_WornPrefs ();
 
-// your spells on someone else (mez, slow, DoTs on mobs; buffs on players)
-struct target_timer_t
-{
-	std::string spell;
-	std::string target;
-	time_t start = 0;
-	time_t end = 0;  // log clock
-	bool warned = false;
-	bool on_npc = false;
-};
-extern std::vector<target_timer_t> target_timers;
-
+// your spells seen landing on someone else (mez, slow, DoTs on mobs; buffs on players)
 struct target_pref_t
 {
 	bool bar = true;
@@ -575,6 +551,22 @@ std::map<std::string, target_pref_t> &Buffs_TargetPrefs ();
 
 struct spell_db_t;
 const spell_db_t &Spells_Db ();  // EQ's spell data, loaded by Buffs_Init
+
+// buff timers as triggers (app/buff_triggers_app.cpp, made by src/buff_triggers.h)
+struct trigger_t;
+enum buff_trigger_kind_t
+{
+	BUFF_ON_YOU,
+	BUFF_ON_OTHERS,
+	BUFF_WORN_OFF,
+};
+// true when `triggers` already has one for this spell
+bool BuffTriggers_Have (const std::vector<trigger_t> &triggers, buff_trigger_kind_t kind, const std::string &spell);
+// a trigger for this spell from the spell file, with a warning this long before it ends (0 = none);
+// false when the spell file can't time it. BUFF_ON_OTHERS also adds "Your last cast" when missing.
+bool BuffTriggers_Add (std::vector<trigger_t> *triggers, buff_trigger_kind_t kind, const std::string &spell, int warn_seconds);
+// once: the choices made for the old built-in buff timers become triggers; how many were added
+int BuffTriggers_FromOldChoices (std::vector<trigger_t> *triggers);
 void UI_TriggerEditor (bool *open);  // editor, a window inside the main window
 void Triggers_Import (const char *path);  // adds a pack to the editor (unsaved)
 void Triggers_NewFromLine (const std::string &line);  // a new trigger matching this log line, opened in the editor (unsaved)

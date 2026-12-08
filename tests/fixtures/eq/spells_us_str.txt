@@ -4,3 +4,4 @@
 3^^^^^^
 4^^^Your feet tap.^ taps along.^The tapping fades.^
 5^^^You assume a test stance.^ assumes a test stance.^Your test stance fades.^
+6^^^Your feet tap.^ taps along.^The tapping fades.^

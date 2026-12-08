@@ -102,11 +102,11 @@ trigger packs your guild already shares, so you don't have to start over.
   `{S}`, `{N>=50}` and `{TS}`, text on screen, speech, sounds, countdown timers with
   warnings, variables and conditions, even Discord webhooks.
 - **Import** EQLogParser packs (`.tgf`) and GINA packages (`.gtp`) as they are.
-- Your own buffs and disciplines get timers from the game's spell file and a "fading"
-  warning before they drop. Buffs others put on you, and mob spells, are left to your
-  triggers. Timers pause in the Nexus, PoK and the Bazaar, just like the game's do.
+- Buff timers are triggers, as in EQLogParser: the **Buffs** tab of the trigger editor makes one
+  for any buff in the game's spell file (a bar as long as the spell lasts, a "fading" warning, ended
+  by the wear-off line or your death), so they can be changed, shared and exported like any other.
 - A **melee range coach** says "too far" when your swings keep failing for range.
-- Your own spells on other people and mobs get bars, "worn off" alerts and recast timers.
+- Your own spells on other people and mobs get bars (one per target), "worn off" alerts and recast timers.
 
 ![The trigger editor](docs/assets/img/triggers.png)
 
