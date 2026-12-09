@@ -6,6 +6,7 @@ Each heading is a release, and matches its tag on GitHub
 ## v0.2.4 (beta)
 
 - Discord Rich Presence: pick what your profile shows: your average DPS (the default) or heals over your last 30 fights (the number can be changed), the zone, this fight's DPS, or your own text with codes ({dps} {hps} {zone} {fights}). "Fighting <mob>" goes in front while you fight (can be turned off). Settings > Overlay > Discord Rich Presence.
+- Fixed: a mob with no "a"/"an" ("myconid reaver") was split in two when a line started with it ("Myconid reaver hits YOU"): one fight had your damage, the other the kill, so personal bests showed a few DPS and trash counted as named mobs. Now it's one fight.
 
 ## v0.2.3 (beta), 2026-12-07
 

@@ -15,6 +15,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #define FIGHT_IDLE_SECONDS 15
@@ -158,6 +159,9 @@ struct fight_log_t
 	std::vector<fight_t> done;  // closed fights, in the order they closed
 	std::vector<fight_t> open;  // one per NPC being fought right now
 	int last_active = -1;  // index into open
+	// eqlp: mobs with no "a"/"an" seen lower-case mid-sentence ("You kick myconid reaver"); EQ capitalises them at a
+	// sentence start ("Myconid reaver hits YOU"), so that spelling is folded back to this one
+	std::unordered_set<std::string> lowercase_mobs;
 	pet_map_t pets;
 	bool pets_changed = false;  // a pet was added or got a new owner since pets.txt was saved
 	bool reading_old = false;  // the backlog: old lines add pets, never change a known owner

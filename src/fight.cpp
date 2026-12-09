@@ -104,6 +104,35 @@ void Record (fight_log_t *log, uint32_t serial, const log_event_t *event, const 
 	store.events.push_back(record);
 }
 
+// eqlp: one mob, one name. "Myconid reaver" at a sentence start is "myconid reaver" mid-sentence: the
+// lower-case spelling is the real one (a capital there would mean a named mob, a player or a pet)
+void FoldSentenceCase (fight_log_t *log, std::string *name)
+{
+	if (name->size() < 2)
+		return;
+	std::string other = *name;
+	unsigned char first = (unsigned char)other[0];
+	if (islower(first))
+	{
+		if (log->lowercase_mobs.insert(*name).second)
+		{
+			// first time seen lower-case: a fight opened from a sentence start gets the real name
+			other[0] = (char)toupper(first);
+			for (fight_t &fight : log->open)
+			{
+				if (fight.name == other)
+					fight.name = *name;
+			}
+		}
+	}
+	else if (isupper(first))
+	{
+		other[0] = (char)tolower(first);
+		if (log->lowercase_mobs.count(other))
+			*name = other;
+	}
+}
+
 // the open fight for this NPC, opened when there is none
 fight_t &OpenFor (fight_log_t *log, const std::string &npc, time_t when)
 {
@@ -509,6 +538,7 @@ void Fight_Init (fight_log_t *log)
 	log->done.clear();
 	log->open.clear();
 	log->last_active = -1;
+	log->lowercase_mobs.clear();
 }
 
 void Fight_Tick (fight_log_t *log, time_t now, bool force)
@@ -585,6 +615,8 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	// which side a name is on comes from the owner
 	std::string source = WithoutCorpse(event->source);
 	std::string target = event->target;
+	FoldSentenceCase(log, &source);
+	FoldSentenceCase(log, &target);
 	std::string source_side = Fight_OwnerOf(source.c_str());
 	std::string target_side = Fight_OwnerOf(target.c_str());
 
