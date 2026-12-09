@@ -94,8 +94,9 @@ trigger packs your guild already shares, so you don't have to start over.
   calls"), and floating combat text.
 - A Discord voice window: the avatar and name of whoever is talking in your voice
   channel pop up over the game. Needs the Discord desktop app.
-- **Discord Rich Presence**: your Discord profile shows your character, class and zone,
-  or the mob and your DPS while you fight.
+- **Discord Rich Presence**: your Discord profile shows your character, class and a line
+  you pick: average DPS or heals over your last 30 fights, the zone, this fight's DPS or
+  your own text, with the mob in front while you fight.
 
 **Triggers and timers**
 - Triggers in the same style as GINA and EQLogParser: plain text or regex, codes like

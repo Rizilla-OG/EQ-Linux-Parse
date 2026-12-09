@@ -93,7 +93,7 @@ config_t cfg = {
 	true,
 	false,
 	"",
-	true,
+	PRESENCE_AVG_DPS,
 	true,
 };
 
@@ -174,7 +174,9 @@ const cfg_key_t cfg_keys[] = {
 	{ "report_randoms", 'b', &cfg.report_randoms },
 	{ "presence_on", 'b', &cfg.presence_on },
 	{ "presence_app_id", 's', &cfg.presence_app_id },
-	{ "presence_zone", 'b', &cfg.presence_zone },
+	{ "presence_line", 'i', &cfg.presence_line },
+	{ "presence_fights", 'i', &cfg.presence_fights },
+	{ "presence_custom", 's', &cfg.presence_custom },
 	{ "presence_fight", 'b', &cfg.presence_fight },
 	{ "voice_on", 'b', &cfg.voice_on },
 	{ "voice_everyone", 'b', &cfg.voice_everyone },

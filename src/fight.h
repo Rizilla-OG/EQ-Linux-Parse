@@ -125,6 +125,12 @@ const char *Fight_SpecialName (int special);
 // 6 s or less apart counted as one stretch (EQLogParser's rule); 0 = none
 int Fight_DamageSeconds (const combatant_t &person);
 
+struct fight_log_t;
+// eqlp: `who`'s average over their last `count` closed fights that had any of it: damage (DPS over their own damage
+// time, as the DPS column) or heals (over the fight's length). Total over total time, so long fights count most.
+// *fights_used = how many it found (0 = none: returns 0)
+double Fight_RecentAverage (const fight_log_t &log, const std::string &who, int count, bool heals, int *fights_used);
+
 // is this a player name? One capitalised word, no pet "`s" tail, and not
 // a single-word NPC the log has shown to be one
 bool Fight_IsPlayerName (const char *name);

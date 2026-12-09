@@ -1908,6 +1908,36 @@ void TestShare ()
 	CHECK(table.find("Rank\tName\tDamage") != std::string::npos);
 }
 
+void TestRecentAverage ()
+{
+	printf("recent average\n");
+	fight_log_t log;
+	auto add = [&log] (time_t start, int64_t damage, int64_t heals, int damage_seconds)
+	{
+		fight_t fight;
+		fight.name = "a gnoll";
+		fight.start = start;
+		fight.end = start + 19;  // 20 s fight
+		combatant_t &me = fight.people["Bob"];
+		me.dmg_melee = damage;
+		me.heal_out = heals;
+		if (damage_seconds)
+		{
+			me.first_damage = start;
+			me.last_damage = start + damage_seconds - 1;
+		}
+		log.done.push_back(fight);
+	};
+	add(1000, 9999, 0, 1);  // oldest: left out when count is 2
+	add(2000, 1000, 400, 10);
+	add(3000, 0, 200, 0);  // heals only: not a damage fight
+	add(4000, 3000, 0, 10);
+	int used = 0;
+	CHECK(Fight_RecentAverage(log, "Bob", 2, false, &used) == 200.0 && used == 2);  // (1000+3000) / (10+10)
+	CHECK(Fight_RecentAverage(log, "Bob", 30, true, &used) == 15.0 && used == 2);  // (400+200) / (20+20)
+	CHECK(Fight_RecentAverage(log, "Nobody", 30, false, &used) == 0.0 && used == 0);
+}
+
 void TestHistory ()
 {
 	printf("history\n");
@@ -2218,6 +2248,7 @@ int main (int argc, char **argv)
 	TestClasses();
 	TestBuffCasters();
 	TestShare();
+	TestRecentAverage();
 	TestHistory();
 	TestDiscs();
 	TestSample();

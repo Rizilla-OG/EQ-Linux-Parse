@@ -3,6 +3,10 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
+## v0.2.4 (beta)
+
+- Discord Rich Presence: pick what your profile shows: your average DPS (the default) or heals over your last 30 fights (the number can be changed), the zone, this fight's DPS, or your own text with codes ({dps} {hps} {zone} {fights}). "Fighting <mob>" goes in front while you fight (can be turned off). Settings > Overlay > Discord Rich Presence.
+
 ## v0.2.3 (beta), 2026-12-07
 
 - Triggers now work the way EQLogParser runs them (checked with a 2,691-trigger raid pack):

@@ -845,6 +845,28 @@ int Fight_DamageSeconds (const combatant_t &person)
 		{ return seconds + (int)(span.second - span.first) + 1; });
 }
 
+double Fight_RecentAverage (const fight_log_t &log, const std::string &who, int count, bool heals, int *fights_used)
+{
+	int64_t total = 0;
+	int64_t seconds = 0;
+	int used = 0;
+	for (auto fight = log.done.rbegin(); fight != log.done.rend() && used < count; ++fight)
+	{
+		auto person = fight->people.find(who);
+		if (person == fight->people.end())
+			continue;
+		int64_t amount = heals ? person->second.heal_out : fight_t::DamageOut(person->second);
+		if (amount <= 0)
+			continue;
+		total += amount;
+		seconds += heals ? fight->Seconds() : std::max(1, Fight_DamageSeconds(person->second));
+		used++;
+	}
+	if (fights_used)
+		*fights_used = used;
+	return seconds > 0 ? (double)total / (double)seconds : 0.0;
+}
+
 const char *Fight_SpecialShort (int special)
 {
 	static const char *const shorts[NUM_SPECIALS] = { "HT", "MB", "LB" };

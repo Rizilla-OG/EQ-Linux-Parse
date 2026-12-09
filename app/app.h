@@ -91,10 +91,23 @@ struct config_t
 	bool report_randoms = false;  // raid night report: /random rolls
 	bool presence_on = false;  // Discord Rich Presence
 	std::string presence_app_id;  // the Discord developer app it shows as
-	bool presence_zone = true;  // show the zone
-	bool presence_fight = true;  // show the fight and your DPS while fighting
+	int presence_line = 0;  // presence_line_t: what the second line shows
+	bool presence_fight = true;  // "Fighting <mob>" in front while fighting
 	bool class_icons = false;  // with class_tags: the class picture beside "SHM" (main table still, overlay animated)
 	bool overlay_own_dps = false;  // overlay damage: DPS over each player's own time instead of the whole fight (SDPS)
+	int presence_fights = 30;  // presence averages: over your last this many fights
+	std::string presence_custom = "{dps} avg DPS in {zone}";  // PRESENCE_CUSTOM text; codes {dps} {hps} {zone} {fights}
+};
+
+// eqlp: what Rich Presence's second line shows (cfg.presence_line)
+enum presence_line_t
+{
+	PRESENCE_AVG_DPS,  // your average DPS over your last cfg.presence_fights fights
+	PRESENCE_AVG_HEALS,  // the same for heals
+	PRESENCE_ZONE,
+	PRESENCE_FIGHT_DPS,  // the mob and your DPS in this fight, the zone between fights
+	PRESENCE_CUSTOM,  // cfg.presence_custom
+	NUM_PRESENCE_LINES
 };
 
 extern config_t cfg;

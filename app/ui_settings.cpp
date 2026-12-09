@@ -9,6 +9,8 @@
 #include "imgui_stdlib.h"
 #include "speech.h"
 
+#include <algorithm>
+
 bool settings_window_open;
 
 namespace
@@ -153,9 +155,27 @@ void Overlay ()
 		Voice_SignOut();
 	ImGui::SeparatorText("Discord Rich Presence");
 	Check("Show what I'm doing on my Discord profile", &cfg.presence_on,
-		"\"Playing <your app>: Rizilla, Monk, In Vex Thal\" (or the fight and your DPS). Needs the Discord desktop app.");
-	Check("Zone", &cfg.presence_zone, "Where you are.");
-	Check("Fight and DPS", &cfg.presence_fight, "While fighting: the mob's name and your DPS, instead of the zone.");
+		"\"Playing <your app>: Rizilla, Monk, 12.3k avg DPS, last 30 fights\" (or the line you pick below). Needs the Discord desktop app.");
+	static const char *const lines[NUM_PRESENCE_LINES] = { "Average DPS", "Average heals", "Zone", "This fight's DPS", "Custom" };
+	ImGui::SetNextItemWidth(220);
+	changed |= ImGui::Combo("Shows##presence", &cfg.presence_line, lines, NUM_PRESENCE_LINES);
+	Help("Average DPS / heals: yours over your last fights (below), total over total time, so long fights count most. "
+		 "This fight's DPS: live while you fight, the zone between fights. Zone or nothing to show yet: \"In <zone>\".");
+	if (cfg.presence_line == PRESENCE_AVG_DPS || cfg.presence_line == PRESENCE_AVG_HEALS || cfg.presence_line == PRESENCE_CUSTOM)
+	{
+		ImGui::SetNextItemWidth(220);
+		ImGui::InputInt("Last fights##presence", &cfg.presence_fights);
+		cfg.presence_fights = std::clamp(cfg.presence_fights, 1, 1000);
+		SaveWhenDone();
+	}
+	if (cfg.presence_line == PRESENCE_CUSTOM)
+	{
+		ImGui::SetNextItemWidth(320);
+		ImGui::InputTextWithHint("##presence_custom", "{dps} avg DPS in {zone}", &cfg.presence_custom);
+		SaveWhenDone();
+		Help("Codes: {dps} and {hps} = your averages, {zone} = where you are, {fights} = how many fights the DPS covers.");
+	}
+	Check("\"Fighting <mob>\" while fighting", &cfg.presence_fight, "While you fight: the mob's name, then the line above.");
 	ImGui::SetNextItemWidth(220);
 	ImGui::InputTextWithHint("##presence_app_id", "Application ID (numbers)", &cfg.presence_app_id);
 	SaveWhenDone();
