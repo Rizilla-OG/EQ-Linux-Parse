@@ -106,6 +106,7 @@ trigger packs your guild already shares, so you don't have to start over.
 - Buff timers are triggers, as in EQLogParser: the **Buffs** tab of the trigger editor makes one
   for any buff in the game's spell file (a bar as long as the spell lasts, a "fading" warning, ended
   by the wear-off line or your death), so they can be changed, shared and exported like any other.
+  Buffs already up get their bars back after a restart; the bars can be hidden while the warnings still speak.
 - A **melee range coach** says "too far" when your swings keep failing for range.
 - Your own spells on other people and mobs get bars (one per target), "worn off" alerts and recast timers.
 
