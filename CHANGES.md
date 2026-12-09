@@ -12,6 +12,7 @@ Each heading is a release, and matches its tag on GitHub
   - A buff whose landing line other spells of other lengths share (bard songs: "You feel replenished.") only starts when someone was seen casting it in the last 15 s (helper trigger **Casts seen**). Spells that land with the same line and last as long share one trigger.
   - Gone: the separate buff and target timer code, and pausing timers in the Nexus, PoK and the Bazaar (EQLogParser doesn't either). Timers don't carry over a restart, as in EQLogParser.
 - **Show bars for buffs on you** (Triggers > Buffs, or Settings > Alerts): off hides the green buff bars; the buffs still time and their fading warnings still go. Kept from your old buff bars setting.
+- Spawn timers: **Show when one is up** (Log > Spawn timers) turns off the "X spawns in 30 s" / "X is up" text; speaking it has its own switch.
 - Triggers: a **set** variable can forget itself after a number of seconds (**forget after**), and a variable's name can hold codes (`cast {spell}`).
 - Export to EQLogParser says how many triggers use variables or "only if", which EQLogParser doesn't have (there they fire on every match).
 - Discord Rich Presence: pick what your profile shows: your average DPS (the default) or heals over your last 30 fights (the number can be changed), the zone, this fight's DPS, or your own text with codes ({dps} {hps} {zone} {fights}). "Fighting <mob>" goes in front while you fight (can be turned off). Settings > Overlay > Discord Rich Presence.

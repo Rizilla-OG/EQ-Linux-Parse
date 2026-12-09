@@ -153,6 +153,7 @@ const cfg_key_t cfg_keys[] = {
 	{ "spawn_bars", 'b', &cfg.spawn_bars },
 	{ "spawn_speak", 'b', &cfg.spawn_speak },
 	{ "spawn_all", 'b', &cfg.spawn_all },
+	{ "spawn_text", 'b', &cfg.spawn_text },
 	{ "exp_overlay", 'b', &cfg.exp_overlay },
 	{ "report_webhook", 's', &cfg.report_webhook },
 	{ "death_recap", 'b', &cfg.death_recap },

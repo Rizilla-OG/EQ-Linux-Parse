@@ -98,6 +98,7 @@ struct config_t
 	bool buffs_are_triggers = false;  // the old built-in buff timers were turned into triggers (once)
 	int presence_fights = 30;  // presence averages: over your last this many fights
 	std::string presence_custom = "{dps} avg DPS in {zone}";  // PRESENCE_CUSTOM text; codes {dps} {hps} {zone} {fights}
+	bool spawn_text = true;  // "X spawns in 30 s" / "X is up" text in the Alerts window
 };
 
 // eqlp: what Rich Presence's second line shows (cfg.presence_line)

@@ -60,7 +60,10 @@ bool OnOurSide (const std::string &name)
 
 void Say (const std::string &display, const std::string &speak)
 {
-	trigger_engine.alerts.push_back({ display, cfg.spawn_speak ? speak : "", "", 2, SDL_GetTicks(), "" });
+	// eqlp: text and speech each have their own switch
+	if (!cfg.spawn_text && !cfg.spawn_speak)
+		return;
+	trigger_engine.alerts.push_back({ cfg.spawn_text ? display : "", cfg.spawn_speak ? speak : "", "", 2, SDL_GetTicks(), "" });
 }
 }
 
@@ -164,6 +167,8 @@ void UI_SpawnsWindow (bool *open)
 	ImGui::SetNextItemWidth(180);
 	ImGui::InputTextWithHint("##search", "search names", &search);
 	ImGui::Checkbox("Bars in the Alerts window", &cfg.spawn_bars);
+	ImGui::SameLine();
+	ImGui::Checkbox("Show when one is up", &cfg.spawn_text);
 	ImGui::SameLine();
 	ImGui::Checkbox("Say when one is up", &cfg.spawn_speak);
 	ImGui::SameLine();
