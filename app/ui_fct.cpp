@@ -94,6 +94,11 @@ void Fct_Event (const log_event_t &event, uint64_t now_ms)
 			LANE_TAKEN, false, now_ms);
 }
 
+bool Fct_Busy ()
+{
+	return !floaters.empty();
+}
+
 void UI_Fct ()
 {
 	uint64_t now = SDL_GetTicks();

@@ -370,6 +370,11 @@ void Alerts_Replay (const char *path, int last_lines)
 	trigger_engine.webhooks.clear();  // a replay never posts
 }
 
+bool Alerts_Busy ()
+{
+	return !shown_alerts.empty();
+}
+
 void Alerts_Test (const std::string &display, const std::string &speak, const std::string &sound, int priority)
 {
 	trigger_engine.alerts.push_back({ display, speak, sound, priority, SDL_GetTicks(), "" });

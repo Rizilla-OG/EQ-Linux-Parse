@@ -137,6 +137,11 @@ struct ui_window_t
 	int kind = 0;  // window_kind_t
 	std::string name;  // an extra alert window's name
 	bool click_through = false;  // clicks currently fall through to the game
+	// eqlp: redrawn only when something changed (main.cpp WantsDraw)
+	uint64_t drawn_ms = 0;  // last drawn
+	uint64_t active_until_ms = 0;  // input on it: drawn every wake until then
+	int drawn_version = -1;  // session_t::version when last drawn
+	long long drawn_lines = -1;  // session_t::lines when last drawn
 };
 
 // X11 only: an empty input region so clicks reach the window underneath;
@@ -399,6 +404,7 @@ void UI_VoiceClose ();  // frees avatar textures before the window goes
 // --- floating combat text (app/ui_fct.cpp)
 void Fct_Event (const log_event_t &event, uint64_t now_ms);  // live events only
 void UI_Fct ();
+bool Fct_Busy ();  // numbers are floating: the window animates
 
 // --- triggers (app/alerts.cpp, app/ui_triggers.cpp)
 
@@ -441,6 +447,7 @@ void Alerts_Replay (const char *path, int last_lines);  // old lines through the
 void Alerts_Test (const std::string &display, const std::string &speak, const std::string &sound, int priority);
 
 void UI_Alerts (const std::string &window);
+bool Alerts_Busy ();  // text is fading out: the window animates
 
 // what a detail view (Charts, Timeline...) last built, so it rebuilds only when needed
 struct view_cache_t

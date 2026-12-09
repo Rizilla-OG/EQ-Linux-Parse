@@ -449,6 +449,48 @@ void DrawWindow (ui_window_t *win, session_t *session, view_t *view, bool *quit,
 	if (image_requested && win->kind == WINDOW_MAIN)
 		CopyImage(win);
 	SDL_RenderPresent(win->renderer);
+	win->drawn_ms = SDL_GetTicks();
+	win->drawn_version = session->version;
+	win->drawn_lines = session->lines;
+}
+
+// eqlp: a window is drawn again only when something changed, so a quiet app costs next to nothing beside the
+// game: input on it (then every wake for a second, for hover, tooltips and popups), new log lines (4 times a
+// second), something moving (fading alerts, floating numbers, the meter in a fight), else once a second
+bool WantsDraw (const ui_window_t *win, const session_t *session, bool fighting)
+{
+	uint64_t now = SDL_GetTicks();
+	if (now < win->active_until_ms)
+		return true;
+	bool new_lines = session->version != win->drawn_version || session->lines != win->drawn_lines;
+	uint64_t every_ms = 1000;
+	switch (win->kind)
+	{
+	case WINDOW_METER:
+		if (fighting)
+			return true;  // the meter's own frame rate
+		every_ms = new_lines ? 250 : 1000;
+		break;
+	case WINDOW_FCT:
+		if (Fct_Busy())
+			return true;
+		break;
+	case WINDOW_ALERTS:
+		if (Alerts_Busy())
+			return true;
+		every_ms = 500;  // countdown bars
+		break;
+	case WINDOW_VOICE:
+		every_ms = 250;  // who's talking
+		break;
+	default:
+		if (image_requested)
+			return true;
+		ImGui::SetCurrentContext(win->imgui);
+		every_ms = new_lines || ImGui::GetIO().WantTextInput ? 250 : 1000;  // the text caret blinks
+		break;
+	}
+	return now - win->drawn_ms >= every_ms;
 }
 }
 
@@ -790,17 +832,23 @@ int main (int argc, char **argv)
 				else
 					quit = true;
 			}
+			const SDL_Window *event_window = SDL_GetWindowFromEvent(&ev);  // null: an app-wide event
+			uint64_t active_until = SDL_GetTicks() + 1000;
 			for (ui_window_t *win : { &main_window, &overlay, &alerts, &fct, &voice })
 			{
 				if (!win->window)
 					continue;
 				ImGui::SetCurrentContext(win->imgui);
 				ImGui_ImplSDL3_ProcessEvent(&ev);
+				if (!event_window || event_window == win->window)
+					win->active_until_ms = active_until;
 			}
 			for (ui_window_t &win : extra_alerts)
 			{
 				ImGui::SetCurrentContext(win.imgui);
 				ImGui_ImplSDL3_ProcessEvent(&ev);
+				if (!event_window || event_window == win.window)
+					win.active_until_ms = active_until;
 			}
 			have = SDL_PollEvent(&ev);
 		}
@@ -888,22 +936,24 @@ int main (int argc, char **argv)
 			SDL_ShowWindow(main_window.window);
 			SDL_RaiseWindow(main_window.window);
 		}
-		if (!(SDL_GetWindowFlags(main_window.window) & SDL_WINDOW_HIDDEN))  // hidden in the tray: nothing to draw
+		bool every = shoot || !shot_dir.empty();  // screenshots draw every frame
+		if (!(SDL_GetWindowFlags(main_window.window) & SDL_WINDOW_HIDDEN) && (every || parse_post_wanted || WantsDraw(&main_window, &session, fighting)))  // hidden in the tray: nothing to draw
 			DrawWindow(&main_window, &session, &main_view, &quit, shoot ? shot_dir + "/main.png" : "");
 		if (shoot && main_view.has_fight)
 			App_RequestParsePost(&main_view, MODE_DAMAGE, "");  // screenshots: the parse picture too
 		if (parse_post_wanted)
 			PostParse(&main_window, shot_dir);
-		if (overlay.window)
+		if (overlay.window && (every || WantsDraw(&overlay, &session, fighting)))
 			DrawWindow(&overlay, &session, &overlay_view, &quit, shoot ? shot_dir + "/overlay.png" : "");
-		if (alerts.window)
+		if (alerts.window && (every || WantsDraw(&alerts, &session, fighting)))
 			DrawWindow(&alerts, &session, nullptr, &quit, shoot ? shot_dir + "/alerts.png" : "");
-		if (fct.window)
+		if (fct.window && (every || WantsDraw(&fct, &session, fighting)))
 			DrawWindow(&fct, &session, nullptr, &quit, shoot ? shot_dir + "/fct.png" : "");
-		if (voice.window)
+		if (voice.window && (every || WantsDraw(&voice, &session, fighting)))
 			DrawWindow(&voice, &session, nullptr, &quit, shoot ? shot_dir + "/voice.png" : "");
 		for (ui_window_t &win : extra_alerts)
-			DrawWindow(&win, &session, nullptr, &quit, shoot ? shot_dir + "/alerts-" + win.name + ".png" : "");
+			if (every || WantsDraw(&win, &session, fighting))
+				DrawWindow(&win, &session, nullptr, &quit, shoot ? shot_dir + "/alerts-" + win.name + ".png" : "");
 		if (shoot || quit_requested)
 			quit = true;
 		frame++;
