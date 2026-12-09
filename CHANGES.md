@@ -10,13 +10,14 @@ Each heading is a release, and matches its tag on GitHub
   - Your choices from before (spoken buffs, bars, your spells on others, worn-off alerts) are turned into triggers once, on first start; the old lists stay as "seen" lists.
   - Your spells on others get one bar per target, and only from your own cast: a helper trigger, **Your last cast**, remembers it for 15 s (forgotten when it's interrupted, fizzles or is resisted).
   - A buff whose landing line other spells of other lengths share (bard songs: "You feel replenished.") only starts when someone was seen casting it in the last 15 s (helper trigger **Casts seen**). Spells that land with the same line and last as long share one trigger.
-  - Gone: the separate buff and target timer code, and pausing timers in the Nexus, PoK and the Bazaar (EQLogParser doesn't either). Timers don't carry over a restart, as in EQLogParser.
+  - Gone: the separate buff and target timer code, and pausing timers in the Nexus, PoK and the Bazaar (EQLogParser doesn't either). Buffs already up when you start get their bars back: the log's last 4 hours run through the buff triggers once the log is read. The `frozen_zones` setting is gone.
 - **Show bars for buffs on you** (Triggers > Buffs, or Settings > Alerts): off hides the green buff bars; the buffs still time and their fading warnings still go. Kept from your old buff bars setting.
 - Spawn timers: **Show when one is up** (Log > Spawn timers) turns off the "X spawns in 30 s" / "X is up" text; speaking it has its own switch.
+- Your spells on others: ticking one on in the trigger list is enough; "Your last cast" and "Your cast failed" switch on and off with them (and "Casts seen" with the buffs that need it).
 - Triggers: a **set** variable can forget itself after a number of seconds (**forget after**), and a variable's name can hold codes (`cast {spell}`).
 - Export to EQLogParser says how many triggers use variables or "only if", which EQLogParser doesn't have (there they fire on every match).
-- Discord Rich Presence: pick what your profile shows: your average DPS (the default) or heals over your last 30 fights (the number can be changed), the zone, this fight's DPS, or your own text with codes ({dps} {hps} {zone} {fights}). "Fighting <mob>" goes in front while you fight (can be turned off). Settings > Overlay > Discord Rich Presence.
-- Fixed: a mob with no "a"/"an" ("myconid reaver") was split in two when a line started with it ("Myconid reaver hits YOU"): one fight had your damage, the other the kill, so personal bests showed a few DPS and trash counted as named mobs. Now it's one fight.
+- Discord Rich Presence: pick what your profile shows: your average DPS (the default) or heals over your last 30 fights (the number can be changed), the zone, this fight's DPS, or your own text with codes ({dps} {hps} {zone} {fights}). Pets count as their owner's, as in the meter. "Fighting <mob>" goes in front while you fight (can be turned off). Settings > Overlay > Discord Rich Presence.
+- Fixed: a mob with no "a"/"an" ("myconid reaver") was split in two when a line started with it ("Myconid reaver hits YOU"): one fight had your damage, the other the kill, so personal bests showed a few DPS and trash counted as named mobs. Now it's one fight, with one row for the mob.
 
 ## v0.2.3 (beta), 2026-12-07
 

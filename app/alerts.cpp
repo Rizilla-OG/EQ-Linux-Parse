@@ -85,6 +85,8 @@ void Alerts_Init ()
 		cfg.buffs_are_triggers = true;
 		Cfg_Save();
 	}
+	if (BuffTriggers_KeepCasts(&trigger_engine.triggers))
+		Trig_Save(trigger_engine.triggers, TriggersPath().c_str());
 	trigger_engine.player = Log_Player();
 	Trig_Compile(&trigger_engine);
 	Speech_Start();
@@ -135,6 +137,7 @@ void Alerts_SetPlayer (const char *name)
 
 void Alerts_SaveTriggers ()
 {
+	BuffTriggers_KeepCasts(&trigger_engine.triggers);
 	Trig_Save(trigger_engine.triggers, TriggersPath().c_str());
 	Trig_Compile(&trigger_engine);
 	Multi_Recompile();
@@ -165,6 +168,83 @@ void Zone_Clear ()
 	zone_history.clear();
 	raid_events.clear();
 	raid_last_line = 0;
+}
+
+// eqlp: buffs already up when the log opens. Triggers only fire on live lines, so once the backlog is read,
+// the log's last hours go through a copy of the Buffs triggers on log time, and the bars still running move to
+// the real engine with the time they have left. Text and speech from the old lines are dropped.
+namespace
+{
+const time_t BACKLOG_BUFF_SECONDS = 4 * 3600;  // longer than the buffs worth a bar
+const long BACKLOG_BUFF_BYTES = 32L << 20;  // read at most this much of the log's end
+int buffs_replayed_opens = 0;  // app_session.opens last replayed
+
+void ReplayBuffs (uint64_t now_ms)
+{
+	trigger_engine_t engine;
+	for (const trigger_t &trigger : trigger_engine.triggers)
+	{
+		if (trigger.enabled && (trigger.group == BUFF_GROUP_ON_YOU || trigger.group == BUFF_GROUP_ON_OTHERS || trigger.group == BUFF_GROUP_CASTS))
+			engine.triggers.push_back(trigger);
+	}
+	FILE *file = engine.triggers.empty() ? nullptr : fopen(app_session.path.c_str(), "rb");
+	if (!file)
+		return;
+	fseek(file, 0, SEEK_END);
+	long size = ftell(file);
+	fseek(file, size > BACKLOG_BUFF_BYTES ? size - BACKLOG_BUFF_BYTES : 0, SEEK_SET);
+	std::vector<std::string> lines;
+	char buffer[4096];
+	bool first = size > BACKLOG_BUFF_BYTES;  // starts mid-line: skip it
+	while (fgets(buffer, sizeof(buffer), file))
+	{
+		if (first)
+		{
+			first = false;
+			continue;
+		}
+		lines.emplace_back(buffer);
+	}
+	fclose(file);
+	time_t last = 0;
+	for (auto line = lines.rbegin(); line != lines.rend() && !last; ++line)
+		last = Log_ParseStamp(line->c_str(), (int)line->size());
+	if (!last)
+		return;
+
+	engine.player = trigger_engine.player;
+	Trig_Compile(&engine);
+	for (std::string &line : lines)
+	{
+		while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
+			line.pop_back();
+		time_t when = Log_ParseStamp(line.c_str(), (int)line.size());
+		if (!when || when < last - BACKLOG_BUFF_SECONDS)
+			continue;
+		uint64_t log_ms = (uint64_t)when * 1000;
+		Trig_Line(&engine, line.c_str(), (int)line.size(), log_ms);
+		Trig_Tick(&engine, log_ms);
+		engine.alerts.clear();
+		engine.webhooks.clear();
+	}
+	uint64_t last_ms = (uint64_t)last * 1000;
+	for (const live_timer_t &timer : engine.timers)
+	{
+		if (timer.end_ms <= last_ms)
+			continue;
+		int id = engine.triggers[timer.trigger].id;
+		auto into = std::find_if(trigger_engine.triggers.begin(), trigger_engine.triggers.end(), [id] (const trigger_t &trigger)
+			{ return trigger.id == id; });
+		if (into == trigger_engine.triggers.end())
+			continue;
+		live_timer_t moved = timer;
+		moved.trigger = (int)(into - trigger_engine.triggers.begin());
+		moved.start_ms = now_ms - std::min(now_ms, last_ms - timer.start_ms);
+		moved.end_ms = now_ms + (timer.end_ms - last_ms);
+		trigger_engine.timers.push_back(moved);
+	}
+	Trig_Free(&engine);
+}
 }
 
 void Alerts_OnLine (const char *line, int len, bool live, const log_event_t *event, void *)
@@ -253,6 +333,12 @@ void Alerts_Test (const std::string &display, const std::string &speak, const st
 
 void Alerts_Frame (uint64_t now_ms)
 {
+	// a log just opened (and its backlog read): buffs already up get their bars
+	if (buffs_replayed_opens != app_session.opens && !app_session.reading_backlog && app_session.file)
+	{
+		buffs_replayed_opens = app_session.opens;
+		ReplayBuffs(now_ms);
+	}
 	Trig_Tick(&trigger_engine, now_ms);
 
 	// keep buff and class choices, at most every 30 s

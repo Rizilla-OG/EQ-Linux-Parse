@@ -57,18 +57,26 @@ void Disconnect (const char *why)
 struct averages_t
 {
 	size_t fights_closed = (size_t)-1;
+	uint32_t last_serial = 0;  // the newest closed fight: a reopened log can refill to the same count
+	int opens = -1;  // session_t::opens
+	size_t pets = 0;  // pets learned later change whose damage is whose
 	std::string who;
 	int count = 0;
 	double dps = 0, hps = 0;
 	int dps_fights = 0, hps_fights = 0;
 } averages;
 
-void UpdateAverages (const fight_log_t &log, const std::string &you)
+void UpdateAverages (const session_t *session, const std::string &you)
 {
+	const fight_log_t &log = session->log;
 	int count = std::clamp(cfg.presence_fights, 1, 1000);
-	if (averages.fights_closed == log.done.size() && averages.who == you && averages.count == count)
+	uint32_t last_serial = log.done.empty() ? 0 : log.done.back().serial;
+	if (averages.fights_closed == log.done.size() && averages.last_serial == last_serial && averages.opens == session->opens && averages.pets == log.pets.size() && averages.who == you && averages.count == count)
 		return;
 	averages.fights_closed = log.done.size();
+	averages.last_serial = last_serial;
+	averages.opens = session->opens;
+	averages.pets = log.pets.size();
 	averages.who = you;
 	averages.count = count;
 	averages.dps = Fight_RecentAverage(log, you, count, false, &averages.dps_fights);
@@ -119,7 +127,7 @@ std::string Activity (const session_t *session)
 		details += std::string(", ") + Class_Long(cls);
 
 	const fight_log_t &log = session->log;
-	UpdateAverages(log, you);
+	UpdateAverages(session, you);
 	std::string zone = Zone_At(session->last_log_time);
 
 	// the fight going on now, if any

@@ -2054,6 +2054,10 @@ void TestRecentAverage ()
 	CHECK(Fight_RecentAverage(log, "Bob", 2, false, &used) == 200.0 && used == 2);  // (1000+3000) / (10+10)
 	CHECK(Fight_RecentAverage(log, "Bob", 30, true, &used) == 15.0 && used == 2);  // (400+200) / (20+20)
 	CHECK(Fight_RecentAverage(log, "Nobody", 30, false, &used) == 0.0 && used == 0);
+	// a pet's damage is its owner's
+	log.pets["Gobaner"] = "Bob";
+	log.done.back().people["Gobaner"].dmg_melee = 1000;
+	CHECK(Fight_RecentAverage(log, "Bob", 1, false, &used) == 400.0 && used == 1);  // (3000+1000) / 10
 }
 
 void TestHistory ()
@@ -2268,6 +2272,15 @@ void TestSentenceCase ()
 		const fight_t &fight = log->done[0];
 		CHECK(fight.name == "myconid reaver" && fight.killed);
 		CHECK_EQ((long long)fight_t::DamageOut(fight.people.at("Pellwick")), 300LL);
+		// the mob's own row: one, lower-case, with both of its hits
+		CHECK(!fight.people.count("Myconid reaver") && fight.people.count("myconid reaver"));
+		if (fight.people.count("myconid reaver"))
+			CHECK_EQ((long long)fight_t::DamageOut(fight.people.at("myconid reaver")), 22LL);
+		// and its records carry the lower-case name
+		bool capital_left = false;
+		for (const event_record_t &record : log->records.events)
+			capital_left |= log->records.Name(record.source) == "Myconid reaver" || log->records.Name(record.target) == "Myconid reaver";
+		CHECK(!capital_left);
 	}
 	delete log;
 }

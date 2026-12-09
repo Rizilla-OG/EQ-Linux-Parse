@@ -104,35 +104,6 @@ void Record (fight_log_t *log, uint32_t serial, const log_event_t *event, const 
 	store.events.push_back(record);
 }
 
-// eqlp: one mob, one name. "Myconid reaver" at a sentence start is "myconid reaver" mid-sentence: the
-// lower-case spelling is the real one (a capital there would mean a named mob, a player or a pet)
-void FoldSentenceCase (fight_log_t *log, std::string *name)
-{
-	if (name->size() < 2)
-		return;
-	std::string other = *name;
-	unsigned char first = (unsigned char)other[0];
-	if (islower(first))
-	{
-		if (log->lowercase_mobs.insert(*name).second)
-		{
-			// first time seen lower-case: a fight opened from a sentence start gets the real name
-			other[0] = (char)toupper(first);
-			for (fight_t &fight : log->open)
-			{
-				if (fight.name == other)
-					fight.name = *name;
-			}
-		}
-	}
-	else if (isupper(first))
-	{
-		other[0] = (char)tolower(first);
-		if (log->lowercase_mobs.count(other))
-			*name = other;
-	}
-}
-
 // the open fight for this NPC, opened when there is none
 fight_t &OpenFor (fight_log_t *log, const std::string &npc, time_t when)
 {
@@ -554,6 +525,56 @@ void Fight_Tick (fight_log_t *log, time_t now, bool force)
 	}
 }
 
+// eqlp: one mob, one name. "Myconid reaver" at a sentence start is "myconid reaver" mid-sentence: the
+// lower-case spelling is the real one (a capital there would mean a named mob, a player or a pet)
+static void FoldSentenceCase (fight_log_t *log, std::string *name)
+{
+	if (name->size() < 2)
+		return;
+	std::string other = *name;
+	unsigned char first = (unsigned char)other[0];
+	if (isupper(first))
+	{
+		other[0] = (char)tolower(first);
+		if (log->lowercase_mobs.count(other))
+			*name = other;
+		return;
+	}
+	if (!islower(first) || !log->lowercase_mobs.insert(*name).second)
+		return;
+	// first time seen lower-case: open fights that met it capitalised get the real name, in their rows and records too
+	other[0] = (char)toupper(first);
+	if (!log->records.ids.count(other))
+		return;  // never seen capitalised
+	uint32_t old_id = log->records.Id(other);
+	uint32_t new_id = log->records.Id(*name);
+	for (fight_t &fight : log->open)
+	{
+		if (fight.name == other)
+			fight.name = *name;
+		auto row = fight.people.find(other);
+		if (row != fight.people.end())
+		{
+			combatant_t moved = std::move(row->second);
+			fight.people.erase(row);
+			combatant_t &into = fight.people[*name];
+			into.is_npc = moved.is_npc;
+			AddCombatant(into, moved, "");
+			into.damage_spans.clear();  // one fight: first..last damage is its stretch (spans are for combined fights)
+		}
+		for (size_t i = log->records.First(fight.start); i < log->records.events.size(); i++)
+		{
+			event_record_t &record = log->records.events[i];
+			if (record.fight != fight.serial)
+				continue;
+			if (record.source == old_id)
+				record.source = new_id;
+			if (record.target == old_id)
+				record.target = new_id;
+		}
+	}
+}
+
 static bool (*feign_counts)(const char *name) = nullptr;  // Fight_SetFeignFilter
 
 void Fight_SetFeignFilter (bool (*counts)(const char *name))
@@ -882,8 +903,13 @@ double Fight_RecentAverage (const fight_log_t &log, const std::string &who, int 
 	int64_t total = 0;
 	int64_t seconds = 0;
 	int used = 0;
-	for (auto fight = log.done.rbegin(); fight != log.done.rend() && used < count; ++fight)
+	for (auto closed = log.done.rbegin(); closed != log.done.rend() && used < count; ++closed)
 	{
+		if (!closed->people.count(who) && log.pets.empty())
+			continue;
+		// eqlp: pets count as their owner, as in the meter
+		fight_t folded = Fight_FoldPets(*closed, log.pets);
+		const fight_t *fight = &folded;
 		auto person = fight->people.find(who);
 		if (person == fight->people.end())
 			continue;

@@ -715,6 +715,22 @@ void Trig_Free (trigger_engine_t *engine)
 	engine->match_data = nullptr;
 }
 
+// eqlp: does any of the trigger's texts use a {var:name} code
+static bool UsesVars (const trigger_t &trigger)
+{
+	auto has = [] (const std::string &text)
+	{ return Str_Lower(text).find("{var:") != std::string::npos; };
+	for (const std::string *text : { &trigger.display, &trigger.speak, &trigger.var_name, &trigger.var_value, &trigger.condition,
+			 &trigger.webhook_text, &trigger.timer_name, &trigger.warning_display, &trigger.warning_speak, &trigger.end_display,
+			 &trigger.end_speak, &trigger.end_early_display, &trigger.end_early_speak })
+	{
+		if (has(*text))
+			return true;
+	}
+	return std::any_of(trigger.end_early.begin(), trigger.end_early.end(), [&] (const end_early_t &end)
+		{ return has(end.pattern); });
+}
+
 void Trig_Compile (trigger_engine_t *engine)
 {
 	Trig_Free(engine);
@@ -749,9 +765,11 @@ void Trig_Compile (trigger_engine_t *engine)
 	engine->counter.assign(n, 0);
 	engine->counter_start_ms.assign(n, 0);
 	engine->compiled_ids.resize(n);
+	engine->uses_vars.assign(n, 0);
 	for (size_t i = 0; i < n; i++)
 	{
 		engine->compiled_ids[i] = engine->triggers[i].id;
+		engine->uses_vars[i] = UsesVars(engine->triggers[i]);
 		auto old = kept.find(engine->triggers[i].id);
 		if (old != kept.end())
 		{
@@ -1082,9 +1100,12 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 		if (!trigger.characters.empty() && !NameInList(trigger.characters, engine->player))
 			continue;
 
-		// its condition on a variable, then what it does to one
-		for (auto &[name, value] : engine->variables)
-			values.push_back({ "var:" + name, value });
+		// its condition on a variable, then what it does to one ({var:x} codes only where a text has one)
+		if (i < engine->uses_vars.size() && engine->uses_vars[i])
+		{
+			for (auto &[name, value] : engine->variables)
+				values.push_back({ "var:" + name, value });
+		}
 		if (!trigger.condition.empty() && !ConditionHolds(Expand(trigger.condition, values), engine->variables))
 			continue;
 		if (trigger.var_action != VAR_NONE && !trigger.var_name.empty())

@@ -175,6 +175,7 @@ struct trigger_engine_t
 	std::vector<int> counter;  // {COUNTER}
 	std::vector<uint64_t> counter_start_ms;  // when the {COUNTER} window opened
 	std::vector<int> compiled_ids;  // trigger ids at the last compile, to carry lockouts over
+	std::vector<char> uses_vars;  // per trigger: a text has a {var:...} code, so a match copies the variables in
 	int next_id = 1;
 	std::unordered_map<std::string, std::string> variables;  // lower-case name -> value
 	std::unordered_map<std::string, uint64_t> variable_ends_ms;  // set for a while (var_seconds): when it's forgotten

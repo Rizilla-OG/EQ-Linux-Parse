@@ -646,8 +646,29 @@ void TriggerForm (trigger_t &trigger)
 // eqlp: buff and spell timers are triggers, as in EQLogParser. This tab makes them from the game's
 // spell file for the buffs and spells you've been seen using, or any spell by name; they go into the
 // trigger list's Buffs folders (unsaved, like an import), where they can be changed like any trigger.
+// eqlp: "is there a trigger for this spell" costs a spell lookup and a scan of every trigger, so the Buffs tab
+// keeps the answers for half a second (and forgets them when it makes one)
+std::unordered_map<std::string, bool> have_cache;
+uint64_t have_cache_ms;
+
+bool HaveBuffTrigger (buff_trigger_kind_t kind, const std::string &spell)
+{
+	uint64_t now = SDL_GetTicks();
+	if (now - have_cache_ms > 500)
+	{
+		have_cache.clear();
+		have_cache_ms = now;
+	}
+	std::string key = std::to_string((int)kind) + spell;
+	auto found = have_cache.find(key);
+	if (found != have_cache.end())
+		return found->second;
+	return have_cache[key] = BuffTriggers_Have(editing, kind, spell);
+}
+
 bool MakeBuffTrigger (buff_trigger_kind_t kind, const std::string &spell)
 {
+	have_cache.clear();
 	int warn = kind == BUFF_ON_YOU ? cfg.buff_warn_seconds : kind == BUFF_ON_OTHERS ? cfg.target_warn_seconds
 																					: 0;
 	if (!BuffTriggers_Add(&editing, kind, spell, warn))
@@ -677,17 +698,16 @@ void BuffList (const char *id, buff_trigger_kind_t kind, const std::vector<std::
 	auto timeable = [&] (const std::string &spell)
 	{ return kind == BUFF_WORN_OFF || Buffs_DataLength(spell) > 0; };
 	int missing = (int)std::count_if(shown.begin(), shown.end(), [&] (const std::string &spell)
-		{ return timeable(spell) && !BuffTriggers_Have(editing, kind, spell); });
+		{ return timeable(spell) && !HaveBuffTrigger(kind, spell); });
 	ImGui::BeginDisabled(missing == 0);
 	char label[64];
 	snprintf(label, sizeof(label), "Make all %d shown", missing);
 	if (ImGui::SmallButton(label))
 	{
 		int made = (int)std::count_if(shown.begin(), shown.end(), [&] (const std::string &spell)
-			{ return timeable(spell) && !BuffTriggers_Have(editing, kind, spell) && MakeBuffTrigger(kind, spell); });
+			{ return timeable(spell) && !HaveBuffTrigger(kind, spell) && MakeBuffTrigger(kind, spell); });
 		int failed = missing - made;
-		snprintf(label, sizeof(label), "Made %d triggers in the Buffs folder%s. Save to keep them.", made, failed > 0 ? " (some the spell file can't time)" : "");
-		status = label;
+		status = "Made " + std::to_string(made) + " triggers in the Buffs folder" + (failed > 0 ? " (some the spell file can't time)" : "") + ". Save to keep them.";
 	}
 	ImGui::EndDisabled();
 	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp;
@@ -710,7 +730,7 @@ void BuffList (const char *id, buff_trigger_kind_t kind, const std::vector<std::
 			else
 				ImGui::TextColored(color_dim, seconds < 0 ? "until gone" : "-");
 			ImGui::TableNextColumn();
-			if (BuffTriggers_Have(editing, kind, spell))
+			if (HaveBuffTrigger(kind, spell))
 				ImGui::TextColored(ImVec4(0.55f, 0.85f, 0.55f, 1.0f), "made");
 			else if (!timeable(spell))
 				ImGui::TextColored(color_dim, "can't time");
@@ -773,13 +793,20 @@ void BuffsTab ()
 		ImGui::InputTextWithHint("##spellsearch", "spell name, 3 letters or more", &spell_search);
 		if (spell_search.size() >= 3)
 		{
-			std::vector<std::string> found;
-			for (const spell_info_t &spell : Spells_Db().spells)
+			// eqlp: the spell file is searched when the text changes, not every frame
+			static std::vector<std::string> found;
+			static std::string searched;
+			if (searched != spell_search)
 			{
-				if (spell.seconds > 0 && Contains(spell.name, spell_search) && std::find(found.begin(), found.end(), spell.name) == found.end())
-					found.push_back(spell.name);
-				if (found.size() >= 60)
-					break;
+				searched = spell_search;
+				found.clear();
+				for (const spell_info_t &spell : Spells_Db().spells)
+				{
+					if (spell.seconds > 0 && Contains(spell.name, spell_search) && std::find(found.begin(), found.end(), spell.name) == found.end())
+						found.push_back(spell.name);
+					if (found.size() >= 60)
+						break;
+				}
 			}
 			if (ImGui::BeginTabBar("anyspell"))
 			{

@@ -71,7 +71,6 @@ config_t cfg = {
 	true,
 	false,
 	true,
-	"nexus;plane of knowledge;bazaar;guild lobby;guild hall;barter",
 	30,
 	false,
 	"Haste=Quickness,Alacrity,Celerity,Swift Like the Wind,Augmentation,Aanya's Quickening;"
@@ -161,7 +160,6 @@ const cfg_key_t cfg_keys[] = {
 	{ "recast_speak", 'b', &cfg.recast_speak },
 	{ "box_merge", 'b', &cfg.box_merge },
 	{ "overlay_autohide", 'b', &cfg.overlay_autohide },
-	{ "frozen_zones", 's', &cfg.frozen_zones },
 	{ "meter_fps", 'i', &cfg.meter_fps },
 	{ "setup_done", 'b', &cfg.setup_done },
 	{ "buff_check", 's', &cfg.buff_check },

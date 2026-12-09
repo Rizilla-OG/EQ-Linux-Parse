@@ -74,7 +74,6 @@ struct config_t
 	bool recast_speak = false;  // say "X ready" (recasts of a minute or more)
 	bool box_merge = false;  // watched characters' fights count in the parse
 	bool overlay_autohide = false;  // locked meter vanishes when there's no fight
-	std::string frozen_zones;  // unused since buff timers became triggers (kept so old settings files read the same)
 	int meter_fps = 0;  // redraws a second during a fight (10 when quiet)
 	bool setup_done = false;  // the first-run setup was finished (or settings existed before it)
 	std::string buff_check;  // key buffs: "Haste=Celerity,Swift Like the Wind;SoW=Spirit of Wolf"
@@ -581,6 +580,8 @@ bool BuffTriggers_Have (const std::vector<trigger_t> &triggers, buff_trigger_kin
 bool BuffTriggers_Add (std::vector<trigger_t> *triggers, buff_trigger_kind_t kind, const std::string &spell, int warn_seconds);
 // once: the choices made for the old built-in buff timers become triggers; how many were added
 int BuffTriggers_FromOldChoices (std::vector<trigger_t> *triggers);
+// the cast-keeping helper triggers on exactly while a timer needs them (added when missing); true if it changed any
+bool BuffTriggers_KeepCasts (std::vector<trigger_t> *triggers);
 void UI_TriggerEditor (bool *open);  // editor, a window inside the main window
 void Triggers_Import (const char *path);  // adds a pack to the editor (unsaved)
 void Triggers_NewFromLine (const std::string &line);  // a new trigger matching this log line, opened in the editor (unsaved)

@@ -44,7 +44,6 @@ const spell_info_t *Timeable (const std::string &spell, buff_trigger_kind_t kind
 	}
 	return nullptr;
 }
-}
 
 // the buff-on-you trigger that already starts on this spell's landing line, if any: spells that land with
 // the same text (songs: "Breath of Life", "Chorus of Replenishment") share one, or one landing starts several bars
@@ -64,25 +63,6 @@ const trigger_t *SameLanding (const std::vector<trigger_t> &triggers, const std:
 		{ return trigger.group == BUFF_GROUP_ON_YOU && trigger.pattern == made.pattern && trigger.condition.empty(); });
 	return found == triggers.end() ? nullptr : &*found;
 }
-
-// the cast-keeping triggers a timer needs, added (or switched back on): "Your last cast" and "Your cast
-// failed" for your spells on others, "Casts seen" for buffs on you timed only on a seen cast
-void NeedCasts (std::vector<trigger_t> *triggers, buff_trigger_kind_t kind)
-{
-	std::vector<trigger_t> needs;
-	if (kind == BUFF_ON_OTHERS)
-		needs = { BuffTriggers_LastCast(), BuffTriggers_CastFailed() };
-	else
-		needs = { BuffTriggers_CastsSeen() };
-	for (const trigger_t &needed : needs)
-	{
-		auto have = std::find_if(triggers->begin(), triggers->end(), [&] (const trigger_t &other)
-			{ return other.group == needed.group && other.name == needed.name; });
-		if (have == triggers->end())
-			triggers->push_back(needed);
-		else
-			have->enabled = true;
-	}
 }
 
 bool BuffTriggers_Have (const std::vector<trigger_t> &triggers, buff_trigger_kind_t kind, const std::string &spell)
@@ -109,8 +89,7 @@ bool BuffTriggers_Add (std::vector<trigger_t> *triggers, buff_trigger_kind_t kin
 	}
 	triggers->push_back(trigger);
 	// timers that start only after a cast of the spell need the triggers that keep track
-	if (!trigger.condition.empty())
-		NeedCasts(triggers, kind);
+	BuffTriggers_KeepCasts(triggers);
 	return true;
 }
 
@@ -139,24 +118,49 @@ int BuffTriggers_FromOldChoices (std::vector<trigger_t> *triggers)
 				add(BUFF_ON_YOU, spell, speaks ? cfg.buff_warn_seconds : 0, enabled);
 		}
 	}
-	bool any_on_others = false;
 	for (auto &[spell, pref] : Buffs_TargetPrefs())
 	{
 		bool warns = cfg.target_timers && pref.warn;
 		bool enabled = cfg.target_timers && (pref.bar || pref.warn);
-		any_on_others |= enabled;
 		add(BUFF_ON_OTHERS, spell, warns ? cfg.target_warn_seconds : 0, enabled);
 	}
 	for (auto &[spell, pref] : Buffs_WornPrefs())
 		add(BUFF_WORN_OFF, spell, 0, cfg.buff_alerts && pref.alert);
-	// the cast-keeping triggers are on when a trigger that needs them is
-	bool casts_seen = std::any_of(triggers->begin(), triggers->end(), [] (const trigger_t &trigger)
-		{ return trigger.enabled && trigger.group == BUFF_GROUP_ON_YOU && !trigger.condition.empty(); });
-	std::string casts_seen_name = BuffTriggers_CastsSeen().name;
-	for (trigger_t &trigger : *triggers)
-	{
-		if (trigger.group == BUFF_GROUP_CASTS)
-			trigger.enabled = trigger.name == casts_seen_name ? casts_seen : any_on_others;
-	}
+	BuffTriggers_KeepCasts(triggers);
 	return (int)(triggers->size() - before);
+}
+
+// eqlp: the cast-keeping triggers follow the timers that need them: "Your last cast" and "Your cast failed" are on
+// while any of your spells on others is, "Casts seen" while any buff on you timed only on a seen cast is. Added
+// when missing. Run on every save, so ticking a timer on in the list is enough.
+bool BuffTriggers_KeepCasts (std::vector<trigger_t> *triggers)
+{
+	auto needed = [triggers] (const char *group)
+	{
+		return std::any_of(triggers->begin(), triggers->end(), [group] (const trigger_t &trigger)
+			{ return trigger.enabled && trigger.group == group && !trigger.condition.empty(); });
+	};
+	bool on_others = needed(BUFF_GROUP_ON_OTHERS);
+	bool casts_seen = needed(BUFF_GROUP_ON_YOU);
+	bool changed = false;
+	for (const trigger_t &helper : { BuffTriggers_LastCast(), BuffTriggers_CastFailed(), BuffTriggers_CastsSeen() })
+	{
+		bool want = helper.name == BuffTriggers_CastsSeen().name ? casts_seen : on_others;
+		auto have = std::find_if(triggers->begin(), triggers->end(), [&] (const trigger_t &other)
+			{ return other.group == helper.group && other.name == helper.name; });
+		if (have == triggers->end())
+		{
+			if (!want)
+				continue;
+			triggers->push_back(helper);
+			triggers->back().enabled = true;
+			changed = true;
+		}
+		else if (have->enabled != want)
+		{
+			have->enabled = want;
+			changed = true;
+		}
+	}
+	return changed;
 }
