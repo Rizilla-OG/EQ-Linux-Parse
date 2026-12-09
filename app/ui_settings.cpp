@@ -188,6 +188,7 @@ void Overlay ()
 void Alerts ()
 {
 	Check("Show the Alerts window", &cfg.alerts_on, "Trigger text, timer bars, buffs fading, spawns and recasts.");
+	Check("Show bars for buffs on you", &cfg.buff_bars, "Off: no green buff bars; the buffs still time and their fading warnings still go.");
 	ImGui::SetNextItemWidth(200);
 	ImGui::SliderFloat("Text stays up (s)", &cfg.alert_seconds, 2.0f, 20.0f, "%.0f");
 	SaveWhenDone();

@@ -54,7 +54,7 @@ struct config_t
 	float tts_volume = 0;  // 0..1, also used for sound files
 
 	bool buff_alerts = false;  // old built-in buff timers: "<buff> fading" (read once, to make the buff triggers)
-	bool buff_bars = false;  // old built-in buff timers: bars (read once, to make the buff triggers)
+	bool buff_bars = false;  // bars for buffs on you in the Alerts window (off: they still time and warn)
 	int buff_warn_seconds = 0;  // buff triggers made from now on warn this long before a buff on you fades
 	std::string watched_logs;  // other characters' logs for triggers, '|' between paths
 	std::string alert_windows;  // extra alert windows: "name,x,y,w,h;..."

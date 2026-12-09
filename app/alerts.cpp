@@ -495,7 +495,11 @@ void UI_Alerts (const std::string &window)
 	std::vector<const live_timer_t *> timers;
 	for (const live_timer_t &t : trigger_engine.timers)
 	{
-		if (AlertWindows_Resolve(trigger_engine.triggers[t.trigger].window) == window)
+		const trigger_t &trig = trigger_engine.triggers[t.trigger];
+		// eqlp: buff bars can be off while the buffs still time and warn (Show bars for buffs on you)
+		if (trig.group == BUFF_GROUP_ON_YOU && !cfg.buff_bars)
+			continue;
+		if (AlertWindows_Resolve(trig.window) == window)
 			timers.push_back(&t);
 	}
 	std::sort(timers.begin(), timers.end(), [] (auto *a, auto *b)

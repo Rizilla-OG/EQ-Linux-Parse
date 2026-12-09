@@ -733,6 +733,10 @@ void BuffsTab ()
 	ImGui::TextWrapped("Buff and spell timers are triggers, as in EQLogParser: the spell's landing line starts a bar as long as the "
 					   "game's spell file says, its wear-off line ends it, and a warning can say it's fading. Make them here; "
 					   "they go into the Buffs folders of the trigger list, where you can change them, then Save.");
+	if (ImGui::Checkbox("Show bars for buffs on you", &cfg.buff_bars))
+		Cfg_Save();
+	ImGui::SameLine();
+	ImGui::TextColored(color_dim, "(off: no bars, fading warnings still go)");
 	ImGui::SetNextItemWidth(140);
 	ImGui::SliderInt("warn before a buff on you fades (0 = no warning)", &cfg.buff_warn_seconds, 0, 120, "%d s");
 	ImGui::SetNextItemWidth(140);
