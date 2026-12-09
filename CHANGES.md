@@ -3,6 +3,10 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
+## v0.2.4 (beta)
+
+- Fixed: a mob with no "a"/"an" ("myconid reaver") was split in two when a line started with it ("Myconid reaver hits YOU"): one fight had your damage, the other the kill, so personal bests showed a few DPS and trash counted as named mobs. Now it's one fight.
+
 ## v0.2.3 (beta), 2026-12-07
 
 - Triggers now work the way EQLogParser runs them (checked with a 2,691-trigger raid pack):

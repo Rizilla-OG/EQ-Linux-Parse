@@ -2094,6 +2094,36 @@ void TestHistory ()
 }
 
 // disciplines: started before the pull still count for their part inside it, with the damage meanwhile
+void TestSentenceCase ()
+{
+	printf("sentence case\n");
+	// EQ capitalises a mob with no article at a sentence start: still one mob, one fight, named lower-case
+	fight_log_t *log = new fight_log_t();
+	Fight_Init(log);
+	Fight_MarkPlayer("Pellwick");
+	const char *const lines[] = {
+		"Myconid reaver hits Pellwick for 10 points of damage.",  // seen capitalised first
+		"Pellwick punches myconid reaver for 100 points of damage.",
+		"Myconid reaver hits Pellwick for 12 points of damage.",
+		"Pellwick punches myconid reaver for 200 points of damage.",
+		"Myconid reaver was slain by Pellwick!",
+	};
+	for (const char *line : lines)
+	{
+		log_event_t event = Parse(line);
+		Fight_Feed(log, &event);
+	}
+	Fight_Tick(log, 2000000000, true);
+	CHECK_EQ((int)log->done.size(), 1);
+	if (!log->done.empty())
+	{
+		const fight_t &fight = log->done[0];
+		CHECK(fight.name == "myconid reaver" && fight.killed);
+		CHECK_EQ((long long)fight_t::DamageOut(fight.people.at("Pellwick")), 300LL);
+	}
+	delete log;
+}
+
 void TestDiscs ()
 {
 	printf("discs\n");
@@ -2219,6 +2249,7 @@ int main (int argc, char **argv)
 	TestBuffCasters();
 	TestShare();
 	TestHistory();
+	TestSentenceCase();
 	TestDiscs();
 	TestSample();
 
