@@ -1,8 +1,10 @@
 // discord_presence.cpp -- Discord Rich Presence: your Discord profile shows
 // what you're doing in EverQuest.
 //
-// "Playing <your app's name>", then "Rizilla, Monk" and either the fight
-// ("Fighting Emperor Ssraeshza, 12.3k DPS") or the zone ("In Vex Thal"),
+// "Playing <your app's name>", then "Rizilla, Monk" and the line picked in
+// Settings: your average DPS or heals over your last 30 fights ("12.3k avg
+// DPS, last 30 fights"), the zone, this fight's DPS, or your own text with
+// codes; "Fighting Emperor Ssraeshza, ..." in front while you fight. Shown
 // with the time since EQ-Linux-Parse started. Discord only shows a game it
 // knows by an Application ID, so this needs a free app of your own from the
 // Discord Developer Portal (its name is the "Playing ..." line, its icon the
@@ -51,6 +53,62 @@ void Disconnect (const char *why)
 	status = why;
 }
 
+// eqlp: the averages only change when a fight closes, so they're worked out then, not each frame
+struct averages_t
+{
+	size_t fights_closed = (size_t)-1;
+	std::string who;
+	int count = 0;
+	double dps = 0, hps = 0;
+	int dps_fights = 0, hps_fights = 0;
+} averages;
+
+void UpdateAverages (const fight_log_t &log, const std::string &you)
+{
+	int count = std::clamp(cfg.presence_fights, 1, 1000);
+	if (averages.fights_closed == log.done.size() && averages.who == you && averages.count == count)
+		return;
+	averages.fights_closed = log.done.size();
+	averages.who = you;
+	averages.count = count;
+	averages.dps = Fight_RecentAverage(log, you, count, false, &averages.dps_fights);
+	averages.hps = Fight_RecentAverage(log, you, count, true, &averages.hps_fights);
+}
+
+std::string Average (double value, int fights, const char *what)
+{
+	if (fights <= 0)
+		return "";
+	return std::string(Fmt_Num(value)) + " avg " + what + ", last " + std::to_string(fights) + (fights == 1 ? " fight" : " fights");
+}
+
+// the custom line: {dps} {hps} {zone} {fights} filled in
+std::string Custom (const std::string &zone)
+{
+	std::string out;
+	const std::string &text = cfg.presence_custom;
+	for (size_t at = 0; at < text.size();)
+	{
+		size_t close = text[at] == '{' ? text.find('}', at) : std::string::npos;
+		std::string code = close != std::string::npos ? text.substr(at + 1, close - at - 1) : "";
+		if (code == "dps")
+			out += Fmt_Num(averages.dps);
+		else if (code == "hps")
+			out += Fmt_Num(averages.hps);
+		else if (code == "zone")
+			out += zone;
+		else if (code == "fights")
+			out += std::to_string(averages.dps_fights);
+		else
+		{
+			out += text[at++];
+			continue;
+		}
+		at = close + 1;
+	}
+	return out;
+}
+
 // what the profile should say now
 std::string Activity (const session_t *session)
 {
@@ -60,25 +118,53 @@ std::string Activity (const session_t *session)
 	if (cls >= 0)
 		details += std::string(", ") + Class_Long(cls);
 
-	std::string state;
 	const fight_log_t &log = session->log;
-	if (cfg.presence_fight && log.last_active >= 0 && log.last_active < (int)log.open.size())
+	UpdateAverages(log, you);
+	std::string zone = Zone_At(session->last_log_time);
+
+	// the fight going on now, if any
+	const fight_t *fight = nullptr;
+	if (log.last_active >= 0 && log.last_active < (int)log.open.size() && session->last_log_time - log.open[log.last_active].end <= LIVE_FIGHT_SECONDS)
+		fight = &log.open[log.last_active];
+
+	std::string line;  // the picked line
+	switch (cfg.presence_line)
 	{
-		const fight_t &fight = log.open[log.last_active];
-		auto me = fight.people.find(you);
-		if (session->last_log_time - fight.end <= LIVE_FIGHT_SECONDS)
+	case PRESENCE_AVG_DPS:
+		line = Average(averages.dps, averages.dps_fights, "DPS");
+		break;
+	case PRESENCE_AVG_HEALS:
+		line = Average(averages.hps, averages.hps_fights, "HPS");
+		break;
+	case PRESENCE_FIGHT_DPS:
+		if (fight)
 		{
-			state = "Fighting " + fight.name;
-			if (me != fight.people.end())
-				state += std::string(", ") + Fmt_Num((double)fight_t::DamageOut(me->second) / std::max(1, fight.Seconds())) + " DPS";
+			auto me = fight->people.find(you);
+			if (me != fight->people.end())
+				line = std::string(Fmt_Num((double)fight_t::DamageOut(me->second) / std::max(1, fight->Seconds()))) + " DPS";
 		}
+		break;
+	case PRESENCE_CUSTOM:
+		line = Custom(zone);
+		break;
+	default:
+		break;
 	}
-	if (state.empty() && cfg.presence_zone)
+
+	std::string state;
+	bool fighting = fight && (cfg.presence_fight || cfg.presence_line == PRESENCE_FIGHT_DPS);
+	if (fighting)
 	{
-		std::string zone = Zone_At(session->last_log_time);
-		if (!zone.empty())
-			state = "In " + zone;
+		state = "Fighting " + fight->name;
+		if (!line.empty())
+			state += ", " + line;
+		else if (!zone.empty())
+			state += " in " + zone;
 	}
+	else if (!line.empty())
+		state = line;
+	else if (!zone.empty())
+		state = "In " + zone;  // zone picked, or nothing to show yet
 
 	std::string activity = "{\"details\":" + Ipc_Quote(details.substr(0, 128));
 	if (!state.empty())

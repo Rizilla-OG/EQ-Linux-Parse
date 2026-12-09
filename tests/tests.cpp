@@ -2026,6 +2026,36 @@ void TestShare ()
 	CHECK(table.find("Rank\tName\tDamage") != std::string::npos);
 }
 
+void TestRecentAverage ()
+{
+	printf("recent average\n");
+	fight_log_t log;
+	auto add = [&log] (time_t start, int64_t damage, int64_t heals, int damage_seconds)
+	{
+		fight_t fight;
+		fight.name = "a gnoll";
+		fight.start = start;
+		fight.end = start + 19;  // 20 s fight
+		combatant_t &me = fight.people["Bob"];
+		me.dmg_melee = damage;
+		me.heal_out = heals;
+		if (damage_seconds)
+		{
+			me.first_damage = start;
+			me.last_damage = start + damage_seconds - 1;
+		}
+		log.done.push_back(fight);
+	};
+	add(1000, 9999, 0, 1);  // oldest: left out when count is 2
+	add(2000, 1000, 400, 10);
+	add(3000, 0, 200, 0);  // heals only: not a damage fight
+	add(4000, 3000, 0, 10);
+	int used = 0;
+	CHECK(Fight_RecentAverage(log, "Bob", 2, false, &used) == 200.0 && used == 2);  // (1000+3000) / (10+10)
+	CHECK(Fight_RecentAverage(log, "Bob", 30, true, &used) == 15.0 && used == 2);  // (400+200) / (20+20)
+	CHECK(Fight_RecentAverage(log, "Nobody", 30, false, &used) == 0.0 && used == 0);
+}
+
 void TestHistory ()
 {
 	printf("history\n");
@@ -2212,6 +2242,36 @@ void TestHistory ()
 }
 
 // disciplines: started before the pull still count for their part inside it, with the damage meanwhile
+void TestSentenceCase ()
+{
+	printf("sentence case\n");
+	// EQ capitalises a mob with no article at a sentence start: still one mob, one fight, named lower-case
+	fight_log_t *log = new fight_log_t();
+	Fight_Init(log);
+	Fight_MarkPlayer("Pellwick");
+	const char *const lines[] = {
+		"Myconid reaver hits Pellwick for 10 points of damage.",  // seen capitalised first
+		"Pellwick punches myconid reaver for 100 points of damage.",
+		"Myconid reaver hits Pellwick for 12 points of damage.",
+		"Pellwick punches myconid reaver for 200 points of damage.",
+		"Myconid reaver was slain by Pellwick!",
+	};
+	for (const char *line : lines)
+	{
+		log_event_t event = Parse(line);
+		Fight_Feed(log, &event);
+	}
+	Fight_Tick(log, 2000000000, true);
+	CHECK_EQ((int)log->done.size(), 1);
+	if (!log->done.empty())
+	{
+		const fight_t &fight = log->done[0];
+		CHECK(fight.name == "myconid reaver" && fight.killed);
+		CHECK_EQ((long long)fight_t::DamageOut(fight.people.at("Pellwick")), 300LL);
+	}
+	delete log;
+}
+
 void TestDiscs ()
 {
 	printf("discs\n");
@@ -2337,7 +2397,9 @@ int main (int argc, char **argv)
 	TestClasses();
 	TestBuffCasters();
 	TestShare();
+	TestRecentAverage();
 	TestHistory();
+	TestSentenceCase();
 	TestDiscs();
 	TestSample();
 

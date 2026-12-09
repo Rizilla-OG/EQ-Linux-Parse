@@ -104,6 +104,35 @@ void Record (fight_log_t *log, uint32_t serial, const log_event_t *event, const 
 	store.events.push_back(record);
 }
 
+// eqlp: one mob, one name. "Myconid reaver" at a sentence start is "myconid reaver" mid-sentence: the
+// lower-case spelling is the real one (a capital there would mean a named mob, a player or a pet)
+void FoldSentenceCase (fight_log_t *log, std::string *name)
+{
+	if (name->size() < 2)
+		return;
+	std::string other = *name;
+	unsigned char first = (unsigned char)other[0];
+	if (islower(first))
+	{
+		if (log->lowercase_mobs.insert(*name).second)
+		{
+			// first time seen lower-case: a fight opened from a sentence start gets the real name
+			other[0] = (char)toupper(first);
+			for (fight_t &fight : log->open)
+			{
+				if (fight.name == other)
+					fight.name = *name;
+			}
+		}
+	}
+	else if (isupper(first))
+	{
+		other[0] = (char)tolower(first);
+		if (log->lowercase_mobs.count(other))
+			*name = other;
+	}
+}
+
 // the open fight for this NPC, opened when there is none
 fight_t &OpenFor (fight_log_t *log, const std::string &npc, time_t when)
 {
@@ -509,6 +538,7 @@ void Fight_Init (fight_log_t *log)
 	log->done.clear();
 	log->open.clear();
 	log->last_active = -1;
+	log->lowercase_mobs.clear();
 }
 
 void Fight_Tick (fight_log_t *log, time_t now, bool force)
@@ -585,6 +615,8 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	// which side a name is on comes from the owner
 	std::string source = WithoutCorpse(event->source);
 	std::string target = event->target;
+	FoldSentenceCase(log, &source);
+	FoldSentenceCase(log, &target);
 	std::string source_side = Fight_OwnerOf(source.c_str());
 	std::string target_side = Fight_OwnerOf(target.c_str());
 
@@ -843,6 +875,28 @@ int Fight_DamageSeconds (const combatant_t &person)
 		return person.first_damage ? (int)(person.last_damage - person.first_damage) + 1 : 0;
 	return std::accumulate(person.damage_spans.begin(), person.damage_spans.end(), 0, [] (int seconds, const auto &span)
 		{ return seconds + (int)(span.second - span.first) + 1; });
+}
+
+double Fight_RecentAverage (const fight_log_t &log, const std::string &who, int count, bool heals, int *fights_used)
+{
+	int64_t total = 0;
+	int64_t seconds = 0;
+	int used = 0;
+	for (auto fight = log.done.rbegin(); fight != log.done.rend() && used < count; ++fight)
+	{
+		auto person = fight->people.find(who);
+		if (person == fight->people.end())
+			continue;
+		int64_t amount = heals ? person->second.heal_out : fight_t::DamageOut(person->second);
+		if (amount <= 0)
+			continue;
+		total += amount;
+		seconds += heals ? fight->Seconds() : std::max(1, Fight_DamageSeconds(person->second));
+		used++;
+	}
+	if (fights_used)
+		*fights_used = used;
+	return seconds > 0 ? (double)total / (double)seconds : 0.0;
 }
 
 const char *Fight_SpecialShort (int special)
