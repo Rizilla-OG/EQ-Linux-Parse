@@ -1143,6 +1143,14 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 
 	// status line
 	ImGui::Separator();
+	if (session->reading_backlog)
+	{
+		// eqlp: a big log loads a slice a frame
+		ImGui::ProgressBar(Session_BacklogDone(session), ImVec2(160, 0));
+		ImGui::SameLine();
+		ImGui::TextColored(color_dim, "reading the log...");
+		ImGui::SameLine();
+	}
 	ImGui::TextColored(color_dim, "%s   %lld lines   %zu fights   %zu pets   you: %s",
 		session->file ? session->path.c_str() : "(no log)", (long long)session->lines, session->log.done.size(), session->log.pets.size(), Log_Player());
 

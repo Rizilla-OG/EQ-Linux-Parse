@@ -547,7 +547,7 @@ bool App_OpenLog (const std::string &path, bool remember)
 	if (other_log)
 		Fight_ResetNames();
 	std::string pets_path = Cfg_Dir() + "/pets.txt";
-	if (!Session_Open(&app_session, path.c_str(), pets_path.c_str()))
+	if (!Session_Start(&app_session, path.c_str(), pets_path.c_str()))  // the backlog loads while the window shows
 		return false;
 	current_log = path;
 	Alerts_SetPlayer(Log_Player());
@@ -739,6 +739,8 @@ int main (int argc, char **argv)
 	session.on_new_line = Alerts_OnLine;
 	if (!path.empty() && !App_OpenLog(path, false))
 		fprintf(stderr, "can't open %s\n", path.c_str());
+	if (!shot_dir.empty())
+		Session_ReadBacklog(&session, -1);  // screenshots: the whole log before the first frame
 	session.pets_path = pets_path;
 	if (!player_arg.empty())
 		Log_SetPlayer(player_arg.c_str());
@@ -804,7 +806,8 @@ int main (int argc, char **argv)
 		// a fight going on: wake at the meter's frame rate; quiet: ten
 		// times a second, so the app idles near zero CPU beside the game
 		bool fighting = !session.log.open.empty();
-		int wait_ms = fighting ? 1000 / std::max(1, cfg.meter_fps) : 100;
+		int wait_ms = session.reading_backlog ? 0 : fighting ? 1000 / std::max(1, cfg.meter_fps)
+															 : 100;  // a log loading: no waiting between slices
 		SDL_Event ev;
 		bool have = SDL_WaitEventTimeout(&ev, wait_ms);
 		while (have)

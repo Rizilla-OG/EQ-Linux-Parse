@@ -55,8 +55,7 @@ void Bests_Init (bool may_save)
 void Bests_Frame (const session_t *session)
 {
 	// a new log: count its fights from the start, quietly (they're the backlog)
-	bool backlog = counted_opens != session->opens;
-	if (backlog)
+	if (counted_opens != session->opens)
 	{
 		counted_opens = session->opens;
 		next_done = 0;
@@ -64,6 +63,7 @@ void Bests_Frame (const session_t *session)
 	for (; next_done < session->log.done.size(); next_done++)
 	{
 		const fight_t &fight = session->log.done[next_done];
+		bool backlog = session->reading_backlog || next_done < session->backlog_fights;  // fights from the backlog count quietly
 		if (!fight.killed || !Npc_IsNamed(fight.name) || Fight_IsKnownPlayer(fight.name))
 			continue;
 		double old_best = 0, dps = YourDps(fight);

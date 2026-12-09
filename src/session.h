@@ -16,6 +16,7 @@
 #include <vector>
 
 #define SESSION_BACKLOG_BYTES (128ll * 1024 * 1024)
+#define SESSION_BACKLOG_SLICE (4ll * 1024 * 1024)  // read per Session_Poll while the backlog loads (about 50 ms)
 
 struct session_t
 {
@@ -39,6 +40,8 @@ struct session_t
 	void (*on_new_line)(const char *line, int len, bool live, const log_event_t *event, void *user) = nullptr;
 	void *on_new_line_user = nullptr;
 	bool reading_backlog = false;
+	long long backlog_from = 0, backlog_end = 0;  // the backlog: these bytes of the file
+	size_t backlog_fights = 0;  // log.done.size() when the backlog was read: older fights are history, not news
 
 	// boxing: characters whose own logs are merged in (Session_FeedBoxLine).
 	// Live lines in this log about them are left to their logs, so nothing
@@ -46,8 +49,13 @@ struct session_t
 	std::vector<std::string> boxed;
 };
 
-// false (and the open log untouched) when path can't be opened
+// false (and the open log untouched) when path can't be opened. Reads the whole backlog before it returns.
 bool Session_Open (session_t *session, const char *path, const char *pets_path);
+// eqlp: the same, but the backlog is read a slice at a time by Session_Poll (reading_backlog until done), so
+// a window can show while a big log loads
+bool Session_Start (session_t *session, const char *path, const char *pets_path);
+void Session_ReadBacklog (session_t *session, long long max_bytes);  // -1 = all of it
+float Session_BacklogDone (const session_t *session);  // 0..1
 void Session_Close (session_t *session);
 
 // reads new lines; returns true when anything changed. now_ms is SDL_GetTicks().

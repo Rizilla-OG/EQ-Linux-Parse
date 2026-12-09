@@ -123,8 +123,7 @@ void Records_Frame (const session_t *session)
 		table.dirty = true;  // written even with no kills, so this runs once
 	}
 	// a new log: its fights from the start, quietly (they're the backlog)
-	bool backlog = counted_opens != session->opens;
-	if (backlog)
+	if (counted_opens != session->opens)
 	{
 		counted_opens = session->opens;
 		next_done = 0;
@@ -133,7 +132,7 @@ void Records_Frame (const session_t *session)
 	{
 		const fight_t &fight = session->log.done[next_done];
 		if (Counts(fight))
-			Count(fight, !backlog);
+			Count(fight, !session->reading_backlog && next_done >= session->backlog_fights);  // fights from the backlog count quietly
 	}
 	if (table.dirty && !table_path.empty() && SDL_GetTicks() - saved_at > 5000)
 	{

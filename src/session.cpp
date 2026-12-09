@@ -42,16 +42,18 @@ void SavePetsIfChanged (session_t *session)
 		session->log.pets_changed = false;
 }
 
-// reads from the current offset to end of file, feeding whole lines
-bool ReadNew (session_t *session)
+// reads from the current offset to end of file (or about `limit` bytes), feeding whole lines
+bool ReadNew (session_t *session, long long limit = -1)
 {
 	char buf[64 * 1024];
 	bool any = false;
 
-	fseek(session->file, (long)session->offset, SEEK_SET);
+	fseeko(session->file, session->offset, SEEK_SET);
 	size_t got;
-	while ((got = fread(buf, 1, sizeof(buf), session->file)) > 0)
+	long long read = 0;
+	while ((limit < 0 || read < limit) && (got = fread(buf, 1, limit < 0 ? sizeof(buf) : (size_t)std::min<long long>((long long)sizeof(buf), limit - read), session->file)) > 0)
 	{
+		read += (long long)got;
 		session->offset += got;
 		const char *p = buf;
 		const char *end = buf + got;
@@ -80,7 +82,7 @@ bool ReadNew (session_t *session)
 }
 }
 
-bool Session_Open (session_t *session, const char *path, const char *pets_path)
+bool Session_Start (session_t *session, const char *path, const char *pets_path)
 {
 	// a log that won't open leaves the one being followed alone
 	FILE *file = fopen(path, "rb");
@@ -129,12 +131,41 @@ bool Session_Open (session_t *session, const char *path, const char *pets_path)
 	// eqlp: about one record per 105-130 bytes of log: room up front, so the backlog doesn't double the store
 	// (and briefly need twice the memory) as it grows
 	session->log.records.events.reserve(session->log.records.events.size() + (size_t)((size - session->offset) / 130));
-	ReadNew(session);
+	session->backlog_from = session->offset;
+	session->backlog_end = size;
+	return true;
+}
+
+bool Session_Open (session_t *session, const char *path, const char *pets_path)
+{
+	if (!Session_Start(session, path, pets_path))
+		return false;
+	while (session->reading_backlog)
+		Session_ReadBacklog(session, -1);
+	return true;
+}
+
+void Session_ReadBacklog (session_t *session, long long max_bytes)
+{
+	if (!session->file || !session->reading_backlog)
+		return;
+	long long left = session->backlog_end - session->offset;
+	if (left > 0)
+		ReadNew(session, max_bytes < 0 ? left : std::min(left, max_bytes));
+	session->version++;  // the fight list grows as it reads
+	if (session->offset < session->backlog_end)
+		return;
+	// eqlp: lines EverQuest wrote while the backlog was read come after it, as live lines
 	session->reading_backlog = false;
 	session->log.reading_old = false;
+	session->backlog_fights = session->log.done.size();
 	SavePetsIfChanged(session);
-	session->version++;
-	return true;
+}
+
+float Session_BacklogDone (const session_t *session)
+{
+	long long total = session->backlog_end - session->backlog_from;
+	return total > 0 ? std::clamp((float)(session->offset - session->backlog_from) / (float)total, 0.0f, 1.0f) : 1.0f;
 }
 
 void Session_Close (session_t *session)
@@ -226,6 +257,11 @@ bool Session_Poll (session_t *session, uint64_t now_ms)
 {
 	if (!session->file)
 		return false;
+	if (session->reading_backlog)
+	{
+		Session_ReadBacklog(session, SESSION_BACKLOG_SLICE);
+		return true;
+	}
 
 	// file shrank: it was cleared or swapped, start over
 	std::error_code ec;
@@ -233,7 +269,7 @@ bool Session_Poll (session_t *session, uint64_t now_ms)
 	if (!ec && size < session->offset)
 	{
 		std::string path = session->path, pets = session->pets_path;
-		return Session_Open(session, path.c_str(), pets.c_str());
+		return Session_Start(session, path.c_str(), pets.c_str());  // read again, a slice at a time
 	}
 
 	bool changed = false;

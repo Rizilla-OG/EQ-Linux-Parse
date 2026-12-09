@@ -2188,6 +2188,25 @@ void TestHistory ()
 	// history: reading the same log again (a second session) keeps one copy
 	// of each fight
 	std::string log = fixtures + "/eq/Logs/eqlog_Tester_testserver.txt";
+	{
+		// a backlog read in small slices ends up the same as one read whole
+		session_t *whole = new session_t();
+		session_t *sliced = new session_t();
+		Session_Open(whole, log.c_str(), "");
+		CHECK(Session_Start(sliced, log.c_str(), "") && sliced->reading_backlog);
+		int slices = 0;
+		while (sliced->reading_backlog && slices < 100000)
+		{
+			Session_ReadBacklog(sliced, 200);
+			slices++;
+		}
+		CHECK(slices > 1 && !sliced->reading_backlog && Session_BacklogDone(sliced) == 1.0f);
+		CHECK_EQ(sliced->lines, whole->lines);
+		CHECK_EQ(sliced->log.done.size() + sliced->log.open.size(), whole->log.done.size() + whole->log.open.size());
+		CHECK_EQ(sliced->log.records.events.size(), whole->log.records.events.size());
+		delete whole;
+		delete sliced;
+	}
 	session_t *first = new session_t();
 	Session_Open(first, log.c_str(), "");
 	Fight_Tick(&first->log, 0, true);
