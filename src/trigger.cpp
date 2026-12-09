@@ -281,6 +281,25 @@ std::string FixedText (const std::string &pattern, bool regex)
 	return best.size() >= 3 ? best : "";
 }
 
+// eqlp: 3-letter hashes. A line marks each of its own in a bitset; a pattern whose fixed text starts with
+// letters the line doesn't have is skipped before any text search
+const int GRAM_BITS = 8192;
+int Gram (const char *text)
+{
+	unsigned a = (unsigned char)text[0], b = (unsigned char)text[1], c = (unsigned char)text[2];
+	return (int)((a * 961u + b * 31u + c) & (GRAM_BITS - 1));
+}
+
+void LineGrams (const char *lower, int len, uint64_t *grams)
+{
+	memset(grams, 0, GRAM_BITS / 8);
+	for (int i = 0; i + 2 < len; i++)
+	{
+		int gram = Gram(lower + i);
+		grams[gram >> 6] |= 1ull << (gram & 63);
+	}
+}
+
 trigger_match_t Compile (const std::string &pattern, bool regex, const std::string &player, std::string *error)
 {
 	trigger_match_t match = {};
@@ -307,6 +326,13 @@ trigger_match_t Compile (const std::string &pattern, bool regex, const std::stri
 	}
 	pcre2_jit_compile(match.code, PCRE2_JIT_COMPLETE);
 	match.literal = FixedText(pattern, regex);
+	if (match.literal.size() >= 3)
+	{
+		size_t last = match.literal.size() - 3;
+		match.gram[0] = Gram(match.literal.c_str());
+		match.gram[1] = Gram(match.literal.c_str() + last / 2);
+		match.gram[2] = Gram(match.literal.c_str() + last);
+	}
 
 	uint32_t capture_count = 0;
 	pcre2_pattern_info(match.code, PCRE2_INFO_CAPTURECOUNT, &capture_count);
@@ -766,10 +792,14 @@ void Trig_Compile (trigger_engine_t *engine)
 	engine->counter_start_ms.assign(n, 0);
 	engine->compiled_ids.resize(n);
 	engine->uses_vars.assign(n, 0);
+	engine->enabled.clear();
+	engine->enabled_grams.clear();
 	for (size_t i = 0; i < n; i++)
 	{
 		engine->compiled_ids[i] = engine->triggers[i].id;
 		engine->uses_vars[i] = UsesVars(engine->triggers[i]);
+		if (engine->triggers[i].enabled)
+			engine->enabled.push_back((int)i);
 		auto old = kept.find(engine->triggers[i].id);
 		if (old != kept.end())
 		{
@@ -809,6 +839,11 @@ void Trig_Compile (trigger_engine_t *engine)
 		}
 		engine->timers[i].trigger = found->second;
 		i++;
+	}
+	for (int index : engine->enabled)
+	{
+		const int *gram = engine->compiled[(size_t)index].gram;
+		engine->enabled_grams.push_back({ gram[0], gram[1], gram[2] });
 	}
 }
 
@@ -1075,8 +1110,16 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 		engine->timers.erase(engine->timers.begin() + i);
 	}
 
-	for (size_t i = 0; i < engine->triggers.size(); i++)
+	static uint64_t grams[GRAM_BITS / 64];
+	LineGrams(lower, len, grams);
+	for (size_t k = 0; k < engine->enabled.size(); k++)
 	{
+		const std::array<int, 3> &gram = engine->enabled_grams[k];
+		auto has = [] (int g)
+		{ return (grams[g >> 6] >> (g & 63)) & 1; };
+		if (gram[0] >= 0 && !(has(gram[0]) && has(gram[1]) && has(gram[2])))
+			continue;  // the cheap test first, without touching the trigger
+		size_t i = (size_t)engine->enabled[k];
 		const trigger_t &trigger = engine->triggers[i];
 		if (!trigger.enabled || !Match(engine->compiled[i], body, len, lower, engine->match_data))
 			continue;

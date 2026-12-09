@@ -18,6 +18,7 @@ Each heading is a release, and matches its tag on GitHub
 - Faster: the live meter rebuilds at most 4 times a second, melee lines find their verb in one pass, the backlog makes room for its records up front, the Discord average only re-counts fights with your pet, and getting buffs back at start reads just the log's last 4 hours.
 - Lighter beside the game: each window is drawn again only when something changed (input on it, new log lines, fading alerts, floating numbers, the meter in a fight), else once a second.
 - Faster start: the windows show right away and a big log loads behind them, with a progress bar in the status line (about 1.3 s sooner on a 90 MB log).
+- Triggers match much faster: each line looks only at switched-on triggers and rules most out by three-letter checks before any search (5x faster with 225 on, 12x with a 2,778-trigger pack all on; same results).
 - Triggers: a **set** variable can forget itself after a number of seconds (**forget after**), and a variable's name can hold codes (`cast {spell}`).
 - Export to EQLogParser says how many triggers use variables or "only if", which EQLogParser doesn't have (there they fire on every match).
 - Discord Rich Presence: pick what your profile shows: your average DPS (the default) or heals over your last 30 fights (the number can be changed), the zone, this fight's DPS, or your own text with codes ({dps} {hps} {zone} {fights}). Pets count as their owner's, as in the meter. "Fighting <mob>" goes in front while you fight (can be turned off). Settings > Overlay > Discord Rich Presence.

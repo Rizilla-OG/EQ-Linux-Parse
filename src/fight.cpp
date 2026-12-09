@@ -531,17 +531,21 @@ static void FoldSentenceCase (fight_log_t *log, std::string *name)
 {
 	if (name->size() < 2)
 		return;
-	std::string other = *name;
-	unsigned char first = (unsigned char)other[0];
+	unsigned char first = (unsigned char)(*name)[0];
 	if (isupper(first))
 	{
-		other[0] = (char)tolower(first);
-		if (log->lowercase_mobs.count(other))
-			*name = other;
+		if (log->lowercase_mobs.empty())
+			return;
+		static std::string lowered;  // kept between calls: no allocation per event
+		lowered.assign(*name);
+		lowered[0] = (char)tolower(first);
+		if (log->lowercase_mobs.count(lowered))
+			*name = lowered;
 		return;
 	}
 	if (!islower(first) || !log->lowercase_mobs.insert(*name).second)
 		return;
+	std::string other = *name;
 	// first time seen lower-case: open fights that met it capitalised get the real name, in their rows and records too
 	other[0] = (char)toupper(first);
 	if (!log->records.ids.count(other))

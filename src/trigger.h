@@ -23,6 +23,7 @@
 
 #include <cstdint>
 #include <atomic>
+#include <array>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -158,6 +159,7 @@ struct trigger_match_t
 {
 	pcre2_real_code_8 *code = nullptr;
 	std::string literal;  // lowercase text every match must hold ("" = none)
+	int gram[3] = { -1, -1, -1 };  // eqlp: hashes of 3 letters at the literal's start, middle and end (-1 = none): a line without all of them can't match
 	std::vector<std::string> group_names;  // lowercased, index = group number
 	int groups = 0;  // capture groups in the pattern, named or not
 	std::vector<number_check_t> checks;
@@ -175,6 +177,8 @@ struct trigger_engine_t
 	std::vector<int> counter;  // {COUNTER}
 	std::vector<uint64_t> counter_start_ms;  // when the {COUNTER} window opened
 	std::vector<int> compiled_ids;  // trigger ids at the last compile, to carry lockouts over
+	std::vector<int> enabled;  // eqlp: indexes of the enabled triggers, in order: a line walks only these
+	std::vector<std::array<int, 3>> enabled_grams;  // their trigger_match_t::gram, side by side: the first check reads only this
 	std::vector<char> uses_vars;  // per trigger: a text has a {var:...} code, so a match copies the variables in
 	int next_id = 1;
 	std::unordered_map<std::string, std::string> variables;  // lower-case name -> value
