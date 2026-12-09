@@ -209,18 +209,25 @@ bool SplitMeleeHead (const char *head, int len, log_event_t *event)
 		return false;
 	}
 
-	// earliest verb wins: attacker names come first and rarely hold a verb
+	// earliest verb wins: attacker names come first and rarely hold a verb.
+	// eqlp: one pass over the words, each compared with the verbs (was a strstr per verb)
 	const char *best = nullptr;
 	int best_verb = -1;
-	char key[32];
-	for (int i = 0; i < num_melee_verbs; i++)
+	for (const char *space = static_cast<const char *>(memchr(head, ' ', len)); space && !best; space = strchr(space + 1, ' '))
 	{
-		snprintf(key, sizeof(key), " %s ", melee_verbs[i].third);
-		const char *at = strstr(head, key);
-		if (at && at < head + len && (!best || at < best))
+		if (space >= head + len)
+			break;
+		const char *word = space + 1;
+		for (int i = 0; i < num_melee_verbs; i++)
 		{
-			best = at;
-			best_verb = i;
+			// a verb can be two words ("frenzies on"): it starts here and a space follows it
+			size_t verb_len = strlen(melee_verbs[i].third);
+			if (!strncmp(word, melee_verbs[i].third, verb_len) && word[verb_len] == ' ')
+			{
+				best = space;
+				best_verb = i;
+				break;
+			}
 		}
 	}
 	if (!best)

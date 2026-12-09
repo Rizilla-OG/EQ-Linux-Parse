@@ -151,6 +151,7 @@ struct view_t
 	int pick = 0;  // index into the shown list, or -1 = live / latest
 	std::vector<int> picks;  // two or more: those fights combined
 	int built_version = 0;
+	uint64_t built_ms = 0;  // when the live fight was last rebuilt: new lines rebuild it at most 4 times a second
 	size_t built_pets = 0;  // pets known when built (a new one can change how picked fights fold)
 	int built_pick = 0;
 	std::vector<int> built_picks;

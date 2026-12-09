@@ -176,8 +176,44 @@ void Zone_Clear ()
 namespace
 {
 const time_t BACKLOG_BUFF_SECONDS = 4 * 3600;  // longer than the buffs worth a bar
-const long BACKLOG_BUFF_BYTES = 32L << 20;  // read at most this much of the log's end
 int buffs_replayed_opens = 0;  // app_session.opens last replayed
+
+// the stamp of the first whole line at or after `offset` (0 at the end of the file); *line_start = where it starts
+time_t StampAfter (FILE *file, long long offset, long long *line_start)
+{
+	fseeko(file, offset, SEEK_SET);
+	if (offset > 0)
+	{
+		int c;
+		while ((c = fgetc(file)) != EOF && c != '\n')
+		{
+		}
+	}
+	*line_start = ftello(file);
+	char head[40];
+	if (!fgets(head, sizeof(head), file))
+		return 0;
+	return Log_ParseStamp(head, (int)strlen(head));
+}
+
+// the newest stamp in the file's last 64 KB
+time_t LastStamp (FILE *file, long long size)
+{
+	static char tail[65536];
+	long long from = std::max(0LL, size - (long long)sizeof(tail));
+	fseeko(file, from, SEEK_SET);
+	size_t got = fread(tail, 1, sizeof(tail), file);
+	time_t last = 0;
+	for (size_t at = 0; at < got; at++)
+	{
+		if (tail[at] == '[' && (at == 0 || tail[at - 1] == '\n'))
+		{
+			time_t when = Log_ParseStamp(tail + at, (int)(got - at));
+			last = when ? when : last;
+		}
+	}
+	return last;
+}
 
 void ReplayBuffs (uint64_t now_ms)
 {
@@ -190,43 +226,51 @@ void ReplayBuffs (uint64_t now_ms)
 	FILE *file = engine.triggers.empty() ? nullptr : fopen(app_session.path.c_str(), "rb");
 	if (!file)
 		return;
-	fseek(file, 0, SEEK_END);
-	long size = ftell(file);
-	fseek(file, size > BACKLOG_BUFF_BYTES ? size - BACKLOG_BUFF_BYTES : 0, SEEK_SET);
-	std::vector<std::string> lines;
-	char buffer[4096];
-	bool first = size > BACKLOG_BUFF_BYTES;  // starts mid-line: skip it
-	while (fgets(buffer, sizeof(buffer), file))
-	{
-		if (first)
-		{
-			first = false;
-			continue;
-		}
-		lines.emplace_back(buffer);
-	}
-	fclose(file);
-	time_t last = 0;
-	for (auto line = lines.rbegin(); line != lines.rend() && !last; ++line)
-		last = Log_ParseStamp(line->c_str(), (int)line->size());
+	fseeko(file, 0, SEEK_END);
+	long long size = ftello(file);
+	time_t last = LastStamp(file, size);
 	if (!last)
+	{
+		fclose(file);
 		return;
+	}
+	// eqlp: jump to the first line of the last hours (stamps only grow, so halve the file), then stream from there
+	time_t from_time = last - BACKLOG_BUFF_SECONDS;
+	long long low = 0, high = size, line_start = 0;
+	while (high - low > 4096)
+	{
+		long long mid = low + (high - low) / 2;
+		time_t when = StampAfter(file, mid, &line_start);
+		if (when && when < from_time)
+			low = mid;
+		else
+			high = mid;
+	}
+	StampAfter(file, low, &line_start);
+	fseeko(file, line_start, SEEK_SET);
 
 	engine.player = trigger_engine.player;
 	Trig_Compile(&engine);
-	for (std::string &line : lines)
+	char *line = nullptr;
+	size_t capacity = 0;
+	ssize_t got;
+	while ((got = getline(&line, &capacity, file)) > 0)
 	{
-		while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
-			line.pop_back();
-		time_t when = Log_ParseStamp(line.c_str(), (int)line.size());
-		if (!when || when < last - BACKLOG_BUFF_SECONDS)
+		int len = (int)got;
+		while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+			line[--len] = 0;
+		time_t when = Log_ParseStamp(line, len);
+		if (!when || when < from_time)
 			continue;
 		uint64_t log_ms = (uint64_t)when * 1000;
-		Trig_Line(&engine, line.c_str(), (int)line.size(), log_ms);
+		Trig_Line(&engine, line, len, log_ms);
 		Trig_Tick(&engine, log_ms);
 		engine.alerts.clear();
 		engine.webhooks.clear();
 	}
+	free(line);
+	fclose(file);
+
 	uint64_t last_ms = (uint64_t)last * 1000;
 	for (const live_timer_t &timer : engine.timers)
 	{

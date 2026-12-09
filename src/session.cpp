@@ -126,6 +126,9 @@ bool Session_Open (session_t *session, const char *path, const char *pets_path)
 			session->on_new_line(zone_line.c_str(), (int)zone_line.size(), false, &event, session->on_new_line_user);
 	}
 	fseeko(session->file, session->offset, SEEK_SET);
+	// eqlp: about one record per 105-130 bytes of log: room up front, so the backlog doesn't double the store
+	// (and briefly need twice the memory) as it grows
+	session->log.records.events.reserve(session->log.records.events.size() + (size_t)((size - session->offset) / 130));
 	ReadNew(session);
 	session->reading_backlog = false;
 	session->log.reading_old = false;

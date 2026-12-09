@@ -905,11 +905,27 @@ double Fight_RecentAverage (const fight_log_t &log, const std::string &who, int 
 	int used = 0;
 	for (auto closed = log.done.rbegin(); closed != log.done.rend() && used < count; ++closed)
 	{
-		if (!closed->people.count(who) && log.pets.empty())
+		// eqlp: pets count as their owner, as in the meter; only fights with one of theirs pay for the fold
+		bool theirs = false, their_pet = false;
+		for (const auto &[name, person] : closed->people)
+		{
+			if (name == who)
+				theirs = true;
+			else
+			{
+				auto owner = log.pets.find(name);
+				their_pet |= (owner != log.pets.end() ? owner->second : Fight_OwnerOf(name.c_str())) == who;  // "Bob`s warder" too
+			}
+		}
+		if (!theirs && !their_pet)
 			continue;
-		// eqlp: pets count as their owner, as in the meter
-		fight_t folded = Fight_FoldPets(*closed, log.pets);
-		const fight_t *fight = &folded;
+		fight_t folded;
+		const fight_t *fight = &*closed;
+		if (their_pet)
+		{
+			folded = Fight_FoldPets(*closed, log.pets);
+			fight = &folded;
+		}
 		auto person = fight->people.find(who);
 		if (person == fight->people.end())
 			continue;
