@@ -14,6 +14,7 @@ Each heading is a release, and matches its tag on GitHub
 - **Show bars for buffs on you** (Triggers > Buffs, or Settings > Alerts): off hides the green buff bars; the buffs still time and their fading warnings still go. Kept from your old buff bars setting.
 - Spawn timers: **Show when one is up** (Log > Spawn timers) turns off the "X spawns in 30 s" / "X is up" text; speaking it has its own switch.
 - Your spells on others: ticking one on in the trigger list is enough; "Your last cast" and "Your cast failed" switch on and off with them (and "Casts seen" with the buffs that need it).
+- Fixed: a damage shield hit for 1 ("for 1 point of non-melee damage") wasn't counted.
 - Triggers: a **set** variable can forget itself after a number of seconds (**forget after**), and a variable's name can hold codes (`cast {spell}`).
 - Export to EQLogParser says how many triggers use variables or "only if", which EQLogParser doesn't have (there they fire on every match).
 - Discord Rich Presence: pick what your profile shows: your average DPS (the default) or heals over your last 30 fights (the number can be changed), the zone, this fight's DPS, or your own text with codes ({dps} {hps} {zone} {fights}). Pets count as their owner's, as in the meter. "Fighting <mob>" goes in front while you fight (can be turned off). Settings > Overlay > Discord Rich Presence.

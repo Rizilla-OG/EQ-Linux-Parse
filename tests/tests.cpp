@@ -175,6 +175,8 @@ void TestParser ()
 	CHECK_EQ(ev.type, EV_PET_OWNER);
 	CHECK_EQ(ev.target, "Fennick");
 
+	ev = Parse("A gnoll is pierced by YOUR thorns for 1 point of non-melee damage.");  // one point: "point"
+	CHECK(ev.type == EV_DS && ev.amount == 1);
 	ev = Parse("A shrouded willsapper was slain by Garvel!");
 	CHECK_EQ(ev.type, EV_DEATH);
 	CHECK_EQ(ev.target, "a shrouded willsapper");

@@ -366,12 +366,20 @@ bool ParseDsAbsorbed (const char *body, int len, log_event_t *event)
 	return true;
 }
 
+// eqlp: "... for 30 points of non-melee damage." or "!", and "1 point" for a single one
+static bool EndsWithNonMelee (const char *body, int len)
+{
+	static const char *const ends[] = { " points of non-melee damage.", " points of non-melee damage!", " point of non-melee damage.", " point of non-melee damage!" };
+	return std::any_of(std::begin(ends), std::end(ends), [&] (const char *end)
+		{ return EndsWith(body, len, end); });
+}
+
 // "Y is pierced by X's thorns for 30 points of non-melee damage."
 // "Y is pierced by YOUR thorns for 30 points of non-melee damage."
 // "YOU are pierced by a Bone Spiked Golem's thorns for 30 points of non-melee damage!"
 bool ParseDamageShield (const char *body, int len, log_event_t *event)
 {
-	if (!EndsWith(body, len, " points of non-melee damage.") && !EndsWith(body, len, " points of non-melee damage!"))
+	if (!EndsWithNonMelee(body, len))
 		return false;
 
 	const char *is = strstr(body, " is ");
@@ -485,7 +493,7 @@ bool ParseSourceless (const char *body, int len, log_event_t *event)
 		return true;
 	}
 
-	if (!EndsWith(body, len, " points of non-melee damage.") && !EndsWith(body, len, " points of non-melee damage!"))
+	if (!EndsWithNonMelee(body, len))
 		return false;
 	const char *verb = strstr(body, " was ");
 	if (!verb)
