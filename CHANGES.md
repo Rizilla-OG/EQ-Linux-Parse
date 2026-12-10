@@ -3,7 +3,7 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
-## v0.2.4 (beta)
+## v0.2.4 (beta), 2026-12-09
 
 - Overlay > **Hide all overlays** (also in the tray menu): hides the DPS meter, Alerts windows, floating combat text and Discord voice at once; unhide and each comes back where it was. The old "Show overlay" item is now called **DPS meter**, since that is all it ever switched.
 - Buff timers are now triggers, the way EQLogParser and GINA do them: a buff's landing line starts a bar as long as the game's spell file says, its wear-off line (or your death) ends it, and a warning can say it's fading. They live in the trigger list's **Buffs** folders, so you can change, share and export them like any other trigger.
@@ -13,7 +13,7 @@ Each heading is a release, and matches its tag on GitHub
   - A buff whose landing line other spells of other lengths share (bard songs: "You feel replenished.") only starts when someone was seen casting it in the last 15 s (helper trigger **Casts seen**). Spells that land with the same line and last as long share one trigger.
   - Gone: the separate buff and target timer code, and pausing timers in the Nexus, PoK and the Bazaar (EQLogParser doesn't either). Buffs already up when you start get their bars back: the log's last 4 hours run through the buff triggers once the log is read. The `frozen_zones` setting is gone.
 - **Show bars for buffs on you** (Triggers > Buffs, or Settings > Alerts): off hides the green buff bars; the buffs still time and their fading warnings still go. Kept from your old buff bars setting.
-- Spawn timers: **Show when one is up** (Log > Spawn timers) turns off the "X spawns in 30 s" / "X is up" text; speaking it has its own switch.
+- Spawn timers: **Show when one is up** (Log > Spawn timers, or Settings) turns off the "X spawns in 30 s" / "X is up" text; speaking it has its own switch.
 - Your spells on others: ticking one on in the trigger list is enough; "Your last cast" and "Your cast failed" switch on and off with them (and "Casts seen" with the buffs that need it).
 - Fixed: a damage shield hit for 1 ("for 1 point of non-melee damage") wasn't counted.
 - Faster: the live meter rebuilds at most 4 times a second, melee lines find their verb in one pass, the backlog makes room for its records up front, the Discord average only re-counts fights with your pet, and getting buffs back at start reads just the log's last 4 hours.
