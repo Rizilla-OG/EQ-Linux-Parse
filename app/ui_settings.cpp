@@ -246,6 +246,7 @@ void Timers ()
 	Check("Say when they're ready", &cfg.recast_speak, "Spoken for reuses of a minute or more.");
 	ImGui::SeparatorText("Spawns");
 	Check("Spawn bars", &cfg.spawn_bars, "Respawn bars for mobs in your zone, learned from your kills.");
+	Check("Show when one is up", &cfg.spawn_text, "\"X spawns in 30 s\" / \"X is up\" text in the Alerts window.");
 	Check("Say when one is up", &cfg.spawn_speak, "\"X soon\" 30 s before, \"X is up\" when it's up.");
 	Check("Time every mob", &cfg.spawn_all, "Not just named ones.");
 	if (ImGui::Button("Spawn timers..."))
