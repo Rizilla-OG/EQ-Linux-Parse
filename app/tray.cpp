@@ -15,7 +15,7 @@
 namespace
 {
 SDL_Tray *tray;
-SDL_TrayEntry *lock_entry, *meter_entry, *alerts_entry;
+SDL_TrayEntry *lock_entry, *meter_entry, *alerts_entry, *hidden_entry;
 bool show_asked;  // "Show EQ-Linux-Parse" was clicked
 
 void SDLCALL Show (void *, SDL_TrayEntry *)
@@ -31,6 +31,11 @@ void SDLCALL ToggleLock (void *, SDL_TrayEntry *)
 void SDLCALL ToggleMeter (void *, SDL_TrayEntry *)
 {
 	cfg.overlay_on = !cfg.overlay_on;
+}
+
+void SDLCALL ToggleHidden (void *, SDL_TrayEntry *)
+{
+	cfg.overlays_hidden = !cfg.overlays_hidden;
 }
 
 void SDLCALL ToggleAlerts (void *, SDL_TrayEntry *)
@@ -66,6 +71,7 @@ bool Tray_Init ()
 	SDL_TrayMenu *menu = SDL_CreateTrayMenu(tray);
 	Add(menu, "Show EQ-Linux-Parse", SDL_TRAYENTRY_BUTTON, Show);
 	Add(menu, nullptr, SDL_TRAYENTRY_BUTTON, nullptr);  // a separator
+	hidden_entry = Add(menu, "Hide all overlays", SDL_TRAYENTRY_CHECKBOX, ToggleHidden);
 	lock_entry = Add(menu, "Lock overlays", SDL_TRAYENTRY_CHECKBOX, ToggleLock);
 	meter_entry = Add(menu, "DPS meter", SDL_TRAYENTRY_CHECKBOX, ToggleMeter);
 	alerts_entry = Add(menu, "Alerts window", SDL_TRAYENTRY_CHECKBOX, ToggleAlerts);
@@ -89,7 +95,7 @@ bool Tray_Frame ()
 	{
 		SDL_TrayEntry *entry;
 		bool on;
-	} checks[] = { { lock_entry, cfg.overlay_locked }, { meter_entry, cfg.overlay_on }, { alerts_entry, cfg.alerts_on } };
+	} checks[] = { { lock_entry, cfg.overlay_locked }, { meter_entry, cfg.overlay_on }, { alerts_entry, cfg.alerts_on }, { hidden_entry, cfg.overlays_hidden } };
 	for (auto &check : checks)
 	{
 		if (check.entry && SDL_GetTrayEntryChecked(check.entry) != check.on)

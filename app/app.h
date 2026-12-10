@@ -98,6 +98,7 @@ struct config_t
 	int presence_fights = 30;  // presence averages: over your last this many fights
 	std::string presence_custom = "{dps} avg DPS in {zone}";  // PRESENCE_CUSTOM text; codes {dps} {hps} {zone} {fights}
 	bool spawn_text = true;  // "X spawns in 30 s" / "X is up" text in the Alerts window
+	bool overlays_hidden = false;  // Overlay > Hide all overlays: every overlay window hidden, each keeps its own switch
 };
 
 // eqlp: what Rich Presence's second line shows (cfg.presence_line)

@@ -962,7 +962,9 @@ void MenuBar (bool *quit)
 	}
 	if (ImGui::BeginMenu("Overlay"))
 	{
-		ImGui::MenuItem("Show overlay", nullptr, &cfg.overlay_on);
+		ImGui::MenuItem("Hide all overlays", nullptr, &cfg.overlays_hidden);  // eqlp: meter, alerts, FCT, voice in one go
+		ImGui::Separator();
+		ImGui::MenuItem("DPS meter", nullptr, &cfg.overlay_on);
 		ImGui::MenuItem("Floating combat text", nullptr, &cfg.fct_on);
 		ImGui::MenuItem("Discord voice", nullptr, &cfg.voice_on);
 		ImGui::MenuItem("Class colors", nullptr, &cfg.class_colors);

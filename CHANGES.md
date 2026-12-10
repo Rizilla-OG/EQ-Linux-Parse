@@ -5,6 +5,7 @@ Each heading is a release, and matches its tag on GitHub
 
 ## v0.2.4 (beta)
 
+- Overlay > **Hide all overlays** (also in the tray menu): hides the DPS meter, Alerts windows, floating combat text and Discord voice at once; unhide and each comes back where it was. The old "Show overlay" item is now called **DPS meter**, since that is all it ever switched.
 - Buff timers are now triggers, the way EQLogParser and GINA do them: a buff's landing line starts a bar as long as the game's spell file says, its wear-off line (or your death) ends it, and a warning can say it's fading. They live in the trigger list's **Buffs** folders, so you can change, share and export them like any other trigger.
   - Triggers > **Buffs** tab: the buffs seen on you, your spells seen on others and the "worn off" lines, each with **Make trigger** (or **Make all shown**), plus a search of the whole spell file. The warning times are set there too.
   - Your choices from before (spoken buffs, bars, your spells on others, worn-off alerts) are turned into triggers once, on first start; the old lists stay as "seen" lists.

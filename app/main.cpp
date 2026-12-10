@@ -174,6 +174,12 @@ bool OpenWindow (ui_window_t *win, const char *title, int x, int y, int width, i
 	return true;
 }
 
+// open and not hidden (Hide all overlays): worth drawing
+bool Shown (const ui_window_t *win)
+{
+	return win->window && !(SDL_GetWindowFlags(win->window) & SDL_WINDOW_HIDDEN);
+}
+
 void CloseWindow (ui_window_t *win)
 {
 	if (!win->window)
@@ -929,6 +935,18 @@ int main (int argc, char **argv)
 				Window_SetClickThrough(win->window, cfg.overlay_locked);
 				win->click_through = cfg.overlay_locked;
 			}
+			// eqlp: Hide all overlays hides the windows without closing them, so places and switches stay
+			if (win->window && shot_dir.empty())
+			{
+				bool hidden = (SDL_GetWindowFlags(win->window) & SDL_WINDOW_HIDDEN) != 0;
+				if (hidden != cfg.overlays_hidden)
+				{
+					if (cfg.overlays_hidden)
+						SDL_HideWindow(win->window);
+					else
+						SDL_ShowWindow(win->window);
+				}
+			}
 		}
 
 		// screenshot mode: let layout settle a few frames, then save and quit
@@ -946,16 +964,16 @@ int main (int argc, char **argv)
 			App_RequestParsePost(&main_view, MODE_DAMAGE, "");  // screenshots: the parse picture too
 		if (parse_post_wanted)
 			PostParse(&main_window, shot_dir);
-		if (overlay.window && (every || WantsDraw(&overlay, &session, fighting)))
+		if (Shown(&overlay) && (every || WantsDraw(&overlay, &session, fighting)))
 			DrawWindow(&overlay, &session, &overlay_view, &quit, shoot ? shot_dir + "/overlay.png" : "");
-		if (alerts.window && (every || WantsDraw(&alerts, &session, fighting)))
+		if (Shown(&alerts) && (every || WantsDraw(&alerts, &session, fighting)))
 			DrawWindow(&alerts, &session, nullptr, &quit, shoot ? shot_dir + "/alerts.png" : "");
-		if (fct.window && (every || WantsDraw(&fct, &session, fighting)))
+		if (Shown(&fct) && (every || WantsDraw(&fct, &session, fighting)))
 			DrawWindow(&fct, &session, nullptr, &quit, shoot ? shot_dir + "/fct.png" : "");
-		if (voice.window && (every || WantsDraw(&voice, &session, fighting)))
+		if (Shown(&voice) && (every || WantsDraw(&voice, &session, fighting)))
 			DrawWindow(&voice, &session, nullptr, &quit, shoot ? shot_dir + "/voice.png" : "");
 		for (ui_window_t &win : extra_alerts)
-			if (every || WantsDraw(&win, &session, fighting))
+			if (Shown(&win) && (every || WantsDraw(&win, &session, fighting)))
 				DrawWindow(&win, &session, nullptr, &quit, shoot ? shot_dir + "/alerts-" + win.name + ".png" : "");
 		if (shoot || quit_requested)
 			quit = true;
