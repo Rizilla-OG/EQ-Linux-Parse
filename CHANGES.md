@@ -3,7 +3,7 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
-## v0.2.5 (beta)
+## v0.2.5 (beta), 2026-12-12
 
 - **Mez breaks**: "A goblin has been awakened by Bob." counts for Bob on the goblin's fight. Hits & deaths shows "Mez broken: Bob 2, Ann 1" (like Feign failed), and a person's damage detail shows "broke mez 2". Saved with the fight.
 
