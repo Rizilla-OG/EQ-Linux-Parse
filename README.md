@@ -63,7 +63,7 @@ trigger packs your guild already shares, so you don't have to start over.
 - **Charts** of damage, healing or damage taken over a fight, and hit sizes.
 - **Timeline** of every spell, song, discipline and death, player by player.
 - **Hits & deaths**: who died, what killed them and the 20 seconds before it, and failed
-  feign deaths for monks (a mob's mass feign doesn't count).
+  feign deaths for monks (a mob's mass feign doesn't count), and who broke a mez ("Mez broken: Bob 2").
 - **Casts**, and **NPCs** (each mob's avoidance, resists, who hurt it most, and which of
   your spells by resist type landed or got resisted).
 - **Disciplines**: everyone's, how long each was up and their DPS while it was, as green
