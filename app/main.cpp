@@ -944,7 +944,13 @@ int main (int argc, char **argv)
 					if (cfg.overlays_hidden)
 						SDL_HideWindow(win->window);
 					else
+					{
+						// eqlp: the window manager drops "keep above" when a window is hidden: set it again
 						SDL_ShowWindow(win->window);
+						SDL_SetWindowAlwaysOnTop(win->window, false);
+						SDL_SetWindowAlwaysOnTop(win->window, true);
+						Window_SetClickThrough(win->window, cfg.overlay_locked);
+					}
 				}
 			}
 		}
