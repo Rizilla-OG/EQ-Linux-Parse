@@ -181,6 +181,26 @@ void UI_Logs (const session_t *session, view_t *view)
 			ImGui::SetTooltip("\"X has fallen to the ground.\": a feign death that didn't take");
 	}
 
+	// eqlp: broken mezzes ("A goblin has been awakened by Bob."), most first
+	std::vector<std::pair<int, std::string>> breakers;
+	for (const auto &[name, person] : view->fight.people)
+	{
+		if (person.mez_breaks)
+			breakers.push_back({ person.mez_breaks, name });
+	}
+	if (!breakers.empty())
+	{
+		std::sort(breakers.begin(), breakers.end(), [] (const auto &a, const auto &b)
+			{ return a.first != b.first ? a.first > b.first : a.second < b.second; });
+		std::string line;
+		for (const auto &[count, name] : breakers)
+			line += (line.empty() ? "" : ",  ") + name + " " + std::to_string(count);
+		ImGui::SameLine(0, 30);
+		ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.35f, 1.0f), "Mez broken: %s", line.c_str());
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("\"A mob has been awakened by X.\": X woke a mezzed mob");
+	}
+
 	std::string key = view->fight.name + "|" + std::to_string(view->fight.start) + "|" + std::to_string(view->fight.end) + "|" + who + "|" + (taken ? "t" : "d") + (show_misses ? "m" : "");
 	if (View_Stale(session, view, key, &cache))
 	{

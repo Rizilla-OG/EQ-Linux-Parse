@@ -374,6 +374,61 @@ void TestDamageKinds ()
 	Fight_ResetNames();
 }
 
+// eqlp: broken mezzes: "A goblin has been awakened by Bob." counts on the goblin's fight
+void TestMezBreaks ()
+{
+	printf("mez breaks\n");
+	Log_SetPlayer("Tester");
+	log_event_t ev = Parse("A test rat has been awakened by Pellwick.");
+	CHECK_EQ(ev.type, EV_MEZ_BREAK);
+	CHECK_EQ(ev.source, "Pellwick");
+	CHECK_EQ(ev.target, "a test rat");
+	CHECK(Parse("A test rat has been awakened by a goblin scout.").type != EV_MEZ_BREAK);  // one-word breakers only
+	CHECK(Parse("Bob says, 'A test rat has been awakened by Pellwick.'").type != EV_MEZ_BREAK);
+
+	fight_log_t *log = new fight_log_t();
+	Fight_Init(log);
+	auto feed = [&] (const char *body, int second)
+	{
+		std::string line = Line(body, second) + "\n";
+		log_event_t event;
+		Log_ParseLine(line.c_str(), (int)line.size(), &event);
+		Fight_Feed(log, &event);
+	};
+	// the line comes before the hit that broke it: held, then counted when the fight opens
+	feed("A test rat has been awakened by Pellwick.", 1);
+	CHECK(log->open.empty());
+	feed("Pellwick punches a test rat for 10 points of damage.", 1);
+	// open already: counted on it (sentence case folded to the fight's name)
+	feed("A test rat has been awakened by Pellwick.", 5);
+	feed("A test rat has been awakened by Tester.", 6);
+	// nobody fought this one inside the wait: dropped
+	feed("A sleepy bat has been awakened by Tester.", 7);
+	feed("You punch a sleepy bat for 10 points of damage.", 20);
+	auto find = [&] (const char *name) -> fight_t *
+	{
+		for (std::vector<fight_t> *list : { &log->open, &log->done })
+		{
+			auto found = std::find_if(list->begin(), list->end(), [&] (const fight_t &fight)
+				{ return fight.name == name; });
+			if (found != list->end())
+				return &*found;
+		}
+		return nullptr;
+	};
+	fight_t *rat = find("a test rat");
+	fight_t *bat = find("a sleepy bat");
+	CHECK(rat && bat);
+	if (rat && bat)
+	{
+		CHECK_EQ(rat->people["Pellwick"].mez_breaks, 2);
+		CHECK_EQ(rat->people["Tester"].mez_breaks, 1);
+		CHECK_EQ(bat->people["Tester"].mez_breaks, 0);
+	}
+	delete log;
+	Fight_ResetNames();
+}
+
 // melee range coach: "too far" lines, time spent swinging
 void TestMeleeCoach ()
 {
@@ -2087,6 +2142,7 @@ void TestHistory ()
 	p.tag_hits[12] = 5;
 	p.tag_damage[12] = 777;
 	p.feign_fails = 3;
+	p.mez_breaks = 2;
 	p.damage_by["slash"] = { 600, 10, 2, 90 };
 	a.people["Big Boss"].is_npc = true;
 
@@ -2114,6 +2170,7 @@ void TestHistory ()
 	CHECK_EQ(b.people["Bob"].specials[SPECIAL_LIFE_BURN], 2);
 	CHECK(b.people["Bob"].tag_hits[12] == 5 && b.people["Bob"].tag_damage[12] == 777);
 	CHECK_EQ(b.people["Bob"].feign_fails, 3);
+	CHECK_EQ(b.people["Bob"].mez_breaks, 2);
 	CHECK(b.people["Big Boss"].is_npc);
 	CHECK(Fight_Read(f, &b));
 	CHECK(!Fight_Read(f, &b));
@@ -2434,6 +2491,7 @@ int main (int argc, char **argv)
 	TestRecentAverage();
 	TestHistory();
 	TestSentenceCase();
+	TestMezBreaks();
 	TestDiscs();
 	TestSample();
 

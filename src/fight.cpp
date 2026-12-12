@@ -120,6 +120,19 @@ fight_t &OpenFor (fight_log_t *log, const std::string &npc, time_t when)
 	fight.serial = log->next_serial++;
 	fight.start = when;
 	fight.end = when;
+	// eqlp: mez breaks on this mob from just before it was hit
+	const time_t MEZ_BREAK_WAIT = 6;
+	auto &pending = log->pending_mez_breaks;
+	for (auto mez = pending.begin(); mez != pending.end();)
+	{
+		if (mez->mob == npc && when - mez->when <= MEZ_BREAK_WAIT)
+		{
+			Person(fight, mez->breaker).mez_breaks++;
+			mez = pending.erase(mez);
+		}
+		else
+			++mez;
+	}
 	log->open.push_back(std::move(fight));
 	log->last_active = (int)log->open.size() - 1;
 	return log->open.back();
@@ -285,6 +298,7 @@ void AddCombatant (combatant_t &dst, const combatant_t &src, const std::string &
 	dst.melee_seconds += src.melee_seconds;
 	dst.too_far += src.too_far;
 	dst.feign_fails += src.feign_fails;
+	dst.mez_breaks += src.mez_breaks;
 	dst.no_sight += src.no_sight;
 	dst.crits += src.crits;
 	if (src.max_hit > dst.max_hit)
@@ -707,6 +721,23 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 			Person(*fight, source).feign_fails++;
 			recent.push_back({ fight->serial, source, event->when });
 		}
+		return;
+	}
+
+	// eqlp: a broken mez counts on the woken mob's fight; not open yet: held until it opens
+	if (event->type == EV_MEZ_BREAK)
+	{
+		const time_t MEZ_BREAK_KEEP = 6;
+		auto &pending = log->pending_mez_breaks;
+		pending.erase(std::remove_if(pending.begin(), pending.end(), [&] (const fight_log_t::mez_break_t &mez)
+						  { return event->when - mez.when > MEZ_BREAK_KEEP; }),
+			pending.end());
+		auto open = std::find_if(log->open.begin(), log->open.end(), [&] (const fight_t &f)
+			{ return f.name == target; });
+		if (open != log->open.end())
+			Person(*open, source).mez_breaks++;
+		else
+			pending.push_back({ target, source, event->when });
 		return;
 	}
 

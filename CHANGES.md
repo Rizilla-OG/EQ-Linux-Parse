@@ -3,6 +3,10 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
+## v0.2.5 (beta)
+
+- **Mez breaks**: "A goblin has been awakened by Bob." counts for Bob on the goblin's fight. Hits & deaths shows "Mez broken: Bob 2, Ann 1" (like Feign failed), and a person's damage detail shows "broke mez 2". Saved with the fight.
+
 ## v0.2.4 (beta), 2026-12-09
 
 - Overlay > **Hide all overlays** (also in the tray menu): hides the DPS meter, Alerts windows, floating combat text and Discord voice at once; unhide and each comes back where it was. The old "Show overlay" item is now called **DPS meter**, since that is all it ever switched.

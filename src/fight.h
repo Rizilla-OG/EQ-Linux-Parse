@@ -57,6 +57,7 @@ struct combatant_t
 	int32_t too_far = 0;  // "Your target is too far away" (the logging character only)
 	int32_t no_sight = 0;  // "You cannot see your target."
 	int32_t feign_fails = 0;  // "X has fallen to the ground.": a feign death that didn't take
+	int32_t mez_breaks = 0;  // "A goblin has been awakened by X.": X broke a mez
 	int32_t crits = 0;
 	int32_t max_hit = 0;
 	std::string max_hit_with;
@@ -177,6 +178,15 @@ struct fight_log_t
 	};
 	std::vector<feign_t> recent_feigns;
 	time_t last_mass_feign = 0;
+	// eqlp: mez breaks seen before their mob's fight opened (the line comes before the hit that broke it);
+	// counted when the fight opens within MEZ_BREAK_WAIT seconds, else dropped (nobody fought it)
+	struct mez_break_t
+	{
+		std::string mob;
+		std::string breaker;
+		time_t when = 0;
+	};
+	std::vector<mez_break_t> pending_mez_breaks;
 };
 
 // one fight covering several: summed people, earliest start to latest end,

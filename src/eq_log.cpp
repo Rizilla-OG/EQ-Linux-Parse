@@ -1016,6 +1016,22 @@ bool Log_ParseLine (const char *line, int len, log_event_t *out)
 		return true;
 	}
 
+	// eqlp: a broken mez: "A goblin has been awakened by Bob." (the breaker is always one name)
+	static const char awakened[] = " has been awakened by ";
+	const char *woke = strstr(body, awakened);
+	if (woke && woke > body && body[body_len - 1] == '.')
+	{
+		const char *breaker = woke + sizeof(awakened) - 1;
+		const int breaker_len = (int)(body + body_len - 1 - breaker);
+		if (breaker_len > 0 && !memchr(breaker, ' ', breaker_len))
+		{
+			out->type = EV_MEZ_BREAK;
+			CopyName(out->source, breaker, breaker_len);
+			CopyName(out->target, body, (int)(woke - body));
+			return true;
+		}
+	}
+
 	// chat first: a quoted line can hold any of the shapes below
 	if (ParsePetOwner(body, body_len, out))
 		return true;
