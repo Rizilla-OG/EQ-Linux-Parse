@@ -27,9 +27,9 @@
     <a class="back" href="./">&larr; EQ-Linux-Parse</a>
     <h1>Roadmap</h1>
     <p class="lead">Where things stand. Pretty much everything EQLogParser does works here now, plus a bunch it doesn't.
-      You can grab it on GitHub as a beta AppImage (newest: v0.2.4), or build it yourself. From here, the plan is to
+      You can grab it on GitHub as a beta AppImage (newest: v0.2.6), or build it yourself. From here, the plan is to
       fix whatever a raid night shows us is missing.</p>
-    <p class="updated">Updated 2026-12-09</p>
+    <p class="updated">Updated 2026-12-30</p>
     <div class="legend">
       <span><i class="mark done"></i>Done</span>
       <span><i class="mark part"></i>Partly done</span>
@@ -43,8 +43,8 @@
     <ol class="roadmap">
       <li class="milestone next">
         <span class="id">Next</span><h3>Up next</h3><span class="status">WORKING ON IT</span>
-        <p>The last bits EQLogParser reads that we don't yet: coin splits, charmed mobs, interrupts, and
-          spotting players better.</p>
+        <p>The last bits EQLogParser reads that we don't yet: coin splits, charmed mobs, and spotting
+          players better.</p>
       </li>
       <li class="milestone done">
         <span class="id">1</span><h3>The parser</h3><span class="status">DONE</span>
@@ -77,13 +77,21 @@
 
     <div class="task-groups">
       <div class="task-group">
-        <h3>Up next <span>0 / 5</span></h3>
+        <h3>Up next <span>0 / 4</span></h3>
         <ul class="tasks">
           <li>Coin split totals</li>
           <li>Charmed mobs count for whoever charmed them</li>
-          <li>Interrupts and fizzles for everyone</li>
           <li>Spotting players: raid and group joins, /who anonymous, fix a name by hand</li>
           <li>Fights a few seconds apart join up</li>
+        </ul>
+      </div>
+
+      <div class="task-group">
+        <h3>v0.2.6 · Interrupts, web page reports <span>done</span></h3>
+        <ul class="tasks">
+          <li class="done">Interrupts and fizzles for everyone, on the Casts tab, the timeline and the replay</li>
+          <li class="done">What each mob cast, and how much of it was stopped</li>
+          <li class="done">Fight report: one fight or a whole night as a web page anyone can open</li>
         </ul>
       </div>
 

@@ -64,7 +64,9 @@ trigger packs your guild already shares, so you don't have to start over.
 - **Timeline** of every spell, song, discipline and death, player by player.
 - **Hits & deaths**: who died, what killed them and the 20 seconds before it, and failed
   feign deaths for monks (a mob's mass feign doesn't count), and who broke a mez ("Mez broken: Bob 2").
-- **Casts**, and **NPCs** (each mob's avoidance, resists, who hurt it most, and which of
+- **Casts**: who cast what and how often, and what got interrupted or fizzled. **Mobs** shows the
+  same for the mobs, so you can see whether the boss's heals were stopped.
+- **NPCs** (each mob's avoidance, resists, who hurt it most, and which of
   your spells by resist type landed or got resisted).
 - **Disciplines**: everyone's, how long each was up and their DPS while it was, as green
   bands on the DPS chart too.
@@ -77,6 +79,9 @@ trigger packs your guild already shares, so you don't have to start over.
   plus how much of the fight they spent swinging.
 - **Export replay**: save a replay as one web page anyone can open in a browser, offline,
   with nothing to install. Good for dropping in Discord.
+- **Fight report**: save one fight, or a whole night picked together, as one web page: damage,
+  healing and tanking with charts and breakdowns, casts and interrupts, and every death with the
+  20 seconds before it. Opens in any browser, offline.
 - **Post to Discord**: the fight's damage table as a picture, to your parse channel's webhook.
 - **Zone picker**: one zone's fights, or the whole night there as one parse.
 - **Search** the fight list by mob name, then "kills" to combine every kill of one boss.
@@ -86,6 +91,10 @@ trigger packs your guild already shares, so you don't have to start over.
 | Fight replay | An exported replay in a browser |
 |---|---|
 | ![Replay](docs/assets/img/replay.png) | ![Exported replay](docs/assets/img/replay-export.png) |
+
+| A fight report in a browser | Casts, interrupts and fizzles |
+|---|---|
+| ![Fight report](docs/assets/img/fight-report.png) | ![Casts](docs/assets/img/casts.png) |
 
 **Overlays**
 - A small see-through DPS meter on top of the game. Lock it and your mouse goes

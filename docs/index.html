@@ -125,7 +125,8 @@
           lasts, a warning before it fades, and "worn off" names the person you cast it on. Buffs already up come back when you restart. A melee range coach says "too far" when you can't reach.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">📈</span><h3>Charts and timelines</h3>
         <p>Damage, healing and damage taken per second, plus hit sizes. Each player's spells, songs,
-          disciplines and deaths are laid out along the fight.</p></div>
+          disciplines and deaths are laid out along the fight. The Casts tab counts every spell, and what got interrupted
+          or fizzled, for the mobs too.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">💀</span><h3>Death recaps</h3>
         <p>Who died, what killed them, and the 20 seconds before it. Anyone's hit log, hit by hit, and who broke a mez.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">📜</span><h3>Fight history</h3>
@@ -164,9 +165,9 @@
       <div class="feature"><span class="icon" aria-hidden="true">⏪</span><h3>Fight replay</h3>
         <p>Play any fight back a second at a time, up to 10× speed. Watch the meter build, see who cast what and when,
           what each player was doing every second, and jump to each death or boss cast.</p></div>
-      <div class="feature"><span class="icon" aria-hidden="true">🌐</span><h3>Replays anyone can open</h3>
-        <p>Export a replay as one web page and drop it in Discord. It opens in any browser, works offline and needs
-          nothing installed. Nothing gets uploaded anywhere.</p></div>
+      <div class="feature"><span class="icon" aria-hidden="true">🌐</span><h3>Pages anyone can open</h3>
+        <p>Save a replay, or a report of one fight or a whole night (damage, healing, tanking, casts, deaths), as one
+          web page and drop it in Discord. It opens in any browser, works offline and needs nothing installed. Nothing gets uploaded anywhere.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">🔎</span><h3>Find a fight fast</h3>
         <p>Type part of a mob's name over the fight list. Then click "kills" to see every kill of that boss
           as one parse.</p></div>
@@ -196,6 +197,7 @@
       <button role="tab" aria-selected="false" aria-controls="t-replay-casts" id="b-replay-casts">Replay: casts</button>
       <button role="tab" aria-selected="false" aria-controls="t-replay-doing" id="b-replay-doing">Replay: what each did</button>
       <button role="tab" aria-selected="false" aria-controls="t-replay-export" id="b-replay-export">Exported replay</button>
+      <button role="tab" aria-selected="false" aria-controls="t-fight-report" id="b-fight-report">Fight report</button>
       <button role="tab" aria-selected="false" aria-controls="t-combined" id="b-combined">Combined</button>
       <button role="tab" aria-selected="false" aria-controls="t-log" id="b-log">Log window</button>
       <button role="tab" aria-selected="false" aria-controls="t-report" id="b-report">Raid report</button>
@@ -223,8 +225,8 @@
       <img src="assets/img/deaths.png" width="1100" height="680" loading="lazy" alt="Deaths list and a player's hit log">
       <figcaption>Hits &amp; deaths: who died and what killed them, the 20 seconds before each death, and anyone's hit log (by them, on them, misses included).</figcaption></figure></div>
     <div class="tab-panel" role="tabpanel" id="t-casts" aria-labelledby="b-casts"><figure>
-      <img src="assets/img/casts.png" width="1100" height="680" loading="lazy" alt="Cast counts per player and spell">
-      <figcaption>Casts: who cast what, how often, searchable. Spells, bard songs and abilities ("activates") are counted apart.</figcaption></figure></div>
+      <img src="assets/img/casts.png" width="1100" height="680" loading="lazy" alt="Cast counts per player and spell, with interrupted and fizzled ones in orange">
+      <figcaption>Casts: who cast what, how often, searchable. Spells, bard songs and abilities ("activates") are counted apart. In orange, how many were interrupted (3i) or fizzled (1f). <strong>Mobs</strong> lists what the fight's mobs cast.</figcaption></figure></div>
     <div class="tab-panel" role="tabpanel" id="t-npcs" aria-labelledby="b-npcs"><figure>
       <img src="assets/img/npcs.png" width="1100" height="680" loading="lazy" alt="Each mob's damage taken, avoidance, resists and taunts">
       <figcaption>NPCs: each mob's damage taken, how often it avoided hits, what it resisted, taunts on it, and who hurt it most.</figcaption></figure></div>
@@ -240,6 +242,9 @@
     <div class="tab-panel" role="tabpanel" id="t-replay-export" aria-labelledby="b-replay-export"><figure>
       <img src="assets/img/replay-export.png" width="1200" height="620" loading="lazy" alt="An exported replay open in a web browser">
       <figcaption>Exported replay (<strong>Export replay...</strong> in the Replay tab): a single web page with every view. A 3 minute boss fight is about 200 KB, light enough to drop in Discord.</figcaption></figure></div>
+    <div class="tab-panel" role="tabpanel" id="t-fight-report" aria-labelledby="b-fight-report"><figure>
+      <img src="assets/img/fight-report.png" width="1200" height="960" loading="lazy" alt="A fight report open in a web browser: raid DPS, the five biggest players' DPS lines and the damage table with one player opened">
+      <figcaption>Fight report (<strong>File &gt; Fight report as a web page</strong>): the picked fights on one page, with damage, healing, tanking, casts, deaths and the list of fights. Click a name to see what their numbers were made of.</figcaption></figure></div>
     <div class="tab-panel" role="tabpanel" id="t-combined" aria-labelledby="b-combined"><figure>
       <img src="assets/img/combined.png" width="1100" height="680" loading="lazy" alt="Four fights picked in the list and shown as one parse">
       <figcaption>Combined: Shift- or Ctrl-click fights (or use <strong>all</strong> or <strong>kills</strong>) to see them as one parse. DPS covers only the time spent fighting.</figcaption></figure></div>
