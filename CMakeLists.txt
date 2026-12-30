@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
-project(eq_linux_parse CXX)
+# the version: bump it with each release's CHANGES.md heading and tag
+project(eq_linux_parse VERSION 0.2.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -49,7 +50,7 @@ add_executable(eqlp_tests tests/tests.cpp app/config.cpp app/meter.cpp app/share
 	app/buffs.cpp app/classes.cpp app/history.cpp app/discs.cpp app/buff_triggers_app.cpp)
 target_include_directories(eqlp_tests PRIVATE app)
 # lets a build that isn't installed find its icon in the source tree
-target_compile_definitions(eq-linux-parse PRIVATE EQLP_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_compile_definitions(eq-linux-parse PRIVATE EQLP_SOURCE_DIR="${CMAKE_SOURCE_DIR}" EQLP_VERSION="${PROJECT_VERSION}")
 target_link_libraries(eqlp_tests eqlp_core SDL3::SDL3)
 add_test(NAME eqlp_tests COMMAND eqlp_tests ${CMAKE_SOURCE_DIR}/tests/fixtures)
 

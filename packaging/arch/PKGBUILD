@@ -7,7 +7,7 @@
 # pacman then knows every file (`sudo pacman -R eq-linux-parse` removes it).
 
 pkgname=eq-linux-parse
-pkgver=0.1.0
+pkgver=0.2.6
 pkgrel=1
 pkgdesc="EverQuest log parser and overlay: meters, spoken triggers, timers, raid reports"
 arch=('x86_64')

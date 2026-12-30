@@ -3,7 +3,7 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
-## v0.2.6 (beta)
+## v0.2.6 (beta), 2026-12-30
 
 - **Fight report as a web page**: File > **Fight report as a web page...** saves the fights shown on the right (one, or several picked together) as a single .html file anyone can open in a browser, offline. Damage, healing and tanking with charts and what each player's numbers were made of, who and what cast and got interrupted, every death with the 20 seconds before it, and the list of fights. Sort by any column, search by name, class or spell; dark or light, whichever the browser asks for. An idea from EQLogParser's HTML export. Needs fights from the open log: history days keep only totals. (`--fight-report FILE` writes it from a script, with `--shot`.)
 - **Interrupts and fizzles**, for everyone: the Casts tab shows them in orange next to each count ("12 3i 1f": 12 started, 3 of those interrupted, 1 more fizzled), and a player's own list has a column for each. The timeline and the replay say "(interrupted)" on a cast that was. Checked cast by cast against EQLogParser on a full raid log.

@@ -725,7 +725,7 @@ int main (int argc, char **argv)
 		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, shot_dir.empty() ? "x11,wayland" : "offscreen");
 	// the app id matches the menu entry (eq-linux-parse.desktop), so the
 	// taskbar shows its icon and groups its windows
-	SDL_SetAppMetadata("EQ-Linux-Parse", "0.1.0", "eq-linux-parse");
+	SDL_SetAppMetadata("EQ-Linux-Parse", EQLP_VERSION, "eq-linux-parse");
 	SDL_SetHint(SDL_HINT_APP_ID, "eq-linux-parse");
 	if (!SDL_Init(SDL_INIT_VIDEO))
 	{
