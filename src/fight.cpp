@@ -961,27 +961,45 @@ fight_t Fight_Merge (const std::vector<const fight_t *> &fights)
 		out.name += " +" + std::to_string(fights.size() - 1);
 
 	// time fighting: the union of the fights' [start, end] spans
-	std::vector<std::pair<time_t, time_t>> spans;
-	std::transform(fights.begin(), fights.end(), std::back_inserter(spans),
+	const std::vector<std::pair<time_t, time_t>> spans = Fight_Spans(fights);
+	out.active_seconds = std::accumulate(spans.begin(), spans.end(), 0, [] (int seconds, const auto &span)
+		{ return seconds + (int)(span.second - span.first) + 1; });
+	return out;
+}
+
+std::vector<std::pair<time_t, time_t>> Fight_Spans (const std::vector<const fight_t *> &fights)
+{
+	std::vector<std::pair<time_t, time_t>> each, joined;
+	std::transform(fights.begin(), fights.end(), std::back_inserter(each),
 		[] (const fight_t *fight)
 		{ return std::make_pair(fight->start, fight->end); });
-	std::sort(spans.begin(), spans.end());
-	int active = 0;
-	time_t run_start = spans[0].first, run_end = spans[0].second;
-	for (size_t i = 1; i < spans.size(); i++)
+	std::sort(each.begin(), each.end());
+	for (const auto &span : each)
 	{
-		if (spans[i].first <= run_end + 1)
-			run_end = std::max(run_end, spans[i].second);
+		if (!joined.empty() && span.first <= joined.back().second + 1)
+			joined.back().second = std::max(joined.back().second, span.second);
 		else
+			joined.push_back(span);
+	}
+	return joined;
+}
+
+std::vector<const fight_t *> Fight_Parts (const fight_log_t &log, const fight_t &fight)
+{
+	const std::vector<uint32_t> serials = fight.Serials();
+	const std::unordered_set<uint32_t> wanted(serials.begin(), serials.end());
+	std::vector<const fight_t *> parts;
+	for (const std::vector<fight_t> *list : { &log.done, &log.open })
+	{
+		for (const fight_t &part : *list)
 		{
-			active += (int)(run_end - run_start) + 1;
-			run_start = spans[i].first;
-			run_end = spans[i].second;
+			if (part.serial && wanted.count(part.serial))
+				parts.push_back(&part);
 		}
 	}
-	active += (int)(run_end - run_start) + 1;
-	out.active_seconds = active;
-	return out;
+	std::stable_sort(parts.begin(), parts.end(), [] (const fight_t *a, const fight_t *b)
+		{ return a->start < b->start; });
+	return parts;
 }
 
 int Fight_DamageSeconds (const combatant_t &person)

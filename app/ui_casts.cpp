@@ -5,9 +5,10 @@
 // it, and how many were interrupted or fizzled. Pick a player (here or in
 // the Damage tab) for their own list with first and last cast times. Mobs
 // have a list of their own: what each cast, and how much of it was stopped.
-// Casts are picked by time, as in the timeline.
+// Casts are picked by time: those during the shown fights.
 
 #include "app.h"
+#include "cast_count.h"
 #include "files.h"
 #include "imgui.h"
 #include "imgui_stdlib.h"
@@ -27,93 +28,6 @@ enum casts_mode_t
 int casts_mode = CASTS_PLAYERS;
 
 const ImVec4 color_failed(1.0f, 0.7f, 0.35f, 1.0f);  // interrupts and fizzles
-
-struct cast_count_t
-{
-	int count = 0;  // started ("begins casting"), interrupted ones included
-	int interrupted = 0;
-	int fizzled = 0;  // never started, so not in count
-	time_t first = 0;
-	time_t last = 0;
-	uint8_t kind = CAST_SPELL;  // cast_kind_t
-
-	void Add (const event_record_t &record)
-	{
-		if (!first)
-			first = record.when;
-		last = record.when;
-		if (record.type == EV_CAST_FAIL)
-		{
-			fizzled++;
-			return;
-		}
-		count++;
-		interrupted += (record.flags & CASTING_INTERRUPTED) != 0;
-		kind = record.miss;
-	}
-};
-
-struct casts_t
-{
-	std::vector<std::string> casters;  // busiest first
-	std::vector<std::string> spells;  // most cast first
-	std::map<std::pair<std::string, std::string>, cast_count_t> cells;  // (spell, caster)
-	std::map<std::string, cast_count_t> by_spell;
-	std::map<std::string, cast_count_t> by_caster;
-	std::map<std::pair<std::string, std::string>, cast_count_t> mobs;  // (mob, spell): the shown fights' NPCs
-};
-
-// "Myconid reaver" and "myconid reaver" are one mob (a sentence start capitalises it)
-bool SameMob (const std::string &a, const std::string &b)
-{
-	return a.size() == b.size() && !a.empty() && tolower((unsigned char)a[0]) == tolower((unsigned char)b[0]) && a.compare(1, std::string::npos, b, 1, std::string::npos) == 0;
-}
-
-void BuildCasts (const session_t *session, const view_t *view, casts_t *casts)
-{
-	*casts = casts_t();
-	const record_store_t &store = session->log.records;
-	std::vector<std::string> npcs;  // the mobs in the shown fights
-	for (const auto &[name, person] : view->fight.people)
-	{
-		if (person.is_npc)
-			npcs.push_back(name);
-	}
-	for (size_t record_index = store.First(view->fight.start); record_index < store.events.size(); record_index++)
-	{
-		const event_record_t &record = store.events[record_index];
-		if (record_store_t::Past(record, view->fight.end))
-			break;
-		if ((record.type != EV_CAST && record.type != EV_CAST_FAIL) || record.when < view->fight.start || record.when > view->fight.end)
-			continue;
-		std::string caster = store.Name(record.source);
-		auto owner = session->log.pets.find(caster);
-		if (owner != session->log.pets.end())
-			caster = owner->second;
-		const std::string &spell = store.Name(record.spell);
-		if (!Fight_IsPlayerName(caster.c_str()))
-		{
-			auto mob = std::find_if(npcs.begin(), npcs.end(), [&] (const std::string &npc)
-				{ return SameMob(npc, caster); });
-			if (mob != npcs.end())
-				casts->mobs[{ *mob, spell }].Add(record);
-			continue;
-		}
-		casts->cells[{ spell, caster }].Add(record);
-		casts->by_spell[spell].Add(record);
-		casts->by_caster[caster].Add(record);
-	}
-	for (auto &[caster, count] : casts->by_caster)
-		casts->casters.push_back(caster);
-	std::sort(casts->casters.begin(), casts->casters.end(),
-		[&] (const std::string &a, const std::string &b)
-		{ return casts->by_caster[a].count > casts->by_caster[b].count; });
-	for (auto &[spell, count] : casts->by_spell)
-		casts->spells.push_back(spell);
-	std::sort(casts->spells.begin(), casts->spells.end(),
-		[&] (const std::string &a, const std::string &b)
-		{ return casts->by_spell[a].count > casts->by_spell[b].count; });
-}
 
 // "12", and in orange behind it "2i" interrupted, "1f" fizzled
 void CountCell (const cast_count_t &count)
@@ -148,7 +62,7 @@ void ClockCell (time_t when, time_t start)
 }
 
 // eqlp: the spells each mob in the shown fights cast, and how many were stopped
-void MobTable (const casts_t &casts, const view_t *view, const std::string &filter)
+void MobTable (const cast_counts_t &casts, const view_t *view, const std::string &filter)
 {
 	int started = 0, interrupted = 0;
 	for (const auto &[key, count] : casts.mobs)
@@ -292,13 +206,13 @@ void UI_Casts (const session_t *session, view_t *view)
 		return;
 	}
 
-	static casts_t casts;
+	static cast_counts_t casts;
 	static view_cache_t cache;
 	static std::string filter;
 	std::string key = view->fight.name + "|" + std::to_string(view->fight.start) + "|" + std::to_string(view->fight.end);
 	if (View_Stale(session, view, key, &cache))
 	{
-		BuildCasts(session, view, &casts);
+		Casts_Count(session->log.records, view->fight, Fight_Spans(Fight_Parts(session->log, view->fight)), session->log.pets, &casts);
 	}
 
 	ImGui::RadioButton("Players", &casts_mode, CASTS_PLAYERS);

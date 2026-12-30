@@ -39,5 +39,15 @@ struct json_t
 // false (and *error set) on malformed input
 bool Json_Parse (const char *text, size_t len, json_t *out, std::string *error);
 
+// values to build a tree from
+json_t Json_Text (const std::string &text);
+json_t Json_Number (double number);
+json_t Json_Bool (bool yes);
+json_t Json_Array (std::vector<json_t> items = {});
+json_t Json_Object (std::vector<std::pair<std::string, json_t>> members = {});
+
+// JSON text that can sit inside a web page's <script>: "</" could end it early, "<\/" means the same
+std::string Json_ForScript (const std::string &text);
+
 // the tree as JSON text again (objects keep their order, two-space indents)
 std::string Json_Write (const json_t &value);

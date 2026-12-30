@@ -195,6 +195,12 @@ struct fight_log_t
 // count and overlaps count once, so DPS is the real average over the set.
 fight_t Fight_Merge (const std::vector<const fight_t *> &fights);
 
+// the time these fights cover: their start..end spans in order, overlapping and touching ones joined
+std::vector<std::pair<time_t, time_t>> Fight_Spans (const std::vector<const fight_t *> &fights);
+
+// the log's own fights a shown one is made of (itself, or everything merged into it), first one first
+std::vector<const fight_t *> Fight_Parts (const fight_log_t &log, const fight_t &fight);
+
 // copy of `fight` with each known pet's numbers added into its owner
 fight_t Fight_FoldPets (const fight_t &fight, const pet_map_t &pets);
 

@@ -15,6 +15,7 @@
 #include "raid_roster.h"
 #include "raid_targets.h"
 #include "exp_track.h"
+#include "fight_report.h"
 #include "fight_io.h"
 #include "json.h"
 #include "piper_voice.h"
@@ -34,6 +35,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <numeric>
 #include <string>
 #include <unistd.h>
 #include <zip.h>
@@ -430,6 +432,104 @@ void TestMezBreaks ()
 }
 
 // eqlp: interrupts mark the cast they stopped, fizzles get a record of their own
+// the web page report: its numbers are the meter's, and names stay text
+void TestFightReport (const std::string &dir)
+{
+	printf("fight report page\n");
+	Log_SetPlayer("Tester");
+	fight_log_t *log = new fight_log_t();
+	Fight_Init(log);
+	auto feed = [&] (const char *body, int second)
+	{
+		std::string line = Line(body, second) + "\n";
+		log_event_t event;
+		Log_ParseLine(line.c_str(), (int)line.size(), &event);
+		Fight_Feed(log, &event);
+	};
+	feed("a goblin shaman hits Brakka for 40 points of damage.", 0);  // the pull: before the first hit on it
+	feed("You punch a goblin shaman for 10 points of damage.", 10);
+	feed("Pellwick begins casting Root.", 11);
+	feed("Pellwick's Root spell is interrupted.", 12);
+	feed("a goblin shaman hits Brakka for 60 points of damage.", 13);
+	feed("a goblin shaman tries to hit Brakka, but Brakka dodges!", 14);
+	feed("a goblin shaman hits Brakka for 100 points of damage.", 15);
+	feed("Brakka has been slain by a goblin shaman!", 15);
+	feed("You punch a goblin shaman for 30 points of damage.", 16);
+	feed("You have slain a goblin shaman!", 17);
+	Fight_Tick(log, log->records.events.back().when + 100, true);
+	CHECK_EQ((int)log->done.size(), 1);
+	if (log->done.size() != 1)
+	{
+		delete log;
+		return;
+	}
+
+	fight_t fight = Fight_FoldPets(log->done[0], log->pets);
+	fight_report_input_t input;
+	input.fight = &fight;
+	input.parts = Fight_Parts(*log, fight);
+	input.store = &log->records;
+	input.pets = &log->pets;
+	input.tags["Brakka"] = "WAR";
+	input.you = "Tester";
+	CHECK_EQ((int)input.parts.size(), 1);
+	std::string data = FightReport_Data(input), error;
+	json_t page;
+	CHECK(Json_Parse(data.data(), data.size(), &page, &error));
+	auto sum = [] (const json_t &list)
+	{
+		return std::accumulate(list.items.begin(), list.items.end(), 0, [] (int all, const json_t &item)
+			{ return all + (int)item.Num(); });
+	};
+	auto name = [&] (const json_t &id)
+	{ return page.Get("players").items[(int)id.Num()].items[0].text; };
+	CHECK_EQ((int)page.Get("damage").items.size(), 1);
+	const json_t &hitter = page.Get("damage").items[0];
+	CHECK_EQ(name(hitter.Get("p")), "Tester");
+	CHECK_EQ((int)hitter.Get("total").Num(), 40);
+	CHECK_EQ((int)hitter.Get("hits").Num(), 2);
+	CHECK_EQ(sum(page.Get("damageChart").Get("total")), 40);
+	// the pull's 40 is in the totals and in who hit whom, not on the chart
+	CHECK_EQ((int)page.Get("tanking").items.size(), 1);
+	const json_t &tank = page.Get("tanking").items[0];
+	CHECK_EQ((int)tank.Get("melee").Num(), 200);
+	CHECK_EQ((int)tank.Get("by").items[0].items[2].Num(), 200);
+	CHECK_EQ((int)tank.Get("avoided").Num(), 1);
+	CHECK_EQ((int)tank.Get("swings").Num(), 4);
+	CHECK_EQ(sum(page.Get("tankingChart").Get("total")), 160);
+	CHECK_EQ((int)page.Get("deaths").items.size(), 1);
+	const json_t &death = page.Get("deaths").items[0];
+	CHECK_EQ(name(death.items[0]), "Brakka");
+	CHECK_EQ((int)death.items[1].Num(), 5);
+	CHECK_EQ(death.items[3].text, "a goblin shaman");
+	CHECK_EQ((int)death.items[4].items.size(), 3);
+	const json_t &casts = page.Get("casts").Get("players");
+	CHECK_EQ((int)casts.items.size(), 1);
+	CHECK_EQ(name(casts.items[0].items[0]), "Pellwick");
+	CHECK_EQ((int)casts.items[0].items[1].Num(), 1);
+	CHECK_EQ((int)casts.items[0].items[2].Num(), 1);
+
+	// a name can't end the page's script early
+	fight.name = "</script><script>alert(1)</script>";
+	std::string path = dir + "/report.html";
+	CHECK(FightReport_ExportHtml(input, path, &error));
+	std::string html;
+	FILE *file = fopen(path.c_str(), "rb");
+	CHECK(file != nullptr);
+	if (file)
+	{
+		char chunk[4096];
+		size_t got;
+		while ((got = fread(chunk, 1, sizeof(chunk), file)) > 0)
+			html.append(chunk, got);
+		fclose(file);
+	}
+	size_t data_start = html.find("<script type=\"application/json\" id=\"data\">");
+	size_t data_end = html.find("</script>", data_start);
+	CHECK(data_start != std::string::npos && html.find("alert(1)") > data_start && html.find("alert(1)") < data_end);
+	delete log;
+}
+
 void TestCastFails ()
 {
 	printf("interrupts and fizzles\n");
@@ -2577,6 +2677,7 @@ int main (int argc, char **argv)
 	TestSentenceCase();
 	TestMezBreaks();
 	TestCastFails();
+	TestFightReport(dir);
 	TestDiscs();
 	TestSample();
 

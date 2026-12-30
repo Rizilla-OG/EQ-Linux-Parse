@@ -342,3 +342,57 @@ std::string Json_Write (const json_t &value)
 	WriteValue(value, 0, &out);
 	return out + "\n";
 }
+
+json_t Json_Text (const std::string &text)
+{
+	json_t value;
+	value.type = JSON_STRING;
+	value.text = text;
+	return value;
+}
+
+json_t Json_Number (double number)
+{
+	json_t value;
+	value.type = JSON_NUMBER;
+	value.number = number;
+	return value;
+}
+
+json_t Json_Bool (bool yes)
+{
+	json_t value;
+	value.type = JSON_BOOL;
+	value.boolean = yes;
+	return value;
+}
+
+json_t Json_Array (std::vector<json_t> items)
+{
+	json_t value;
+	value.type = JSON_ARRAY;
+	value.items = std::move(items);
+	return value;
+}
+
+json_t Json_Object (std::vector<std::pair<std::string, json_t>> members)
+{
+	json_t value;
+	value.type = JSON_OBJECT;
+	value.members = std::move(members);
+	return value;
+}
+
+std::string Json_ForScript (const std::string &text)
+{
+	std::string safe;
+	safe.reserve(text.size());
+	for (size_t i = 0; i < text.size(); i++)
+	{
+		if (text[i] == '<' && i + 1 < text.size() && text[i + 1] == '/')
+			safe += "<\\";
+		else
+			safe += text[i];
+	}
+	return safe;
+}

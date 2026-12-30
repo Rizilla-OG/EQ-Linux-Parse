@@ -349,6 +349,12 @@ void DeathRecap_Line (const log_event_t &event, bool live);
 void DeathRecap_ShowLast (const session_t *session);  // your last death in the log (or a sample)
 bool DeathRecap_Draw (const session_t *session, float width);
 
+// --- the shown fights as a web page (app/fight_page.cpp)
+bool FightPage_Possible (const view_t *view);  // false for history days: they keep only totals
+bool FightPage_Write (const session_t *session, const view_t *view, const std::string &path, std::string *error);
+void FightPage_Ask (const view_t *view);  // the save dialog
+void FightPage_Frame (const session_t *session, const view_t *view);  // writes it once a place is picked
+
 // --- raid night report (app/report.cpp)
 extern bool report_window_open;
 extern bool report_print_text;
@@ -607,6 +613,7 @@ enum pick_t
 	PICK_BACKUP_OPEN,  // a backup to restore
 	PICK_TRIGGER_EXPORT,  // where to write a trigger pack
 	PICK_REPLAY_EXPORT,  // where to write a replay page
+	PICK_FIGHT_REPORT,  // where to write a fight report page
 	NUM_PICKS
 };
 

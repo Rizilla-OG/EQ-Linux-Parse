@@ -523,8 +523,8 @@ void App_ShowSaveDialog (SDL_Window *parent, pick_t purpose, const std::string &
 	const char *home = getenv("HOME");
 	std::string start = (home ? std::string(home) : std::string(".")) + "/" + suggested_name;
 	SDL_ShowSaveFileDialog(OpenDialogDone, reinterpret_cast<void *>(static_cast<intptr_t>(purpose)), parent,
-		purpose == PICK_TRIGGER_EXPORT ? pack_filters : purpose == PICK_REPLAY_EXPORT ? page_filters
-																					  : backup_filters,
+		purpose == PICK_TRIGGER_EXPORT ? pack_filters : (purpose == PICK_REPLAY_EXPORT || purpose == PICK_FIGHT_REPORT) ? page_filters
+																														: backup_filters,
 		2, start.c_str());
 }
 
@@ -587,7 +587,7 @@ std::string App_TakePicked (pick_t purpose)
 
 int main (int argc, char **argv)
 {
-	std::string log_arg, shot_dir, person_arg, player_arg, import_arg, fights_arg, day_arg;
+	std::string log_arg, shot_dir, person_arg, player_arg, import_arg, fights_arg, day_arg, fight_report_arg;
 	int fight_arg = -1, tab_arg = 0, replay_lines = 0;
 	bool show_last_death = false;
 	// options: "--triggers" stands alone, every other one takes a value
@@ -682,6 +682,8 @@ int main (int argc, char **argv)
 			shot_dir = value;
 		else if (!strcmp(option, "--fight"))
 			fight_arg = atoi(value);
+		else if (!strcmp(option, "--fight-report"))
+			fight_report_arg = value;
 		else if (!strcmp(option, "--tab"))
 			tab_arg = atoi(value);
 		else if (!strcmp(option, "--replay-mode"))
@@ -971,6 +973,12 @@ int main (int argc, char **argv)
 		bool every = shoot || !shot_dir.empty();  // screenshots draw every frame
 		if (!(SDL_GetWindowFlags(main_window.window) & SDL_WINDOW_HIDDEN) && (every || parse_post_wanted || WantsDraw(&main_window, &session, fighting)))  // hidden in the tray: nothing to draw
 			DrawWindow(&main_window, &session, &main_view, &quit, shoot ? shot_dir + "/main.png" : "");
+		if (shoot && !fight_report_arg.empty())
+		{
+			std::string error = "history days keep only totals";
+			if (!FightPage_Possible(&main_view) || !FightPage_Write(&session, &main_view, fight_report_arg, &error))
+				fprintf(stderr, "no fight report: %s\n", error.c_str());
+		}
 		if (shoot && main_view.has_fight)
 			App_RequestParsePost(&main_view, MODE_DAMAGE, "");  // screenshots: the parse picture too
 		if (parse_post_wanted)

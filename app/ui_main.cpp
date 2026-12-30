@@ -966,7 +966,7 @@ float MeterPicture (view_t *view, meter_mode_t mode)
 	return meter_rect_max.y;
 }
 
-void MenuBar (bool *quit)
+void MenuBar (const view_t *view, bool *quit)
 {
 	if (!ImGui::BeginMenuBar())
 		return;
@@ -984,6 +984,10 @@ void MenuBar (bool *quit)
 		Backup_MenuItems();
 		ImGui::MenuItem("Settings...", nullptr, &settings_window_open);
 		ImGui::Separator();
+		if (ImGui::MenuItem("Fight report as a web page...", nullptr, false, FightPage_Possible(view)))
+			FightPage_Ask(view);
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("The fights shown on the right, on one page anyone can open in a browser:\ndamage, healing, tanking, casts and deaths, with charts. Needs fights from the open log.");
 		ImGui::MenuItem("Raid night report...", nullptr, &report_window_open);
 		ImGui::MenuItem("Archive old log...", nullptr, &archive_window_open);
 		ImGui::Separator();
@@ -1073,7 +1077,7 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 	ImGui::SetNextWindowSize(vp->WorkSize);
 	ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoSavedSettings;
 	ImGui::Begin("##main", nullptr, flags);
-	MenuBar(quit);
+	MenuBar(view, quit);
 
 	float status_height = ImGui::GetFrameHeightWithSpacing();
 	float body_height = ImGui::GetContentRegionAvail().y - status_height;
@@ -1203,6 +1207,7 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 		UI_SpawnsWindow(&spawns_window_open);
 	if (exp_window_open)
 		UI_ExpWindow(&exp_window_open);
+	FightPage_Frame(session, view);
 	if (report_window_open)
 		UI_ReportWindow(session, &report_window_open);
 	if (bests_window_open)
