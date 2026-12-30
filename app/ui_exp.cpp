@@ -37,6 +37,12 @@ void Exp_Clear ()
 	tracker = exp_tracker_t();
 }
 
+time_t Exp_Session (double *hours)
+{
+	*hours = Exp_Stats(tracker, Log_Now()).hours;
+	return tracker.session_start;
+}
+
 // "AA 2.1/h  next ~12m  84 kills/h"; "" before anything is known
 std::string Exp_OverlayLine ()
 {
@@ -93,6 +99,9 @@ void UI_ExpWindow (bool *open)
 			row("Unspent AA", std::to_string(tracker.aa_banked));
 		if (stats.levels)
 			row("Levels", std::to_string(stats.levels));
+		const std::string coin = Coin_SessionText(tracker.session_start, stats.hours);
+		if (!coin.empty())
+			row("Coin", coin);
 		ImGui::EndTable();
 	}
 	if (ImGui::Button("Reset"))

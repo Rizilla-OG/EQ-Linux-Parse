@@ -338,6 +338,7 @@ void Alerts_OnLine (const char *line, int len, bool live, const log_event_t *eve
 	Buffs_Line(line, len, *event);
 	Spawns_Line(*event, live);
 	Exp_OnLine(line, len, event->when);
+	Coin_OnLine(line, len, *event);
 	DeathRecap_Line(*event, live);
 	Recast_Line(line, len, *event);
 	BuffCheck_Line(line, len, *event);

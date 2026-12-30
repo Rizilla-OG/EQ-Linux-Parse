@@ -3,6 +3,10 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
+## v0.2.7 (beta)
+
+- **Coin**: Log > Chat and search... > **Coin** adds up your coin splits: this session (with platinum an hour) or the whole log, by mob, by zone, by day, or each one, with what a kill pays on average and its best. The split line doesn't name the mob; the death line beside it does. The Experience window shows the session's coin too. (`--coin` opens the tab.)
+
 ## v0.2.6 (beta), 2026-12-30
 
 - **Fight report as a web page**: File > **Fight report as a web page...** saves the fights shown on the right (one, or several picked together) as a single .html file anyone can open in a browser, offline. Damage, healing and tanking with charts and what each player's numbers were made of, who and what cast and got interrupted, every death with the 20 seconds before it, and the list of fights. Sort by any column, search by name, class or spell; dark or light, whichever the browser asks for. An idea from EQLogParser's HTML export. Needs fights from the open log: history days keep only totals. (`--fight-report FILE` writes it from a script, with `--shot`.)

@@ -26,6 +26,13 @@
 #include <thread>
 
 bool log_window_open;
+static std::string wanted_tab;  // UI_LogWindowTab: picked on the next draw
+
+void UI_LogWindowTab (const char *tab)
+{
+	log_window_open = true;
+	wanted_tab = tab;
+}
 
 namespace
 {
@@ -426,6 +433,12 @@ void UI_LogWindow (bool *open)
 		if (ImGui::BeginTabItem("Rolls"))
 		{
 			UI_RollsTab();
+			ImGui::EndTabItem();
+		}
+		if (ImGui::BeginTabItem("Coin", nullptr, wanted_tab == "Coin" ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None))
+		{
+			wanted_tab.clear();
+			UI_CoinTab();
 			ImGui::EndTabItem();
 		}
 		ImGui::EndTabBar();

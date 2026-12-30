@@ -544,6 +544,7 @@ bool App_OpenLog (const std::string &path, bool remember)
 	bool other_log = path != app_session.path;
 	Chat_Clear();
 	Exp_Clear();
+	Coin_Clear();
 	Zone_Clear();
 	Recast_Clear();
 	BuffCheck_Clear();
@@ -607,6 +608,12 @@ int main (int argc, char **argv)
 		if (!strcmp(option, "--log-window"))
 		{
 			log_window_open = true;
+			continue;
+		}
+		if (!strcmp(option, "--coin"))
+		{
+			UI_LogWindowTab("Coin");
+			UI_CoinShowWholeLog();
 			continue;
 		}
 		if (!strcmp(option, "--spawns"))

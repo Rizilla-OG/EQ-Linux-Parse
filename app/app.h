@@ -237,6 +237,14 @@ void Loot_Line (const char *line, int len, time_t when);  // loot and /random li
 void Loot_Clear ();
 void UI_LootTab ();
 void UI_RollsTab ();
+void UI_LogWindowTab (const char *tab);  // open it on this tab ("Coin")
+
+// --- coin from kills (app/ui_coin.cpp, src/coin.cpp)
+void Coin_OnLine (const char *line, int len, const log_event_t &event);
+void Coin_Clear ();  // a new log
+std::string Coin_SessionText (time_t from, double hours);  // "12p 3g  (4p an hour)", "" = none
+void UI_CoinTab ();
+void UI_CoinShowWholeLog ();
 
 // --- archiving old log text (app/logarchive.cpp)
 extern bool archive_window_open;
@@ -277,6 +285,7 @@ void UI_SpawnsWindow (bool *open);
 // --- experience and AA rates (app/ui_exp.cpp, src/exp_track.cpp)
 void Exp_OnLine (const char *line, int len, time_t when);
 void Exp_Clear ();  // a new log
+time_t Exp_Session (double *hours);  // when this session started, and how long it has been
 std::string Exp_OverlayLine ();  // "" when nothing known yet
 extern bool exp_window_open;
 void UI_ExpWindow (bool *open);

@@ -14,6 +14,7 @@
 #include "raid_records.h"
 #include "raid_roster.h"
 #include "raid_targets.h"
+#include "coin.h"
 #include "exp_track.h"
 #include "fight_report.h"
 #include "fight_io.h"
@@ -1868,6 +1869,54 @@ void TestTriggers ()
 		CHECK(Exp_Stats(exp, 2600 + SESSION_GAP).away && Exp_Stats(exp, 2600 + SESSION_GAP).hours < 0.5);
 		line("You gain experience!", 2600 + SESSION_GAP + 10);  // back after time away: new session
 		CHECK(Exp_Stats(exp, 2600 + SESSION_GAP + 20).gains == 1);
+	}
+
+	// coin: every way it's written, and which mob paid
+	{
+		auto parse = [] (const char *body, bool *split)
+		{ return (int)Coin_Parse(body, (int)strlen(body), split); };
+		bool split = false;
+		CHECK_EQ(parse("You receive 12 platinum, 3 gold, 4 silver and 5 copper as your split.", &split), 12345);
+		CHECK(split);
+		CHECK_EQ(parse("You receive 129 platinum, 2 gold and 1 copper as your split (with a lucky bonus).", &split), 129201);
+		CHECK_EQ(parse("You receive 7 silver as your split.\r\n", &split), 70);
+		CHECK_EQ(parse("You receive 112 platinum and 5 silver from the corpse.", &split), 112050);
+		CHECK(!split);
+		CHECK_EQ(parse("You receive 1 platinum 4 silver from Fennick Coppervein for the Fine Steel Warhammer(s).", &split), 0);
+		CHECK_EQ(parse("You receive nothing as your split.", &split), 0);
+		CHECK_EQ(parse("Bob says, 'You receive 5 platinum as your split.'", &split), 0);
+		CHECK_EQ(Coin_Text(12345), "12p 3g");
+		CHECK_EQ(Coin_Text(1234005), "1,234p");
+		CHECK_EQ(Coin_Text(1234567000), "1,234,567p");
+		CHECK_EQ(Coin_Text(340), "3g 4s");
+		CHECK_EQ(Coin_Text(7), "7c");
+		CHECK_EQ(Coin_Text(0), "0c");
+
+		coin_log_t coin;
+		auto line = [&] (const char *body, time_t when)
+		{ Coin_Line(&coin, body, (int)strlen(body), when); };
+		line("You receive 1 gold as your split.", 100);  // the death follows, in the same second
+		Coin_MobDied(&coin, "a goblin", 100);
+		Coin_MobDied(&coin, "a bat", 200);  // paid nothing
+		line("You receive 2 gold as your split.", 200);
+		Coin_MobDied(&coin, "a goblin", 201);  // so this one paid, not the bat
+		Coin_MobDied(&coin, "Captain Morvane", 300);  // the death came first
+		line("You receive 5 platinum as your split.", 300);
+		Coin_MobDied(&coin, "a rat", 340);  // much later: not its coin
+		line("You receive 1 silver as your split.", 400);  // no death seen
+		line("You receive 1 gold as your split.", 500);  // two at once: in order
+		line("You receive 2 gold as your split.", 500);
+		Coin_MobDied(&coin, "a wolf", 500);
+		Coin_MobDied(&coin, "a bear", 500);
+		std::vector<std::string> mobs;
+		std::transform(coin.gains.begin(), coin.gains.end(), std::back_inserter(mobs), [] (const coin_gain_t &gain)
+			{ return gain.mob; });
+		CHECK(mobs == std::vector<std::string>({ "a goblin", "a goblin", "Captain Morvane", "", "a wolf", "a bear" }));
+		std::vector<coin_total_t> by_mob = Coin_Group(coin, 0, [] (const coin_gain_t &gain)
+			{ return gain.mob; });
+		CHECK(by_mob.size() == 5 && by_mob[0].name == "Captain Morvane" && by_mob[1].name == "a goblin");
+		CHECK(by_mob[1].copper == 300 && by_mob[1].count == 2 && by_mob[1].best == 200 && by_mob[1].last == 200);
+		CHECK(Coin_Total(coin, 0).copper == 5610 && Coin_Total(coin, 400).count == 3 && Coin_Total(coin, 999).count == 0);
 	}
 
 	// spawn timers: learned from the shortest gap, typed ones kept, old lines ignored

@@ -85,7 +85,8 @@ trigger packs your guild already shares, so you don't have to start over.
 - **Post to Discord**: the fight's damage table as a picture, to your parse channel's webhook.
 - **Zone picker**: one zone's fights, or the whole night there as one parse.
 - **Search** the fight list by mob name, then "kills" to combine every kill of one boss.
-- A **log window** with chat by channel, a search of the whole log, loot and `/random` rolls.
+- A **log window** with chat by channel, a search of the whole log, loot, `/random` rolls, and your
+  coin splits added up by mob, zone or day.
   Right-click any line to make a trigger from it.
 
 | Fight replay | An exported replay in a browser |
