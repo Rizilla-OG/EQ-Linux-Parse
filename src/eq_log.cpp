@@ -809,6 +809,48 @@ bool ParseCast (const char *body, int len, log_event_t *event)
 	return false;
 }
 
+// "Bob's Root spell is interrupted." / "Your Root spell fizzles!". Names and spells can both hold
+// "'s " ("a sage's servant", "Niv's Harmonic"), so the first one is only a guess: Fight_Feed, which
+// knows who was casting what, settles it.
+bool ParseCastFail (const char *body, int len, log_event_t *event)
+{
+	static const struct
+	{
+		const char *tail;
+		cast_fail_t why;
+	} forms[] = {
+		{ " spell is interrupted.", CAST_INTERRUPTED },
+		{ " spell fizzles!", CAST_FIZZLED },
+	};
+	for (const auto &form : forms)
+	{
+		if (!EndsWith(body, len, form.tail))
+			continue;
+		const char *spell_end = body + len - strlen(form.tail);
+		const char *spell;
+		if (StartsWith(body, "Your "))
+		{
+			spell = body + 5;
+			CopyName(event->source, "You", 3);
+		}
+		else
+		{
+			const char *owner_end = strstr(body, "'s ");
+			if (!owner_end || owner_end == body || owner_end + 3 >= spell_end)
+				return false;
+			spell = owner_end + 3;
+			CopyName(event->source, body, (int)(owner_end - body));
+		}
+		if (spell >= spell_end)
+			return false;
+		event->type = EV_CAST_FAIL;
+		event->miss = form.why;
+		CopyN(event->spell, LOG_SPELL_LEN, spell, (int)(spell_end - spell));
+		return true;
+	}
+	return false;
+}
+
 // "X tells the raid, '...'" etc. Only the speaker is kept; triggers read the raw line.
 // a speaker's name; "Agnarr.Bob" (another server's player) is just "Bob"
 void CopySpeaker (char *dst, const char *name, int name_len)
@@ -1061,6 +1103,8 @@ bool Log_ParseLine (const char *line, int len, log_event_t *out)
 	if (ParseDeath(body, body_len, out))
 		return true;
 	if (ParseCast(body, body_len, out))
+		return true;
+	if (ParseCastFail(body, body_len, out))
 		return true;
 	if (ParseResist(body, body_len, out))
 		return true;

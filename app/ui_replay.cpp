@@ -340,7 +340,7 @@ std::string EventText (const record_store_t &store, const event_record_t &record
 	if (record.type == EV_CAST)
 	{
 		*color = ImVec4(0.78f, 0.61f, 0.95f, 1.0f);
-		return source + " begins casting " + what;
+		return source + " begins casting " + what + (record.flags & CASTING_INTERRUPTED ? " (interrupted)" : "");
 	}
 	if (record.type == EV_HEAL)
 	{

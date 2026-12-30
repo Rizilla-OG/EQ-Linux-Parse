@@ -221,6 +221,7 @@ void UI_Charts (const session_t *session, view_t *view);  // the Charts tab (app
 void UI_Timeline (const session_t *session, view_t *view);  // the Timeline tab (app/ui_timeline.cpp)
 void UI_Logs (const session_t *session, view_t *view);  // the Hits & deaths tab (app/ui_logs.cpp)
 void UI_Casts (const session_t *session, view_t *view);  // the Casts tab (app/ui_casts.cpp)
+void UI_CastsShowMobs ();  // it lists what the mobs cast (the fight list's right-click, --mob-casts)
 void UI_Npcs (const session_t *session, view_t *view);  // the NPCs tab (app/ui_npcs.cpp)
 void UI_Replay (const session_t *session, const view_t *view);  // the Replay tab (app/ui_replay.cpp)
 void UI_ReplaySetMode (int replay_mode);  // the combo's pick, for --replay-mode screenshots

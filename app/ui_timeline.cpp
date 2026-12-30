@@ -22,6 +22,7 @@ struct mark_t
 	int second;  // into the fight
 	uint32_t spell;  // name id
 	uint8_t kind;  // cast_kind_t, or 255 = death
+	bool interrupted;
 };
 
 struct strip_t
@@ -99,7 +100,7 @@ void BuildTimeline (const session_t *session, const view_t *view, timeline_t *ti
 			timeline->strips.push_back({ who, {} });
 		}
 		timeline->strips[row->second].marks.push_back(
-			{ (int)(record.when - timeline->start), record.spell, died ? (uint8_t)255 : record.miss });
+			{ (int)(record.when - timeline->start), record.spell, died ? (uint8_t)255 : record.miss, cast && (record.flags & CASTING_INTERRUPTED) != 0 });
 	}
 }
 }
@@ -210,8 +211,8 @@ void UI_Timeline (const session_t *session, view_t *view)
 		if (hovered->kind == 255)
 			ImGui::Text("%d:%02d  %s died", hovered->second / 60, hovered->second % 60, hovered_strip->name.c_str());
 		else
-			ImGui::Text("%d:%02d  %s %s %s", hovered->second / 60, hovered->second % 60, hovered_strip->name.c_str(),
-				kinds[std::min<int>(hovered->kind, 2)], store.Name(hovered->spell).c_str());
+			ImGui::Text("%d:%02d  %s %s %s%s", hovered->second / 60, hovered->second % 60, hovered_strip->name.c_str(),
+				kinds[std::min<int>(hovered->kind, 2)], store.Name(hovered->spell).c_str(), hovered->interrupted ? " (interrupted)" : "");
 		ImGui::EndTooltip();
 	}
 	ImGui::EndChild();

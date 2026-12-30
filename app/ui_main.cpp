@@ -94,8 +94,8 @@ void CellBar (double share, bool self)
 		self ? bar_color_self : bar_color, 2.0f);
 }
 
-// one selectable fight row; returns true when clicked
-bool FightRow (const char *label, const fight_t &fight, bool selected, bool live, int64_t total)
+// one selectable fight row; returns true when clicked. Right-click: *mob_casts = show what its mob cast
+bool FightRow (const char *label, const fight_t &fight, bool selected, bool live, int64_t total, bool *mob_casts)
 {
 	char clock[16], length[16];
 	FormatClock(fight.start, clock, sizeof(clock));
@@ -107,6 +107,14 @@ bool FightRow (const char *label, const fight_t &fight, bool selected, bool live
 	if (selected)
 		ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(45, 95, 170, 255));
 	bool clicked = ImGui::Selectable(label, selected, ImGuiSelectableFlags_SpanAllColumns);
+	if (ImGui::BeginPopupContextItem())
+	{
+		const std::vector<uint32_t> serials = fight.Serials();
+		bool has_events = !serials.empty() && serials[0] != 0;  // history days keep only totals
+		if (ImGui::MenuItem(has_events ? "Spells it cast" : "Spells it cast (open log only)", nullptr, false, has_events))
+			*mob_casts = true;
+		ImGui::EndPopup();
+	}
 	if (live)
 	{
 		ImGui::SameLine();
@@ -298,6 +306,17 @@ void FightList (const session_t *session, view_t *view)
 	ImGui::TableSetupColumn("Damage", ImGuiTableColumnFlags_WidthStretch, 1.1f);
 	ImGui::TableHeadersRow();
 
+	// a row's right-click pick: show that fight, on the Casts tab's mob list
+	auto show_mob_casts = [view] (int pick)
+	{
+		view->pick = pick;
+		view->picks.clear();
+		view->tab = NUM_MODES + 3;
+		view->force_tab = true;
+		UI_CastsShowMobs();
+	};
+	bool mob_casts = false;
+
 	// the open log: what's being fought now (or the last pull) on top
 	if (view->day.empty())
 	{
@@ -307,7 +326,7 @@ void FightList (const session_t *session, view_t *view)
 		if (fighting)
 		{
 			std::string label = (live.name.empty() ? "(starting)" : live.name) + "##live";
-			if (FightRow(label.c_str(), live, on_live, true, PlayerTotal(live)))
+			if (FightRow(label.c_str(), live, on_live, true, PlayerTotal(live), &mob_casts))
 			{
 				view->pick = -1;
 				view->picks.clear();
@@ -316,12 +335,14 @@ void FightList (const session_t *session, view_t *view)
 		else if (!live.people.empty())
 		{
 			std::string label = "Last pull: " + live.name + "##lastpull";
-			if (FightRow(label.c_str(), live, on_live, false, PlayerTotal(live)))
+			if (FightRow(label.c_str(), live, on_live, false, PlayerTotal(live), &mob_casts))
 			{
 				view->pick = -1;
 				view->picks.clear();
 			}
 		}
+		if (mob_casts)
+			show_mob_casts(-1);
 	}
 
 	// each fight's player damage, worked out once per list (finished fights
@@ -376,8 +397,11 @@ void FightList (const session_t *session, view_t *view)
 											  : std::find(view->picks.begin(), view->picks.end(), i) != view->picks.end();
 			char label[96];
 			snprintf(label, sizeof(label), "%s##%d", fight.name.empty() ? "?" : fight.name.c_str(), i);
-			if (FightRow(label, fight, picked, false, totals[i]))
+			mob_casts = false;
+			if (FightRow(label, fight, picked, false, totals[i], &mob_casts))
 				ClickFight(view, i);
+			if (mob_casts)
+				show_mob_casts(i);
 		}
 	}
 	ImGui::EndTable();

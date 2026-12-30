@@ -3,6 +3,11 @@
 Each heading is a release, and matches its tag on GitHub
 (https://github.com/Rizilla-OG/EQ-Linux-Parse/releases).
 
+## v0.2.6 (beta)
+
+- **Interrupts and fizzles**, for everyone: the Casts tab shows them in orange next to each count ("12 3i 1f": 12 started, 3 of those interrupted, 1 more fizzled), and a player's own list has a column for each. The timeline and the replay say "(interrupted)" on a cast that was. Checked cast by cast against EQLogParser on a full raid log.
+- **What a mob cast**: Casts > **Mobs** lists every spell the fight's mobs started, how many were interrupted or fizzled, and when the first and last came. Right-click a fight > **Spells it cast** goes straight there. (`--mob-casts` for screenshots.)
+
 ## v0.2.5 (beta), 2026-12-12
 
 - **Mez breaks**: "A goblin has been awakened by Bob." counts for Bob on the goblin's fight. Hits & deaths shows "Mez broken: Bob 2, Ann 1" (like Feign failed), and a person's damage detail shows "broke mez 2". Saved with the fight.

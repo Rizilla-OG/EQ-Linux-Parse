@@ -15,6 +15,12 @@
 #include <unordered_map>
 #include <vector>
 
+// event_record_t::flags of an EV_CAST record (damage keeps HIT_* bits there)
+enum
+{
+	CASTING_INTERRUPTED = 1 << 0,  // it was interrupted: started, but came to nothing
+};
+
 struct event_record_t
 {
 	time_t when;
@@ -26,7 +32,7 @@ struct event_record_t
 	int32_t full;  // heal before the overheal cut; == amount otherwise
 	uint8_t type;  // event_type_t
 	uint8_t miss;  // miss_kind_t for EV_MISS
-	uint16_t flags;  // HIT_* bits
+	uint16_t flags;  // HIT_* bits; CASTING_* for EV_CAST
 	uint8_t resist;  // resist_type_t a nuke line named (fits in the padding: no bigger)
 };
 

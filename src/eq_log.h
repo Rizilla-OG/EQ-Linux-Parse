@@ -33,6 +33,7 @@ enum event_type_t : uint8_t
 	EV_FEIGN_FAIL,  // "X has fallen to the ground." -- a feign death that failed, source = X; miss 1 = a mob's
 					// mass feign landed ("X falls to the ground and convulses.", Wave of Death): not anyone's fail
 	EV_MEZ_BREAK,  // "A goblin has been awakened by Bob." -- source = Bob (who broke it), target = the mob
+	EV_CAST_FAIL,  // "Bob's Root spell is interrupted." / "Your Root spell fizzles!" -- how (cast_fail_t) in miss
 };
 
 // why you couldn't swing, for EV_ATTACK_FAIL
@@ -82,6 +83,14 @@ enum cast_kind_t : uint8_t
 	CAST_SPELL,  // "begins casting"
 	CAST_SONG,  // "begins singing"
 	CAST_ABILITY,  // "activates": disciplines and abilities
+};
+
+// why a cast came to nothing, for EV_CAST_FAIL. An interrupt follows its "begins casting" line;
+// a fizzle has no such line at all: the cast never started
+enum cast_fail_t : uint8_t
+{
+	CAST_INTERRUPTED,  // "... spell is interrupted."
+	CAST_FIZZLED,  // "... spell fizzles!"
 };
 
 // how a taunt went, in log_event_t::miss

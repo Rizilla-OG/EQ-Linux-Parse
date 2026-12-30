@@ -599,6 +599,11 @@ int main (int argc, char **argv)
 			trigger_editor_open = true;
 			continue;
 		}
+		if (!strcmp(option, "--mob-casts"))
+		{
+			UI_CastsShowMobs();
+			continue;
+		}
 		if (!strcmp(option, "--log-window"))
 		{
 			log_window_open = true;

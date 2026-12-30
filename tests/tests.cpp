@@ -429,6 +429,90 @@ void TestMezBreaks ()
 	Fight_ResetNames();
 }
 
+// eqlp: interrupts mark the cast they stopped, fizzles get a record of their own
+void TestCastFails ()
+{
+	printf("interrupts and fizzles\n");
+	Log_SetPlayer("Tester");
+	log_event_t ev = Parse("Your Abolish Enchantment spell is interrupted.");
+	CHECK_EQ(ev.type, EV_CAST_FAIL);
+	CHECK_EQ(ev.miss, (uint8_t)CAST_INTERRUPTED);
+	CHECK_EQ(ev.source, "Tester");
+	CHECK_EQ(ev.spell, "Abolish Enchantment");
+	ev = Parse("A goblin shaman's Root spell fizzles!");
+	CHECK_EQ(ev.type, EV_CAST_FAIL);
+	CHECK_EQ(ev.miss, (uint8_t)CAST_FIZZLED);
+	CHECK_EQ(ev.source, "a goblin shaman");
+	CHECK_EQ(ev.spell, "Root");
+	CHECK_EQ(Parse("Pellwick's Niv's Harmonic spell is interrupted.").spell, "Niv's Harmonic");
+	CHECK(Parse("Bob says, 'Pellwick's Root spell is interrupted.'").type != EV_CAST_FAIL);
+	CHECK(Parse("Your spell is interrupted.").type != EV_CAST_FAIL);  // no name to go by
+	CHECK(Parse("Your attempt to camp has been interrupted.").type != EV_CAST_FAIL);
+
+	fight_log_t *log = new fight_log_t();
+	Fight_Init(log);
+	auto feed = [&] (const char *body, int second)
+	{
+		std::string line = Line(body, second) + "\n";
+		log_event_t event;
+		Log_ParseLine(line.c_str(), (int)line.size(), &event);
+		Fight_Feed(log, &event);
+	};
+	// how many of this caster's casts of this spell started, were interrupted, fizzled: "3 1 0"
+	auto casts = [&] (const char *caster, const char *spell)
+	{
+		int started = 0, interrupted = 0, fizzled = 0;
+		for (const event_record_t &record : log->records.events)
+		{
+			if (log->records.Name(record.source) != caster || log->records.Name(record.spell) != spell)
+				continue;
+			started += record.type == EV_CAST;
+			interrupted += record.type == EV_CAST && (record.flags & CASTING_INTERRUPTED);
+			fizzled += record.type == EV_CAST_FAIL;
+		}
+		return std::to_string(started) + " " + std::to_string(interrupted) + " " + std::to_string(fizzled);
+	};
+	feed("You punch a goblin shaman for 10 points of damage.", 0);
+	// the newest cast is the one stopped, past somebody else's cast of it
+	feed("Pellwick begins casting Root.", 1);
+	feed("Pellwick begins casting Root.", 5);
+	feed("Tester begins casting Root.", 6);
+	feed("Pellwick's Root spell is interrupted.", 7);
+	CHECK_EQ(casts("Pellwick", "Root"), "2 1 0");
+	CHECK_EQ(casts("Tester", "Root"), "1 0 0");
+	// a repeated notice doesn't spoil the older cast
+	feed("Pellwick's Root spell is interrupted.", 7);
+	CHECK_EQ(casts("Pellwick", "Root"), "2 1 0");
+	// two same-named mobs casting in the same second: one notice each
+	feed("A goblin shaman begins casting Lightning Shock.", 8);
+	feed("A goblin shaman begins casting Lightning Shock.", 8);
+	feed("A goblin shaman's Lightning Shock spell is interrupted.", 9);
+	feed("A goblin shaman's Lightning Shock spell is interrupted.", 9);
+	CHECK_EQ(casts("a goblin shaman", "Lightning Shock"), "2 2 0");
+	// "'s " in the mob's name and in the spell's
+	feed("A sage's servant begins casting Niv's Harmonic.", 10);
+	feed("A sage's servant's Niv's Harmonic spell is interrupted.", 11);
+	CHECK_EQ(casts("a sage's servant", "Niv's Harmonic"), "1 1 0");
+	feed("A sage's servant's Root spell fizzles!", 12);
+	CHECK_EQ(casts("a sage's servant", "Root"), "0 0 1");
+	// a fizzle isn't a cast
+	feed("Your Root spell fizzles!", 13);
+	CHECK_EQ(casts("Tester", "Root"), "1 0 1");
+	// too long ago, or never seen: nothing marked
+	feed("Pellwick begins casting Gate.", 14);
+	feed("Pellwick's Gate spell is interrupted.", 50);
+	feed("Pellwick's Origin spell is interrupted.", 50);
+	CHECK_EQ(casts("Pellwick", "Gate"), "1 0 0");
+	CHECK_EQ(casts("Pellwick", "Origin"), "0 0 0");
+	// a mob without "a": its casts go by its fight's name
+	feed("You punch myconid reaver for 10 points of damage.", 51);
+	feed("Myconid reaver begins casting Spores.", 52);
+	feed("Myconid reaver's Spores spell is interrupted.", 53);
+	CHECK_EQ(casts("myconid reaver", "Spores"), "1 1 0");
+	delete log;
+	Fight_ResetNames();
+}
+
 // melee range coach: "too far" lines, time spent swinging
 void TestMeleeCoach ()
 {
@@ -2492,6 +2576,7 @@ int main (int argc, char **argv)
 	TestHistory();
 	TestSentenceCase();
 	TestMezBreaks();
+	TestCastFails();
 	TestDiscs();
 	TestSample();
 

@@ -593,6 +593,37 @@ static void FoldSentenceCase (fight_log_t *log, std::string *name)
 	}
 }
 
+// eqlp: "Bob's Root spell is interrupted.": marks the cast it stopped, the newest one with that caster and
+// spell. Same-named mobs can cast at once: when the newest is marked already, only another cast from the
+// same second is taken, so a repeated notice never spoils an older cast (EQLogParser's rule).
+static void MarkInterrupted (fight_log_t *log, const std::string &caster, const log_event_t *event)
+{
+	const time_t LONGEST_CAST = 30;
+	// "a sage's servant's Niv's Harmonic": compared whole, so where the name ends doesn't matter
+	const std::string whole = caster + "'s " + event->spell;
+	auto same = [&] (const std::string &name, const std::string &spell)
+	{
+		return whole.size() == name.size() + 3 + spell.size() && whole.compare(0, name.size(), name) == 0 && whole.compare(name.size(), 3, "'s ") == 0 && whole.compare(name.size() + 3, spell.size(), spell) == 0;
+	};
+	std::vector<event_record_t> &events = log->records.events;
+	const event_record_t *newest = nullptr;
+	for (size_t i = events.size(); i-- > 0;)
+	{
+		event_record_t &record = events[i];
+		if (event->when - record.when > LONGEST_CAST || (newest && record.when != newest->when))
+			return;
+		if (record.type != EV_CAST || !same(log->records.Name(record.source), log->records.Name(record.spell)))
+			continue;
+		if (!(record.flags & CASTING_INTERRUPTED))
+		{
+			record.flags |= CASTING_INTERRUPTED;
+			return;
+		}
+		if (!newest)
+			newest = &record;
+	}
+}
+
 static bool (*feign_counts)(const char *name) = nullptr;  // Fight_SetFeignFilter
 
 void Fight_SetFeignFilter (bool (*counts)(const char *name))
@@ -609,7 +640,35 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	if (event->type == EV_CAST)
 	{
 		const fight_t *fight = LastActive(log);
-		Record(log, fight ? fight->serial : 0, event, Fight_OwnerOf(event->source), "");
+		std::string caster = Fight_OwnerOf(event->source);
+		FoldSentenceCase(log, &caster);  // eqlp: a mob's casts go by the same name as its fight
+		Record(log, fight ? fight->serial : 0, event, caster, "");
+		return;
+	}
+
+	// eqlp: an interrupt marks its cast; a fizzle never had one, so it gets a record of its own
+	if (event->type == EV_CAST_FAIL)
+	{
+		std::string caster = Fight_OwnerOf(event->source);
+		FoldSentenceCase(log, &caster);
+		if (event->miss == CAST_INTERRUPTED)
+			MarkInterrupted(log, caster, event);
+		else
+		{
+			// "a sage's servant's Root" came split at the first "'s ": the longest name seen before is the caster
+			log_event_t fizzle = *event;
+			const std::string whole = caster + "'s " + event->spell;
+			for (size_t at = whole.rfind("'s "); at != std::string::npos && at > caster.size(); at = whole.rfind("'s ", at - 1))
+			{
+				if (!log->records.ids.count(whole.substr(0, at)))
+					continue;
+				caster = whole.substr(0, at);
+				snprintf(fizzle.spell, sizeof(fizzle.spell), "%s", whole.c_str() + at + 3);
+				break;
+			}
+			const fight_t *fight = LastActive(log);
+			Record(log, fight ? fight->serial : 0, &fizzle, caster, "");
+		}
 		return;
 	}
 
