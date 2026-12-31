@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include "charm.h"
 #include "eq_log.h"
 #include "records.h"
 
@@ -179,7 +180,7 @@ name_kind_t Fight_NameFix (const std::string &name);
 const std::unordered_map<std::string, name_kind_t> &Fight_NameFixes ();
 int Fight_NamesVersion ();  // goes up when a name changes sides, or becomes a pet: shown fights fold again
 
-// "Quorra`s warder" -> "Quorra" (pet damage goes to the owner); else name
+// "Quorra`s warder", "Fennick`s charmed velium hunter" -> the player (pet damage goes to the owner); else name
 std::string Fight_OwnerOf (const char *name);
 
 // a name EQ could have made for a summoned pet ("Kebaner", "Gartik"): such a name
@@ -202,6 +203,7 @@ struct fight_log_t
 	bool pets_changed = false;  // a pet was added or got a new owner since pets.txt was saved
 	bool reading_old = false;  // the backlog: old lines add pets, never change a known owner
 	record_store_t records;  // every event, for the detail views
+	charm_watch_t charms;  // charmed mobs fight for whoever charmed them
 	uint32_t next_serial = 1;
 	// eqlp: failed feigns counted in the last few seconds (fight serial, who, when), taken back if a mob's
 	// mass feign (Wave of Death) shows up around them; and when the last mass feign landed
@@ -251,7 +253,8 @@ std::string Fight_DoerRow (const fight_t &folded, const pet_map_t &pets, const s
 // eqlp: the fight with its players added up into rows named by row_of (their raid group); NPCs are left out
 fight_t Fight_FoldInto (const fight_t &fight, const std::function<std::string(const std::string &player)> &row_of);
 
-// pets.txt: one "pet owner" pair a line. Load merges into `pets`.
+// pets.txt: one "pet owner" pair a line. Load merges into `pets`, but leaves out mobs that were charmed once
+// (older versions saved those too; they stay in the file).
 bool Fight_LoadPets (pet_map_t *pets, const char *path);
 // takes names fixed as players or mobs out of the pets (pets.txt itself keeps every entry)
 void Fight_DropFixedPets (pet_map_t *pets);

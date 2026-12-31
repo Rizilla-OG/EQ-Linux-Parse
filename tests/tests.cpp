@@ -1084,6 +1084,143 @@ void TestFights ()
 	delete s;
 }
 
+// charmed mobs fight for whoever charmed them (src/charm.h)
+void TestCharm (const std::string &dir)
+{
+	printf("charmed mobs\n");
+	spell_db_t db;
+	auto spell = [&db] (const char *name, bool charm, int seconds, const char *land)
+	{
+		spell_info_t info;
+		info.name = name;
+		info.charm = charm;
+		info.seconds = seconds;
+		info.cast_ms = 4000;
+		info.land_other = land;
+		db.spells.push_back(info);
+	};
+	spell("Test Charm", true, 60, " has been charmed.");
+	spell("Test Lull", false, 60, " has been charmed.");  // says the same
+	spell("Test Nuke", false, 0, " burns.");
+	Charm_SetSpells(db);
+	Fight_ResetNames();
+	fight_log_t log;
+	Fight_Init(&log);
+	auto say = [&log] (const std::string &body, int second, int minute = 0)
+	{
+		const std::string line = Line(body.c_str(), second, minute);
+		log_event_t event;
+		CHECK(Log_ParseLine(line.c_str(), (int)line.size(), &event));
+		Charm_Line(&log.charms, body, event);
+		Fight_Feed(&log, &event);
+	};
+	auto damage = [&log] (const char *mob, const char *who)
+	{
+		int64_t sum = 0;
+		for (const std::vector<fight_t> *list : { &log.done, &log.open })
+		{
+			for (const fight_t &raw : *list)
+			{
+				const fight_t fight = Fight_FoldPets(raw, log.pets);
+				auto person = fight.people.find(who);
+				if (fight.name == mob && person != fight.people.end())
+					sum += fight_t::DamageOut(person->second);
+			}
+		}
+		return (int)sum;
+	};
+	// mobs fighting mobs is nobody's business
+	say("A cave bat bites a snow orc for 10 points of damage.", 0);
+	CHECK(log.open.empty());
+	say("Pellwick begins casting Test Charm.", 1);
+	say("a cave bat has been charmed.", 5);
+	CHECK(Charm_Owner(log.charms, "A cave bat", log.charms.held["a cave bat"].until) != nullptr);
+	say("A cave bat bites a snow orc for 100 points of damage.", 6);
+	say("A cave bat tries to bite a snow orc, but misses!", 7);
+	say("A snow orc hits a cave bat for 30 points of damage.", 7);
+	say("Pellwick hits a snow orc for 5 points of damage.", 8);
+	say("Fennick healed a cave bat for 25 hit points by Test Heal.", 8);
+	CHECK_EQ((int)log.open.size(), 1);
+	CHECK_EQ(damage("a snow orc", "Pellwick"), 105);
+	CHECK(!log.open[0].people.at("Pellwick`s charmed cave bat").is_npc);  // before folding too: the fight list counts it
+	const fight_t orc = Fight_FoldPets(log.open[0], log.pets);
+	auto bat = orc.people.find("Pellwick`s charmed cave bat");  // what it took stays its own, on our side
+	CHECK(bat != orc.people.end() && !bat->second.is_npc && bat->second.taken_melee == 30 && bat->second.heal_in == 25);
+	CHECK(orc.people.count("Fennick") && orc.people.at("Fennick").heal_out == 25);
+	// another bat bites the raid, and gets hit: that one is a mob, the charmed one still isn't
+	say("A cave bat bites Brakka for 7 points of damage.", 9);
+	say("Brakka slashes a cave bat for 50 points of damage.", 9);
+	say("A cave bat has been slain by Brakka!", 10);
+	say("A cave bat bites a snow orc for 1 point of damage.", 11);
+	CHECK_EQ(damage("a snow orc", "Pellwick"), 106);
+	CHECK_EQ(damage("a cave bat", "Brakka"), 50);
+	CHECK_EQ(damage("a cave bat", "a cave bat"), 7);
+	// two people's casts fit: nobody's. An interrupted one doesn't count
+	say("Quill begins casting Test Charm.", 20);
+	say("Brakka begins casting Test Lull.", 21);
+	say("a rat has been charmed.", 24);
+	CHECK(!Charm_Owner(log.charms, "a rat", 0));
+	say("Quill begins casting Test Charm.", 30);
+	say("Brakka begins casting Test Lull.", 31);
+	say("Brakka's Test Lull spell is interrupted.", 32);
+	say("a rat has been charmed.", 34);
+	const std::string *owner = Charm_Owner(log.charms, "a rat", 0);
+	CHECK(owner && *owner == "Quill");
+	say("Quill begins casting Test Lull.", 40);  // not a charm
+	say("a snake has been charmed.", 44);
+	say("a mole has been charmed.", 45);  // no cast at all
+	CHECK(!Charm_Owner(log.charms, "a snake", 0) && !Charm_Owner(log.charms, "a mole", 0));
+	// one each: the next charm lets the last one go. So does its end, their death, and zoning
+	say("Quill begins casting Test Charm.", 50);
+	say("a snake has been charmed.", 54);
+	CHECK(Charm_Owner(log.charms, "a snake", 0) && !Charm_Owner(log.charms, "a rat", 0));
+	say("A cave bat bites a snow orc for 1000 points of damage.", 30, 1);  // 85 s after a 60 s charm
+	CHECK_EQ(damage("a snow orc", "Pellwick"), 106);
+	say("Quill has been slain by a snow orc!", 31, 1);
+	CHECK(!Charm_Owner(log.charms, "a snake", 0));
+	say("You begin casting Test Charm.", 40, 1);
+	say("a rat has been charmed.", 44, 1);
+	CHECK(Charm_Owner(log.charms, "a rat", 0) != nullptr);
+	say("Your Test Charm spell has worn off of a rat.", 50, 1);
+	CHECK(!Charm_Owner(log.charms, "a rat", 0));
+	say("You begin casting Test Charm.", 0, 2);
+	say("a rat has been charmed.", 4, 2);
+	say("You have entered an area where levitation effects do not function.", 5, 2);
+	CHECK(Charm_Owner(log.charms, "a rat", 0) != nullptr);
+	say("You have entered Test Woods.", 6, 2);
+	CHECK(log.charms.held.empty());
+	// a mob can charm one of us
+	say("Quill begins casting Test Charm.", 10, 2);
+	say("Brakka has been charmed.", 14, 2);
+	CHECK(log.charms.held.empty());
+	// a charmed mob names its leader: for a while, never as a pet. A mob's own pet isn't anyone's either
+	say("A cave bat says, 'My leader is Pellwick.'", 20, 2);
+	say("Gobaner says, 'My leader is Big Boss.'", 20, 2);
+	owner = Charm_Owner(log.charms, "a cave bat", 0);
+	CHECK(owner && *owner == "Pellwick");
+	CHECK(log.pets.empty() && !log.pets_changed);
+	// older versions saved them as pets: left out, but kept in the file
+	const std::string path = dir + "/charmed_pets.txt";
+	FILE *file = fopen(path.c_str(), "w");
+	CHECK(file != nullptr);
+	if (file)
+	{
+		fputs("A cave bat Pellwick\nGobaner Quill\nQuill`s warder Quill\n", file);
+		fclose(file);
+	}
+	pet_map_t pets;
+	CHECK(Fight_LoadPets(&pets, path.c_str()));
+	CHECK(pets.size() == 2 && !pets.count("A cave bat"));
+	CHECK(Fight_SavePets(pets, path.c_str()));
+	char line[64] = "";
+	file = fopen(path.c_str(), "r");
+	CHECK(file && fgets(line, sizeof(line), file) && !strcmp(line, "A cave bat Pellwick\n"));
+	if (file)
+		fclose(file);
+	Charm_SetSpells(spell_db_t());
+	Fight_ResetNames();
+}
+
 // fights put together into pulls (src/pulls.h)
 void TestPulls ()
 {
@@ -3078,6 +3215,7 @@ int main (int argc, char **argv)
 	TestSeconds();
 	TestNames(dir);
 	TestPulls();
+	TestCharm(dir);
 	TestSample();
 
 	std::string cleanup = std::string("rm -r -- '") + dir + "'";

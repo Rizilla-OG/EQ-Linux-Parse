@@ -41,7 +41,7 @@ trigger packs your guild already shares, so you don't have to start over.
 - Pets' damage counts for their owners, while the hits a pet takes and its deaths stay on
   its own row. Warders are known by name, and any other pet is picked up the first time its
   owner does `/pet who leader`. It's remembered for good after that. Until then a summoned
-  pet shows as "Name (pet)", not as a player.
+  pet shows as "Name (pet)", not as a player. A charmed mob counts for whoever charmed it.
 - Classes are worked out from the spells people cast (and songs, backstabs, `/who`...),
   then shown as colors and tags. Set **Class tags** to **Icons** (Settings > General, or the
   Overlay menu) and EverQuest's own class picture sits beside the tag: still in the main

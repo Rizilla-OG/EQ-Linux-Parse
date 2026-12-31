@@ -77,7 +77,7 @@ void UI_NameFixItems (const fight_t &fight, const std::string &row)
 		std::set<std::string> players;
 		for (const auto &[other, person] : fight.people)
 		{
-			if (!person.is_npc && other != name && WithoutMark(other) == other && !pets.count(other))
+			if (!person.is_npc && other != name && Fight_IsPlayerName(other.c_str()) && !pets.count(other))  // not "Quorra`s warder"
 				players.insert(other);
 		}
 		std::string picked;

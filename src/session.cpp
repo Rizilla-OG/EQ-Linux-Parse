@@ -34,6 +34,8 @@ void FeedLine (session_t *session, const char *line, int len)
 
 	session->lines++;
 	session->last_log_time = event.when;
+	if (len > 27)
+		Charm_Line(&session->log.charms, Body(line, len), event);
 	if (Session_MineToCount(session, event))
 		Fight_Feed(&session->log, &event);
 }

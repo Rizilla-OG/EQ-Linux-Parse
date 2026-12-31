@@ -38,6 +38,22 @@ void TrimEnd (char *s)
 		s[--len] = 0;
 }
 
+constexpr int CHARM_EFFECT = 22;
+
+// does the last field ("1|22|16|0|100|51$2|10|...") have this effect? tail = the line from some field on
+bool HasEffect (const char *tail, int effect)
+{
+	const char *slot = strrchr(tail, '^');
+	while (slot)
+	{
+		slot = strchr(slot + 1, '|');  // past the slot's number
+		if (slot && atoi(slot + 1) == effect)
+			return true;
+		slot = slot ? strchr(slot, '$') : nullptr;
+	}
+	return false;
+}
+
 // duration in seconds from formula and its tick cap. Formula 50 and up
 // (and 3600 / 3800 style specials) last until removed.
 int Seconds (int formula, int ticks)
@@ -91,6 +107,8 @@ bool Spells_Load (spell_db_t *db, const std::string &eq_dir)
 		spell.self_only = atoi(field[30]) == 6;
 		spell.resist = (uint8_t)std::min(std::max(atoi(field[29]) + 1, 1), 10);  // resist_type_t
 		spell.recast_ms = atoi(field[10]);
+		spell.cast_ms = atoi(field[8]);
+		spell.charm = HasEffect(field[51], CHARM_EFFECT);
 		spell.class_mask = mask;
 		index_of[spell.id] = (int)db->spells.size();
 		db->spells.push_back(std::move(spell));

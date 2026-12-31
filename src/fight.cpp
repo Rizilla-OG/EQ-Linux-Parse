@@ -51,7 +51,8 @@ void MarkActive (combatant_t &person, time_t when)
 combatant_t &Person (fight_t &fight, const std::string &name)
 {
 	combatant_t &person = fight.people[name];
-	person.is_npc = !Fight_IsPlayerName(name.c_str());
+	// a warder or a charmed mob is on its owner's side
+	person.is_npc = !Fight_IsPlayerName(name.c_str()) && !Fight_IsPlayerName(Fight_OwnerOf(name.c_str()).c_str());
 	return person;
 }
 
@@ -413,7 +414,7 @@ fight_t Fight_FoldPets (const fight_t &fight, const pet_map_t &pets)
 	return out;
 }
 
-bool Fight_LoadPets (pet_map_t *pets, const char *path)
+static bool ReadPets (pet_map_t *pets, const char *path)
 {
 	FILE *file = fopen(path, "r");
 	if (!file)
@@ -436,13 +437,26 @@ bool Fight_LoadPets (pet_map_t *pets, const char *path)
 	return true;
 }
 
+bool Fight_LoadPets (pet_map_t *pets, const char *path)
+{
+	pet_map_t all;
+	if (!ReadPets(&all, path))
+		return false;
+	for (auto &[pet, owner] : all)
+	{
+		if (!Charm_IsMobName(pet))
+			(*pets)[pet] = owner;
+	}
+	return true;
+}
+
 bool Fight_SavePets (const pet_map_t &pets, const char *path)
 {
 	// pet names never change, so the file only ever grows. Merge with what
 	// is on disk (another run may have added some), sort for a stable file,
 	// and write to a temp file first so a crash can't leave it half written.
 	pet_map_t all;
-	Fight_LoadPets(&all, path);
+	ReadPets(&all, path);
 	for (auto &[pet, owner] : pets)
 		all[pet] = owner;
 
@@ -615,6 +629,7 @@ std::string Fight_OwnerOf (const char *name)
 	bool pet = false;
 	for (const char *kind : { "pet", "ward", "warder", "familiar", "mount" })
 		pet |= !strcmp(tick + 3, kind);
+	pet |= !strncmp(tick + 3, "charmed ", 8);  // our own name for them, see charm.h
 	std::string owner(name, tick - name);
 	return pet && Fight_IsPlayerName(owner.c_str()) ? owner : std::string(name);
 }
@@ -627,6 +642,7 @@ void Fight_Init (fight_log_t *log)
 	log->open.clear();
 	log->last_active = -1;
 	log->lowercase_mobs.clear();
+	log->charms = charm_watch_t();
 }
 
 void Fight_Tick (fight_log_t *log, time_t now, bool force)
@@ -734,6 +750,31 @@ void Fight_SetFeignFilter (bool (*counts)(const char *name))
 	feign_counts = counts;
 }
 
+// eqlp: a charmed mob goes by its charmer's row ("Fennick`s charmed velium hunter") while it fights other mobs,
+// which mobs don't do on their own. The same name hitting one of us, or hit by one of us, is another mob of
+// that name, or its charm broke: that one stays a mob
+static void NameCharmed (const fight_log_t *log, const log_event_t *event, std::string *source, std::string *target)
+{
+	const bool blow = IsDamage(event->type) || event->type == EV_MISS;
+	if ((!blow && event->type != EV_HEAL) || source->empty() || target->empty() || *source == *target)
+		return;
+	auto ours = [] (const std::string &name)
+	{ return Fight_IsPlayerName(Fight_OwnerOf(name.c_str()).c_str()); };
+	const bool source_ours = ours(*source), target_ours = ours(*target);
+	if (blow && !source_ours && !target_ours)
+	{
+		if (const std::string *owner = Charm_Owner(log->charms, *source, event->when))
+			*source = Charm_RowName(*owner, *source);
+		else if (const std::string *held_by = Charm_Owner(log->charms, *target, event->when))
+			*target = Charm_RowName(*held_by, *target);
+	}
+	else if (event->type == EV_HEAL && source_ours && !target_ours)
+	{
+		if (const std::string *owner = Charm_Owner(log->charms, *target, event->when))
+			*target = Charm_RowName(*owner, *target);
+	}
+}
+
 void Fight_Feed (fight_log_t *log, const log_event_t *event)
 {
 	if (event->type == EV_NONE)
@@ -796,6 +837,9 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 		const name_kind_t fix = Fight_NameFix(event->source);
 		if (fix == NAME_PLAYER || fix == NAME_MOB)
 			return;
+		// eqlp: a charmed mob has a leader for a while, not for good (Charm_Line keeps it); a mob's own pet isn't ours
+		if (Charm_IsMobName(event->source) || Charm_IsMobName(event->target))
+			return;
 		// old lines (the backlog) may name an owner from before a rename;
 		// pets.txt, written while playing, knows better
 		bool known = log->pets.count(event->source) > 0;
@@ -825,6 +869,8 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	std::string target = event->target;
 	FoldSentenceCase(log, &source);
 	FoldSentenceCase(log, &target);
+	if (!log->charms.held.empty())
+		NameCharmed(log, event, &source, &target);
 	std::string source_side = Fight_OwnerOf(source.c_str());
 	std::string target_side = Fight_OwnerOf(target.c_str());
 
