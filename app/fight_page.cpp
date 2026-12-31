@@ -35,6 +35,9 @@ bool FightPage_Write (const session_t *session, const view_t *view, const std::s
 		if (!person.is_npc && Class_Of(name) >= 0)
 			input.tags[name] = Class_Short(Class_Of(name));
 	}
+	if (view->group_count >= 2)
+		input.groups = view->groups;
+	input.by_group = cfg.raid_groups;
 	return FightReport_ExportHtml(input, path, error);
 }
 

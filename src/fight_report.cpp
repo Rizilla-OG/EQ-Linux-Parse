@@ -101,7 +101,8 @@ struct players_t
 		for (const std::string &name : names)
 		{
 			auto tag = input.tags.find(name);
-			list.items.push_back(Json_Array({ Json_Text(name), Json_Text(tag == input.tags.end() ? "" : tag->second) }));
+			auto group = input.groups.find(name);
+			list.items.push_back(Json_Array({ Json_Text(name), Json_Text(tag == input.tags.end() ? "" : tag->second), Json_Number(group == input.groups.end() ? 0 : group->second) }));
 		}
 		return list;
 	}
@@ -378,7 +379,7 @@ h2{font-size:15px;margin:18px 0 6px;color:var(--strong)}
 .bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
 .tab{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px}
-.tab[aria-selected=true]{background:var(--on);border-color:var(--on);color:var(--onText)}
+.tab[aria-selected=true],.tab[aria-pressed=true]{background:var(--on);border-color:var(--on);color:var(--onText)}
 input{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin-left:auto;width:230px;max-width:100%}
 :focus-visible{outline:2px solid var(--s1);outline-offset:1px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-bottom:12px}
@@ -452,7 +453,7 @@ const char *const PAGE_BOTTOM = R"PAGE(</script>
 	// A table you can sort by any column; `detail` fills the row that opens under a name.
 	// columns: { head, value: what it sorts by, text: what it shows, left, cls, tip }. The first is the name.
 	function table(parent, options) {
-		var columns = options.columns, by = options.sort || 0, down = by > 0 && !options.oldest, opened = [];
+		var columns = options.columns, by = options.sort || 0, down = by > 0 && !options.oldest, opened = options.opened || [];
 		var box = add(parent, 'div', null, 'scroll'), grid = add(box, 'table');
 		var headRow = add(add(grid, 'thead'), 'tr'), body = add(grid, 'tbody');
 		var heads = columns.map(function (column, i) {
@@ -485,7 +486,7 @@ const char *const PAGE_BOTTOM = R"PAGE(</script>
 					if (options.tag) add(label, 'span', options.tag(row), 'tag');
 					label.appendChild(document.createTextNode(column.text ? column.text(row) : column.value(row)));
 					if (!options.detail) return;
-					var open = opened.indexOf(row) >= 0;
+					var open = opened.indexOf(row) >= 0 || !!(options.showFound && wanted);
 					label.setAttribute('aria-expanded', open);
 					label.onclick = function () { if (open) opened.splice(opened.indexOf(row), 1); else opened.push(row); fill(); };
 					if (open) {
@@ -499,7 +500,7 @@ const char *const PAGE_BOTTOM = R"PAGE(</script>
 			if (!rows.length) { var none = add(add(body, 'tr'), 'td', options.rows.length ? 'Nothing matches the search.' : options.empty, 'left dim'); none.colSpan = columns.length; }
 		}
 		fill();
-		refill.push(fill);
+		if (!options.opened) refill.push(fill);  // one inside another is drawn again with it
 	}
 	var refill = [];  // the shown tables, drawn again when the search changes
 	var redraw = [];  // the shown charts, drawn again when the window's width changes
@@ -601,13 +602,41 @@ const char *const PAGE_BOTTOM = R"PAGE(</script>
 	}
 
 	// ---- the tabs
-	function people(rows, more) {  // what every table of players shares
-		more.rows = rows;
-		more.tag = function (row) { return data.players[row.p][1]; };
-		more.you = function (row) { return player(row.p) === data.you; };
-		more.words = more.words || function (row) { return player(row.p) + ' ' + data.players[row.p][1] + ' ' + row.by.map(function (b) { return b[0]; }).join(' '); };
-		more.columns.unshift({ head: 'Player', value: function (row) { return player(row.p); } });
-		return more;
+	var grouped = data.byGroup && !!data.groups;
+	// the table of players, or one row per raid group that opens to its players. make: a tab's own columns and the rest
+	function people(view, kind, make) {
+		var box = add(view, 'div', null, 'panel');
+		function players(rows) {
+			var more = make();
+			more.rows = rows;
+			more.tag = function (row) { return data.players[row.p][1]; };
+			more.you = function (row) { return player(row.p) === data.you; };
+			more.words = function (row) { return player(row.p) + ' ' + data.players[row.p][1] + ' ' + row.by.map(function (b) { return typeof b[1] === 'string' ? b[0] + ' ' + b[1] : b[0]; }).join(' '); };
+			more.columns.unshift({ head: 'Player', value: function (row) { return player(row.p); } });
+			return more;
+		}
+		if (data.groups) {
+			var button = add(add(box, 'div', null, 'bar'), 'button', 'By raid group', 'tab');
+			button.setAttribute('aria-pressed', grouped);
+			button.onclick = function () { grouped = !grouped; open(); };
+		}
+		if (!grouped) { table(box, players(data[kind])); return; }
+
+		function inGroup(group) { return data[kind].filter(function (row) { return data.players[row.p][2] === group.p; }); }
+		var groups = make(), words = players([]).words;
+		groups.rows = data.groups[kind];
+		groups.you = function (group) { return inGroup(group).some(function (row) { return player(row.p) === data.you; }); };
+		groups.words = function (group) { return inGroup(group).map(words).join(' '); };
+		groups.detail = function (group, cell) {
+			var inside = players(inGroup(group));
+			inside.opened = group.opened = group.opened || [];
+			table(cell, inside);
+		};
+		groups.columns.unshift({ head: 'Raid group', value: function (group) { return group.p || 1000; }, text: function (group) { return group.p ? 'Group ' + group.p : 'No group'; } },
+			{ head: 'Players', value: function (group) { return inGroup(group).length; } });
+		groups.showFound = true;  // a search opens the groups it finds someone in
+		groups.sort++;  // one more column in front
+		table(box, groups);
 	}
 	function abilities(row, cell) {
 		plain(cell, ['<Ability', 'Total', '%', 'Hits', 'Average', 'Biggest', 'Crit %'], row.by.map(function (b) {
@@ -623,7 +652,7 @@ const char *const PAGE_BOTTOM = R"PAGE(</script>
 	function damage(view) {
 		var all = sum(data.damage, function (row) { return row.total; });
 		charts(view, data.damageChart, 'Raid DPS', 'The five biggest, DPS');
-		table(add(view, 'div', null, 'panel'), people(data.damage, { sort: 1, share: function (row) { return row.total; }, detail: abilities, empty: 'Nobody did damage in this fight.', columns: [
+		people(view, 'damage', function () { return { sort: 1, share: function (row) { return row.total; }, detail: abilities, empty: 'Nobody did damage in this fight.', columns: [
 			{ head: 'Damage', value: function (r) { return r.total; }, text: function (r) { return short(r.total); } },
 			{ head: 'DPS', tip: 'Over their own damage time', value: function (r) { return r.total / r.own; }, text: function (r) { return short(r.total / r.own); } },
 			{ head: 'SDPS', tip: 'Over the whole fight', value: function (r) { return r.total / data.seconds; }, text: function (r) { return short(r.total / data.seconds); } },
@@ -633,27 +662,27 @@ const char *const PAGE_BOTTOM = R"PAGE(</script>
 			{ head: 'Crit %', value: function (r) { return r.crits / Math.max(1, r.hits); }, text: function (r) { return percent(r.crits, r.hits); } },
 			{ head: 'Missed', tip: 'Their swings that missed or were avoided', value: function (r) { return r.missed; }, text: function (r) { return r.missed || ''; } },
 			{ head: 'Biggest hit', value: function (r) { return r.max; }, text: function (r) { return short(r.max) + (r.maxWith ? '  ' + r.maxWith : ''); } },
-			{ head: 'Special', tip: 'Harm Touch, Mana Burn, Life Burn', left: true, value: function (r) { return r.specials; } }] }));
+			{ head: 'Special', tip: 'Harm Touch, Mana Burn, Life Burn', left: true, value: function (r) { return r.specials; } }] }; });
 	}
 	function healing(view) {
 		var all = sum(data.healing, function (row) { return row.total; });
 		charts(view, data.healingChart, 'Raid healing per second', 'The five biggest healers, per second');
-		table(add(view, 'div', null, 'panel'), people(data.healing, { sort: 1, share: function (row) { return row.total; }, detail: abilities, empty: 'Nobody healed in this fight.', columns: [
+		people(view, 'healing', function () { return { sort: 1, share: function (row) { return row.total; }, detail: abilities, empty: 'Nobody healed in this fight.', columns: [
 			{ head: 'Healed', value: function (r) { return r.total; }, text: function (r) { return short(r.total); } },
 			{ head: 'HPS', value: function (r) { return r.total / data.seconds; }, text: function (r) { return short(r.total / data.seconds); } },
 			{ head: '%', value: function (r) { return r.total; }, text: function (r) { return percent(r.total, all); } },
 			bestSecond('Best second', 'The most they healed inside one second'), busy(),
 			{ head: 'Overheal', value: function (r) { return r.over; }, text: function (r) { return blank(r.over); } },
-			{ head: 'Overheal %', value: function (r) { return r.over / Math.max(1, r.over + r.total); }, text: function (r) { return percent(r.over, r.over + r.total); } }] }));
+			{ head: 'Overheal %', value: function (r) { return r.over / Math.max(1, r.over + r.total); }, text: function (r) { return percent(r.over, r.over + r.total); } }] }; });
 	}
 	function tanking(view) {
 		charts(view, data.tankingChart, 'Damage taken by the raid, per second', 'The five hit hardest, damage taken per second');
 		function taken(r) { return r.melee + r.spell; }
-		table(add(view, 'div', null, 'panel'), people(data.tanking, { sort: 1, share: taken, empty: 'Nobody was hit in this fight.', detail: function (row, cell) {
+		people(view, 'tanking', function () { return { sort: 1, share: taken, empty: 'Nobody was hit in this fight.', detail: function (row, cell) {
 			plain(cell, ['<From', '<Attack', 'Total', '%', 'Hits', 'Average', 'Biggest'], row.by.map(function (b) {
 				return [b[0], b[1], short(b[2]), percent(b[2], taken(row)), b[3], short(b[2] / Math.max(1, b[3])), short(b[4])];
 			}));
-		}, words: function (row) { return player(row.p) + ' ' + data.players[row.p][1] + ' ' + row.by.map(function (b) { return b[0] + ' ' + b[1]; }).join(' '); }, columns: [
+		}, columns: [
 			{ head: 'Taken', value: taken, text: function (r) { return short(taken(r)); } },
 			bestSecond('Worst second', 'The most damage they took inside one second'),
 			{ head: 'Melee', value: function (r) { return r.melee; }, text: function (r) { return blank(r.melee); } },
@@ -661,7 +690,7 @@ const char *const PAGE_BOTTOM = R"PAGE(</script>
 			{ head: 'Melee hits', value: function (r) { return r.hits; }, text: function (r) { return r.hits || ''; } },
 			{ head: 'Avoided', tip: 'Swings that missed, or were parried, dodged, riposted or blocked', value: function (r) { return r.avoided / Math.max(1, r.swings); }, text: function (r) { return percent(r.avoided, r.swings); } },
 			{ head: 'Healed for', value: function (r) { return r.healed; }, text: function (r) { return blank(r.healed); } },
-			{ head: 'Deaths', value: function (r) { return r.deaths; }, text: function (r) { return r.deaths || ''; }, cls: 'bad' }] }));
+			{ head: 'Deaths', value: function (r) { return r.deaths; }, text: function (r) { return r.deaths || ''; }, cls: 'bad' }] }; });
 	}
 	function casts(view) {
 		function count(head, i, cls, tip) { return { head: head, tip: tip, cls: cls, value: function (r) { return r[i]; }, text: function (r) { return r[i] || (i === 1 ? '0' : ''); } }; }
@@ -751,18 +780,19 @@ const char *const PAGE_BOTTOM = R"PAGE(</script>
 )PAGE";
 }
 
-std::string FightReport_Data (const fight_report_input_t &input)
+namespace
 {
-	spans_t spans = Fight_Spans(input.parts);
-	if (spans.empty())
-		spans.push_back({ input.fight->start, input.fight->end });
-	fight_t fight = *input.fight;  // a copy: best seconds and busy times go in
-	Seconds_Measure(*input.store, *input.pets, spans, fight, [] (const std::string &player)
-		{ return player; }, &fight);
-	from_records_t records;
-	ReadRecords(input, spans, &records);
-	players_t players(input);
+// the three tables' rows
+struct tables_t
+{
+	json_t damage = Json_Array(), healing = Json_Array(), tanking = Json_Array();
+};
 
+// a row for every player in `fight` (or raid group, when it's folded by group). who: what a row says it is ("p");
+// made_of: where the attacks they took are, null = leave out what the totals are made of
+tables_t Tables (const fight_t &fight, const spans_t &spans, const std::function<json_t(const std::string &name)> &who, from_records_t *made_of)
+{
+	tables_t out;
 	// by name, so the same fight always writes the same page
 	std::map<std::string, const combatant_t *> ours;
 	for (const auto &[name, person] : fight.people)
@@ -770,7 +800,6 @@ std::string FightReport_Data (const fight_report_input_t &input)
 		if (!person.is_npc)
 			ours[name] = &person;
 	}
-	json_t damage = Json_Array(), healing = Json_Array(), tanking = Json_Array();
 	for (const auto &[name, person] : ours)
 	{
 		const int64_t dealt = fight_t::DamageOut(*person);
@@ -786,19 +815,19 @@ std::string FightReport_Data (const fight_report_input_t &input)
 			for (const auto &[key, stats] : person->damage_by)
 				hits += stats.count;
 			const int own_seconds = Fight_DamageSeconds(*person);
-			damage.items.push_back(Json_Object({ { "p", players.Id(name) }, { "total", Json_Number((double)dealt) },
+			out.damage.items.push_back(Json_Object({ { "p", who(name) }, { "total", Json_Number((double)dealt) },
 				{ "best", Json_Number((double)person->best_damage.amount) }, { "bestAt", Json_Number(NearestSecond(spans, person->best_damage.at)) },
 				{ "busy", Json_Number(person->busy_damage) },
 				{ "own", Json_Number(own_seconds > 0 ? own_seconds : fight.Seconds()) }, { "hits", Json_Number(hits) },
 				{ "crits", Json_Number(person->crits) }, { "missed", Json_Number(person->swings_missed) },
 				{ "max", Json_Number(person->max_hit) }, { "maxWith", Json_Text(person->max_hit_with) },
-				{ "specials", Json_Text(specials) }, { "by", Abilities(person->damage_by, true) } }));
+				{ "specials", Json_Text(specials) }, { "by", made_of ? Abilities(person->damage_by, true) : Json_Array() } }));
 		}
 		if (person->heal_out > 0 || person->overheal_out > 0)
-			healing.items.push_back(Json_Object({ { "p", players.Id(name) }, { "total", Json_Number((double)person->heal_out) },
+			out.healing.items.push_back(Json_Object({ { "p", who(name) }, { "total", Json_Number((double)person->heal_out) },
 				{ "best", Json_Number((double)person->best_healing.amount) }, { "bestAt", Json_Number(NearestSecond(spans, person->best_healing.at)) },
 				{ "busy", Json_Number(person->busy_healing) },
-				{ "over", Json_Number((double)person->overheal_out) }, { "by", Abilities(person->heals_by, false) } }));
+				{ "over", Json_Number((double)person->overheal_out) }, { "by", made_of ? Abilities(person->heals_by, false) : Json_Array() } }));
 		if (person->taken_melee + person->taken_spell > 0)
 		{
 			// as in the meter: a rune taking the blow (or INVULNERABLE) isn't avoidance, the hit landed
@@ -806,18 +835,55 @@ std::string FightReport_Data (const fight_report_input_t &input)
 			for (int kind = 0; kind < MISS_INVULN; kind++)
 				avoided += person->avoided[kind];
 			const int swings = avoided + person->hits_taken + person->avoided[MISS_INVULN] + person->avoided[MISS_ABSORB];
-			std::vector<std::pair<std::pair<std::string, std::string>, from_records_t::hits_t>> attacks(records.taken[name].begin(), records.taken[name].end());
+			std::vector<std::pair<std::pair<std::string, std::string>, from_records_t::hits_t>> attacks;
+			if (made_of)
+			{
+				const auto &taken = made_of->taken[name];
+				attacks.assign(taken.begin(), taken.end());
+			}
 			std::stable_sort(attacks.begin(), attacks.end(), [] (const auto &a, const auto &b)
 				{ return a.second.total > b.second.total; });
 			json_t by = Json_Array();
 			for (const auto &[what, hits] : attacks)
 				by.items.push_back(Json_Array({ Json_Text(what.first), Json_Text(what.second), Json_Number((double)hits.total), Json_Number(hits.count), Json_Number(hits.max) }));
-			tanking.items.push_back(Json_Object({ { "p", players.Id(name) }, { "best", Json_Number((double)person->worst_taken.amount) },
+			out.tanking.items.push_back(Json_Object({ { "p", who(name) }, { "best", Json_Number((double)person->worst_taken.amount) },
 				{ "bestAt", Json_Number(NearestSecond(spans, person->worst_taken.at)) }, { "melee", Json_Number((double)person->taken_melee) },
 				{ "spell", Json_Number((double)person->taken_spell) }, { "hits", Json_Number(person->hits_taken) },
 				{ "avoided", Json_Number(avoided) }, { "swings", Json_Number(swings) }, { "healed", Json_Number((double)person->heal_in) },
 				{ "deaths", Json_Number(person->deaths) }, { "by", by } }));
 		}
+	}
+	return out;
+}
+}
+
+std::string FightReport_Data (const fight_report_input_t &input)
+{
+	spans_t spans = Fight_Spans(input.parts);
+	if (spans.empty())
+		spans.push_back({ input.fight->start, input.fight->end });
+	fight_t fight = *input.fight;  // a copy: best seconds and busy times go in
+	Seconds_Measure(*input.store, *input.pets, spans, fight, [] (const std::string &player)
+		{ return player; }, &fight);
+	from_records_t records;
+	ReadRecords(input, spans, &records);
+	players_t players(input);
+
+	const tables_t tables = Tables(fight, spans, [&players] (const std::string &name)
+		{ return players.Id(name); }, &records);
+	json_t groups;  // null = not known
+	if (!input.groups.empty())
+	{
+		// the same rows added up by raid group: best second and busy time are theirs together
+		fight_t by_group = RaidGroups_Fold(fight, input.groups);
+		Seconds_Measure(*input.store, *input.pets, spans, fight, [&input] (const std::string &player)
+			{ return RaidGroups_Name(input.groups, player); }, &by_group);
+		std::map<std::string, int> numbers;  // "Group 3" -> 3
+		for (const auto &[player, group] : input.groups)
+			numbers[RaidGroups_Name(input.groups, player)] = group;
+		const tables_t added = Tables(by_group, spans, [&numbers] (const std::string &name)
+			{ return Json_Number(numbers[name]); }, nullptr);
+		groups = Json_Object({ { "damage", added.damage }, { "healing", added.healing }, { "tanking", added.tanking } });
 	}
 
 	json_t fights = Json_Array();
@@ -830,7 +896,8 @@ std::string FightReport_Data (const fight_report_input_t &input)
 	json_t root = Json_Object({ { "title", Json_Text(fight.name) }, { "date", Json_Text(DateText(fight.start)) },
 		{ "clock", Json_Text(ClockText(fight.start)) }, { "zone", Json_Text(input.zone) }, { "you", Json_Text(input.you) },
 		{ "seconds", Json_Number(fight.Seconds()) }, { "step", Json_Number(records.step) }, { "deathSeconds", Json_Number(REPORT_DEATH_SECONDS) },
-		{ "fights", fights }, { "damage", damage }, { "healing", healing }, { "tanking", tanking },
+		{ "fights", fights }, { "damage", tables.damage }, { "healing", tables.healing }, { "tanking", tables.tanking },
+		{ "groups", groups }, { "byGroup", Json_Bool(input.by_group) },
 		{ "damageChart", Chart(records.amounts[CHART_DAMAGE], &players) }, { "healingChart", Chart(records.amounts[CHART_HEALING], &players) },
 		{ "tankingChart", Chart(records.amounts[CHART_TAKEN], &players) }, { "casts", Casts(input, spans, &players) },
 		{ "deaths", Deaths(input, spans, &players) } });

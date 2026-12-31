@@ -3,7 +3,7 @@
 // One self-contained .html, like the replay page (replay_export.h): the
 // numbers as JSON inside it and a small script that shows them. Damage,
 // healing and tanking (each with a chart and, per player, what it was made
-// of), who cast what and what was interrupted, every death with the seconds
+// of; or a row per raid group, when they're known), who cast what and what was interrupted, every death with the seconds
 // before it, and the fights themselves. Opens in any browser, offline,
 // nothing to install, nothing uploaded. Every name goes in as data and is
 // shown as text, never as markup.
@@ -11,6 +11,7 @@
 #pragma once
 
 #include "fight.h"
+#include "raid_groups.h"
 
 #include <string>
 #include <unordered_map>
@@ -25,6 +26,8 @@ struct fight_report_input_t
 	std::unordered_map<std::string, std::string> tags;  // player -> "MNK" (missing = class not known)
 	std::string you;  // the logging character
 	std::string zone;  // "" = not known
+	raid_group_map_t groups;  // player -> raid group (RaidGroups_At); empty = not known, the page has no group view
+	bool by_group = false;  // the page opens with a row per raid group
 };
 
 const int REPORT_DEATH_SECONDS = 20;  // how far back a death looks

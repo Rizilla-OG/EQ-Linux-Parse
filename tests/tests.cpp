@@ -519,6 +519,25 @@ void TestFightReport (const std::string &dir)
 	CHECK_EQ((int)casts.items[0].items[1].Num(), 1);
 	CHECK_EQ((int)casts.items[0].items[2].Num(), 1);
 
+	// by raid group: no groups known = no such rows; known = the same numbers, a row per group
+	CHECK(page.Get("groups").type == JSON_NULL);
+	input.groups = { { "Tester", 3 }, { "Pellwick", 3 } };  // Brakka is in none
+	input.by_group = true;
+	data = FightReport_Data(input);
+	json_t grouped;
+	CHECK(Json_Parse(data.data(), data.size(), &grouped, &error));
+	CHECK(grouped.Get("byGroup").Bool());
+	const json_t &by_group = grouped.Get("groups");
+	CHECK_EQ((int)by_group.Get("damage").items.size(), 1);
+	const json_t &third = by_group.Get("damage").items[0];
+	CHECK(third.Get("p").Num() == 3 && third.Get("total").Num() == 40 && third.Get("best").Num() == 30 && third.Get("busy").Num() == 7);
+	CHECK_EQ((int)by_group.Get("tanking").items.size(), 1);
+	const json_t &none = by_group.Get("tanking").items[0];
+	CHECK(none.Get("p").Num() == 0 && none.Get("melee").Num() == 200 && none.Get("deaths").Num() == 1);
+	for (const json_t &player : grouped.Get("players").items)
+		CHECK_EQ((int)player.items[2].Num(), player.items[0].text == "Brakka" ? 0 : 3);
+	input.groups.clear();
+
 	// a name can't end the page's script early
 	fight.name = "</script><script>alert(1)</script>";
 	std::string path = dir + "/report.html";
