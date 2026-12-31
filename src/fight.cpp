@@ -420,7 +420,7 @@ static bool ReadPets (pet_map_t *pets, const char *path)
 	if (!file)
 		return false;
 	// "pet name owner": owners are players (one word), pets may hold spaces
-	// ("Quorra`s warder"), so split at the last space
+	// ("Thessa`s warder"), so split at the last space
 	char line[2 * LOG_NAME_LEN + 4];
 	while (fgets(line, sizeof(line), file))
 	{

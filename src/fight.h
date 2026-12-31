@@ -180,7 +180,7 @@ name_kind_t Fight_NameFix (const std::string &name);
 const std::unordered_map<std::string, name_kind_t> &Fight_NameFixes ();
 int Fight_NamesVersion ();  // goes up when a name changes sides, or becomes a pet: shown fights fold again
 
-// "Quorra`s warder", "Fennick`s charmed velium hunter" -> the player (pet damage goes to the owner); else name
+// "Thessa`s warder", "Fennick`s charmed velium hunter" -> the player (pet damage goes to the owner); else name
 std::string Fight_OwnerOf (const char *name);
 
 // a name EQ could have made for a summoned pet ("Kebaner", "Gartik"): such a name

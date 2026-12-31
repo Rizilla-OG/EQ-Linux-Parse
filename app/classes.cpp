@@ -291,7 +291,7 @@ void Class_Line (const char *line, int len, const log_event_t &event)
 		else if (event.flags & HIT_DOUBLEBOW)
 			Vote(event.source, CLASS_RNG, 0.5f);
 
-		// "Quorra`s warder" fighting means Quorra is a Beastlord
+		// "Thessa`s warder" fighting means Thessa is a Beastlord
 		const char *warder = strstr(event.source, "`s warder");
 		if (warder && !warder[9])
 			Vote(std::string(event.source, warder - event.source), CLASS_BST, 1.0f);

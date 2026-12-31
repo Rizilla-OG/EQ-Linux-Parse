@@ -17,7 +17,7 @@ Each heading is a release, and matches its tag on GitHub
 - **"Only if" says more**: several conditions at once (`zone contains Hate and adds > 0`), either-or (`phase == two|three`) and `contains`. A counting variable can **forget after** some seconds without another hit.
 - Combined fights 6 seconds apart or less now count as one stretch of fighting, as EQLogParser does. DPS (each player's own time) already did; SDPS and the raid's DPS over several fights can read a little lower than before.
 - **Coin**: Log > Chat and search... > **Coin** adds up your coin splits: this session (with platinum an hour) or the whole log, by mob, by zone, by day, or each one, with what a kill pays on average and its best. The split line doesn't name the mob; the death line beside it does. The Experience window shows the session's coin too. (`--coin` opens the tab.)
-- Fix: a warder's damage ("Quorra`s warder") was missing from the fight list's Damage column, and from what decides if a fight is under 1k. The tables had it right.
+- Fix: a warder's damage ("Thessa`s warder") was missing from the fight list's Damage column, and from what decides if a fight is under 1k. The tables had it right.
 - Fix: a charmed mob asked `/pet who leader` was saved as that player's pet for good, and so was a raid mob's own pet. They're left out now (pets.txt keeps the lines).
 - Fix: the raid night report, opened while a big log was still loading, stayed on an early night; it now moves to the newest until you pick one.
 - Fix: `--report-text` printed before the whole log was read, left loot out and never quit. It now reads the log, prints and quits, without opening a window.
@@ -260,5 +260,5 @@ The first public release.
 - Log parser for EQ Live lines: melee (with crit/riposte/flurry/rampage tags), misses and avoids, nukes, DoTs, damage shields, heals with overheal, deaths, casts, chat.
 - Fight tracker: splits fights after 15s idle, names each after the NPC that took the most damage, credits pets to owners, keeps damage, healing and tanking totals per person.
 - Pet owners from `/pet who leader` answers ("Halvane says, 'My leader is Fennick.'"): pet numbers fold into the owner, also for fights before the answer; saved to ~/.config/eq-linux-parse/pets.txt (merge-only, sorted, atomic write; pet names never change so entries are never dropped).
-- Pet file loads pet names with spaces ("Quorra`s warder").
+- Pet file loads pet names with spaces ("Thessa`s warder").
 - `eqlp_dump` test tool: prints every fight from a log file.
