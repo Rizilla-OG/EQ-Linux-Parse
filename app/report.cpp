@@ -24,7 +24,6 @@
 #include <set>
 
 bool report_window_open;
-bool report_print_text;  // --report-text: print the newest night's text and quit (checks, docs)
 
 namespace
 {
@@ -449,6 +448,18 @@ void PostAsFiles (const std::string &url, const report_t &report)
 }
 }
 
+// --report-text: the newest night as text
+void Report_Print (const session_t *session)
+{
+	const std::vector<std::string> nights = Nights(session);
+	if (nights.empty())
+		return;
+	report_t report;
+	Build(session, nights[0], &report);
+	fputs(AsText(report).c_str(), stdout);
+	fflush(stdout);
+}
+
 void UI_ReportWindow (const session_t *session, bool *open)
 {
 	ImGui::SetNextWindowSize(ImVec2(720, 560), ImGuiCond_FirstUseEver);
@@ -458,6 +469,7 @@ void UI_ReportWindow (const session_t *session, bool *open)
 		return;
 	}
 	static std::string night;
+	static bool night_picked = false;  // by hand; else the newest, also while a big log is still loading
 	static report_t report;
 	static std::string built_for;
 	static int built_opens = -1;
@@ -466,7 +478,7 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	static std::string copied_what;
 
 	std::vector<std::string> nights = Nights(session);
-	if ((night.empty() || std::find(nights.begin(), nights.end(), night) == nights.end()) && !nights.empty())
+	if ((!night_picked || std::find(nights.begin(), nights.end(), night) == nights.end()) && !nights.empty())
 		night = nights[0];
 	ImGui::SetNextItemWidth(160);
 	if (ImGui::BeginCombo("Night", night.empty() ? "(no kills yet)" : night.c_str()))
@@ -474,7 +486,10 @@ void UI_ReportWindow (const session_t *session, bool *open)
 		for (const std::string &one : nights)
 		{
 			if (ImGui::Selectable(one.c_str(), one == night))
+			{
 				night = one;
+				night_picked = true;
+			}
 		}
 		ImGui::EndCombo();
 	}
@@ -531,12 +546,6 @@ void UI_ReportWindow (const session_t *session, bool *open)
 	if (night != built_for || built_opens != session->opens || SDL_GetTicks() - built_at > 5000)
 	{
 		Build(session, night, &report);
-		if (report_print_text)
-		{
-			fputs(AsText(report).c_str(), stdout);
-			fflush(stdout);
-			report_print_text = false;
-		}
 		built_for = night;
 		built_opens = session->opens;
 		built_at = SDL_GetTicks();

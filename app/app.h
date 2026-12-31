@@ -391,7 +391,7 @@ void FightPage_Frame (const session_t *session, const view_t *view);  // writes 
 
 // --- raid night report (app/report.cpp)
 extern bool report_window_open;
-extern bool report_print_text;
+void Report_Print (const session_t *session);  // --report-text
 void UI_ReportWindow (const session_t *session, bool *open);
 std::string Zone_At (time_t when);  // the zone you were in then ("" = not known)
 void Zone_Clear ();  // also forgets raid lines

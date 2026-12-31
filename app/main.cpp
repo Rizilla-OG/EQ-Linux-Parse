@@ -591,6 +591,7 @@ int main (int argc, char **argv)
 {
 	std::string log_arg, shot_dir, person_arg, player_arg, import_arg, fights_arg, day_arg, fight_report_arg;
 	int fight_arg = -1, tab_arg = 0, replay_lines = 0;
+	bool print_report = false;  // --report-text: no windows, print and leave
 	bool groups_arg = false;  // --raid-groups: the group view, group 1 opened
 	bool show_last_death = false;
 	// options: "--triggers" stands alone, every other one takes a value
@@ -641,8 +642,7 @@ int main (int argc, char **argv)
 		}
 		if (!strcmp(option, "--report-text"))
 		{
-			report_window_open = true;
-			report_print_text = true;
+			print_report = true;
 			continue;
 		}
 		if (!strcmp(option, "--fetch-voice"))
@@ -726,7 +726,7 @@ int main (int argc, char **argv)
 	signal(SIGPIPE, SIG_IGN);
 
 	// one copy at a time: a second start shows the first copy's window and leaves
-	if (shot_dir.empty() && !Single_Claim())
+	if (shot_dir.empty() && !print_report && !Single_Claim())
 	{
 		printf("EQ-Linux-Parse is already running: showing its window.\n");
 		return 0;
@@ -737,7 +737,7 @@ int main (int argc, char **argv)
 
 	// screenshot runs render off screen: no windows pop up on the desktop
 	if (!getenv("SDL_VIDEO_DRIVER"))
-		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, shot_dir.empty() ? "x11,wayland" : "offscreen");
+		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, shot_dir.empty() && !print_report ? "x11,wayland" : "offscreen");
 	// the app id matches the menu entry (eq-linux-parse.desktop), so the
 	// taskbar shows its icon and groups its windows
 	SDL_SetAppMetadata("EQ-Linux-Parse", EQLP_VERSION, "eq-linux-parse");
@@ -754,12 +754,13 @@ int main (int argc, char **argv)
 	std::string path = !log_arg.empty() ? log_arg : !cfg.log_path.empty() ? cfg.log_path
 																		  : Session_FindLiveLog();
 	std::string pets_path = Cfg_Dir() + "/pets.txt";
-	Spawns_Init(shot_dir.empty());  // before the backlog, which teaches it respawns
-	if (shot_dir.empty())
+	const bool save = shot_dir.empty() && !print_report;
+	Spawns_Init(save);  // before the backlog, which teaches it respawns
+	if (save)
 		Setup_FirstRun();
-	Bests_Init(shot_dir.empty());
-	Records_Init(shot_dir.empty());
-	LootLog_Init(shot_dir.empty());
+	Bests_Init(save);
+	Records_Init(save);
+	LootLog_Init(save);
 	Class_Load();
 	// eqlp: failed feigns count for monks only, by their class when it happened (personas change it; /who keeps it current)
 	Fight_SetFeignFilter([] (const char *name)
@@ -767,8 +768,13 @@ int main (int argc, char **argv)
 	session.on_new_line = Alerts_OnLine;
 	if (!path.empty() && !App_OpenLog(path, false))
 		fprintf(stderr, "can't open %s\n", path.c_str());
-	if (!shot_dir.empty())
+	if (!shot_dir.empty() || print_report)
 		Session_ReadBacklog(&session, -1);  // screenshots: the whole log before the first frame
+	if (print_report)
+	{
+		Report_Print(&session);
+		return 0;
+	}
 	session.pets_path = pets_path;
 	if (!player_arg.empty())
 		Log_SetPlayer(player_arg.c_str());
