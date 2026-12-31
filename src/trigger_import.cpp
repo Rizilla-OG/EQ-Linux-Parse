@@ -10,12 +10,15 @@
 //
 // GINA .gtp: a zip with ShareData.xml, <TriggerGroups> of <TriggerGroup>s
 // with <Triggers>; mapped as EQLogParser's GinaUtil.cs does.
+//
+// EQ Nag .nag: a zip with share.json, or JSON on its own: nag.cpp reads it.
 
 #include "trigger_import.h"
 
 #include <algorithm>
 #include <cmath>
 #include "json.h"
+#include "nag.h"
 #include "xml.h"
 
 #include <zip.h>
@@ -23,6 +26,9 @@
 
 namespace
 {
+// no trigger pack is near this: more is a damaged file or a "zip bomb"
+const size_t MOST_BYTES = 256u << 20;
+
 // whole file, gunzipped when it starts with the gzip magic
 bool ReadFile (const char *path, std::string *data, std::string *error)
 {
@@ -32,8 +38,6 @@ bool ReadFile (const char *path, std::string *data, std::string *error)
 		*error = std::string("can't open ") + path;
 		return false;
 	}
-	// no trigger pack is near this: more is a damaged file or a "zip bomb"
-	const size_t MOST_BYTES = 256u << 20;
 	char buf[1 << 16];
 	int got;
 	while ((got = gzread(f, buf, sizeof(buf))) > 0)
@@ -162,24 +166,47 @@ bool ReadZipEntry (const char *path, const char *name, std::string *out, std::st
 	zip_t *archive = zip_open(path, ZIP_RDONLY, &open_error);
 	if (!archive)
 	{
-		*error = "can't open the .gtp as a zip";
+		*error = "can't open the pack as a zip";
 		return false;
 	}
 	zip_int64_t index = zip_name_locate(archive, name, ZIP_FL_NOCASE | ZIP_FL_NODIR);
 	zip_file_t *entry = index >= 0 ? zip_fopen_index(archive, (zip_uint64_t)index, 0) : nullptr;
 	if (!entry)
 	{
-		*error = std::string("no ") + name + " in the .gtp";
+		*error = std::string("no ") + name + " in the pack";
 		zip_close(archive);
 		return false;
 	}
 	char chunk[1 << 16];
 	zip_int64_t got;
-	while ((got = zip_fread(entry, chunk, sizeof(chunk))) > 0)
+	while ((got = zip_fread(entry, chunk, sizeof(chunk))) > 0 && out->size() <= MOST_BYTES)
 		out->append(chunk, (size_t)got);
 	zip_fclose(entry);
 	zip_close(archive);
-	return true;
+	if (got < 0)
+		*error = "the pack is damaged";
+	else if (out->size() > MOST_BYTES)
+		*error = "the pack unpacks to over 256 MB: not a trigger pack";
+	return got == 0;
+}
+
+// JSON text, with or without the mark some Windows programs put in front
+bool ParseJson (const std::string &data, json_t *root, std::string *error)
+{
+	size_t skip = data.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;
+	return Json_Parse(data.data() + skip, data.size() - skip, root, error);
+}
+
+// NAG keeps its sounds' names in a file beside the trigger database
+json_t NagSounds (const std::string &path)
+{
+	json_t files;
+	std::string data, error;
+	size_t slash = path.find_last_of('/');
+	if (!ReadFile((path.substr(0, slash == std::string::npos ? 0 : slash + 1) + "files-database.json").c_str(), &data, &error) ||
+		!ParseJson(data, &files, &error))
+		return json_t();
+	return files;
 }
 
 bool LooksLikeXml (const std::string &data)
@@ -343,9 +370,22 @@ bool Trig_Import (const char *path, trigger_import_t *result)
 	if (!ReadFile(path, &data, &result->error))
 		return false;
 
-	// GINA: a .gtp is a zip holding ShareData.xml; a bare ShareData.xml works too
+	// a zip: NAG's holds share.json (its backups trigger-database.json), GINA's .gtp ShareData.xml
 	if (data.size() >= 2 && data[0] == 'P' && data[1] == 'K')
 	{
+		for (const char *name : { "share.json", "trigger-database.json" })
+		{
+			std::string text, error;
+			json_t share;
+			if (!ReadZipEntry(path, name, &text, &error))
+				continue;
+			if (!ParseJson(text, &share, &result->error) || !Nag_IsNag(share))
+			{
+				result->error = "not an EQ Nag trigger file" + (result->error.empty() ? "" : ": " + result->error);
+				return false;
+			}
+			return Nag_Import(share, json_t(), result);
+		}
 		std::string xml;
 		if (!ReadZipEntry(path, "ShareData.xml", &xml, &result->error))
 			return false;
@@ -355,11 +395,13 @@ bool Trig_Import (const char *path, trigger_import_t *result)
 		return ImportGina(data, result);
 
 	json_t root;
-	if (!Json_Parse(data.data(), data.size(), &root, &result->error))
+	if (!ParseJson(data, &root, &result->error))
 	{
-		result->error = "not an EQLogParser trigger file: " + result->error;
+		result->error = "not a trigger file: " + result->error;
 		return false;
 	}
+	if (Nag_IsNag(root))
+		return Nag_Import(root, NagSounds(path), result);
 	if (root.type == JSON_OBJECT)  // a single node exported on its own
 	{
 		json_t list;

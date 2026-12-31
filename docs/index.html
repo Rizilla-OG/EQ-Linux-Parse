@@ -48,7 +48,7 @@
     a 128 MB log loads in about two seconds.</p>
   <div class="pill-row">
     <span class="pill">C++17</span><span class="pill">SDL3 + Dear ImGui</span><span class="pill">PCRE2 JIT triggers</span>
-    <span class="pill">Piper voices</span><span class="pill">EQLogParser + GINA packs</span><span class="pill">MIT licensed</span>
+    <span class="pill">Piper voices</span><span class="pill">EQLogParser, GINA + EQ Nag packs</span><span class="pill">MIT licensed</span>
   </div>
   <div class="buttons">
     <a class="btn primary" href="#install">Install</a>
@@ -87,7 +87,7 @@
         <p>Spoken alerts through Piper, a natural-sounding voice that runs on your own machine, or espeak-ng if you'd
           rather keep it tiny. Sounds play through PipeWire. No Windows speech packs to hunt down.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">📦</span><h3>Keep your guild's triggers</h3>
-        <p>It imports EQLogParser <code>.tgf</code> packs and GINA <code>.gtp</code> packages as they are, so the raid
+        <p>It imports EQLogParser <code>.tgf</code> packs and GINA <code>.gtp</code> packages as they are, and EQ Nag's <code>.nag</code> shares, so the raid
           calls your guild already shares come along with you.</p></div>
     </div>
   </div>
@@ -120,7 +120,8 @@
         <p>Regex or plain-text patterns, compiled with the PCRE2 JIT. Text on screen, a natural Piper voice or espeak-ng,
           sounds, countdown bars with warnings, and a cancel line.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">📦</span><h3>Import trigger packs</h3>
-        <p>EQLogParser <code>.tgf</code> packs and GINA <code>.gtp</code> packages load as they are. A 2,700-trigger
+        <p>EQLogParser <code>.tgf</code> packs and GINA <code>.gtp</code> packages load as they are, and EQ Nag's
+          <code>.nag</code> shares come over with their conditions and counters. A 2,700-trigger
           raid pack runs with no slowdown: each line skips most triggers with a three-letter check before any search.</p></div>
       <div class="feature"><span class="icon" aria-hidden="true">⏳</span><h3>Spell and buff timers</h3>
         <p>Buff timers are triggers, made in one click from the game's spell file: a bar as long as the spell
@@ -318,7 +319,7 @@ Timer     30 s  "Next Shadow Tempest"
 </code></pre>
         <p class="note">Also on each trigger: a line that must come just before, a lockout, what to do when it fires again
           (restart or ignore the timer), the characters it's for, a variable to set or count, an "only if"
-          condition such as <code>adds &gt;= 3</code>, and a webhook for Discord.</p>
+          condition such as <code>adds &gt;= 3</code> or <code>zone contains Hate and phase == two|three</code>, and a webhook for Discord.</p>
         <p class="note">Right-click any line in the Log window to make a trigger from it: your name and the numbers in it
           are swapped for codes, so the same line with other numbers fires too.</p>
       </div>
@@ -388,9 +389,9 @@ cmake --build build -j
         <p>EverQuest adds to one log file forever. At start the parser reads only the last 128 MB (about two seconds), then
           follows new lines as they come. <strong>File &gt; Archive old log</strong> zips the old part away, and won't run while
           EverQuest is open.</p></details>
-      <details><summary>Can I use my guild's EQLogParser or GINA triggers?</summary>
-        <p>Yes. <strong>Import…</strong> in the trigger editor takes <code>.tgf</code> packs from EQLogParser and <code>.gtp</code>
-          packages from GINA, with their folders, timers, sounds and spoken text. They come in switched off: tick the folders you want. A webhook URL is never imported, so a pack can't
+      <details><summary>Can I use my guild's EQLogParser, GINA or EQ Nag triggers?</summary>
+        <p>Yes. <strong>Import…</strong> in the trigger editor takes <code>.tgf</code> packs from EQLogParser, <code>.gtp</code>
+          packages from GINA and <code>.nag</code> shares from EQ Nag, with their folders, timers and spoken text. What an EQ Nag trigger does that this can't is named in its notes. They come in switched off: tick the folders you want. A webhook URL is never imported, so a pack can't
           send your log anywhere.</p></details>
       <details><summary>Is it allowed?</summary>
         <p>It reads the log file EverQuest writes for you, as EQLogParser and GINA do. It never touches the game's
@@ -413,7 +414,7 @@ cmake --build build -j
     <h2>Thanks</h2>
     <p class="lead"><a href="https://github.com/kauffman12/EQLogParser">EQLogParser</a> by kauffman12, whose feature set, trigger
       format and GINA mapping this follows, and whose results on the same logs the parsing is checked against; <a href="https://eq.gimasoft.com/gina/">GINA</a> by Gimasoft, for its trigger
-      package format and the trigger ideas raiders know it for; <a href="https://github.com/ocornut/imgui">Dear ImGui</a>, <a href="https://libsdl.org">SDL</a>,
+      package format and the trigger ideas raiders know it for; <a href="https://github.com/guildantix/eq-nag">EQ Nag</a> by guildantix, for its trigger format and how its triggers behave; <a href="https://github.com/ocornut/imgui">Dear ImGui</a>, <a href="https://libsdl.org">SDL</a>,
       <a href="https://www.pcre.org">PCRE2</a> and <a href="https://github.com/rhasspy/piper">Piper</a>;
       <a href="https://github.com/trigg/Discover">Discover</a> by trigg, for showing how a Linux overlay signs in to Discord's voice RPC.
       <a href="https://www.eqprogression.com">EQProgression</a>, whose raid guides gave the list of raid targets, Classic through

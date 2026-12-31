@@ -119,7 +119,8 @@ trigger packs your guild already shares, so you don't have to start over.
 - Triggers in the same style as GINA and EQLogParser: plain text or regex, codes like
   `{S}`, `{N>=50}` and `{TS}`, text on screen, speech, sounds, countdown timers with
   warnings, variables and conditions, even Discord webhooks.
-- **Import** EQLogParser packs (`.tgf`) and GINA packages (`.gtp`) as they are.
+- **Import** EQLogParser packs (`.tgf`) and GINA packages (`.gtp`) as they are, and EQ Nag
+  shares (`.nag`).
 - Buff timers are triggers, as in EQLogParser: the **Buffs** tab of the trigger editor makes one
   for any buff in the game's spell file (a bar as long as the spell lasts, a "fading" warning, ended
   by the wear-off line or your death), so they can be changed, shared and exported like any other.
@@ -265,6 +266,8 @@ screenshots are made). `--report-text` prints the newest night's raid report. `e
   results on the same logs are what the parsing is checked against, line by line.
 - [GINA](https://eq.gimasoft.com/gina/) by Gimasoft, for the `.gtp` trigger format and
   the timers, spoken alerts and shared packs raiders have relied on for years.
+- [EQ Nag](https://github.com/guildantix/eq-nag) by guildantix, for the `.nag` trigger format
+  and how its triggers behave, read from its source.
 - [Discover](https://github.com/trigg/Discover) by trigg, for showing how a Linux overlay
   signs in to Discord's voice RPC.
 - [EQProgression](https://www.eqprogression.com), whose raid guides gave the list of raid

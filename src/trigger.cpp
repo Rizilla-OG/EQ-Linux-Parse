@@ -868,47 +868,107 @@ bool NameInList (const std::string &list, const std::string &name)
 	return false;
 }
 
-// "adds >= 3" / "phase == two" / "boss != " against the variables. Numbers
-// compare as numbers, anything else as text (any case). A variable never
-// set reads as "".
+// one part of an "only if": a variable, how it's compared, with what
+struct condition_part_t
+{
+	std::string name;  // lowercase
+	std::string how;
+	std::string want;
+};
+
+// where the comparing starts in a piece of an "only if", and by what; npos when nothing is compared
+size_t FindCompare (const std::string &piece, std::string *how)
+{
+	size_t first = std::string::npos;
+	for (const char *op : { ">=", "<=", "==", "!=", ">", "<", "=", " contains " })  // longer ones first
+	{
+		size_t at = Str_Lower(piece).find(op);
+		if (at < first)
+		{
+			first = at;
+			*how = op;
+		}
+	}
+	return first;
+}
+
+// "zone == Hate and adds >= 3" -> its parts. An "and" inside a value ("boss == Tick and Tock") stays there:
+// only one with a comparison after it starts a new part
+std::vector<condition_part_t> SplitCondition (const std::string &condition)
+{
+	std::vector<std::string> pieces;
+	std::string lower = Str_Lower(condition), how;
+	size_t from = 0;
+	while (from <= condition.size())
+	{
+		size_t at = std::min(lower.find(" and ", from), condition.size());
+		std::string piece = condition.substr(from, at - from);
+		if (!pieces.empty() && (FindCompare(piece, &how) == std::string::npos || FindCompare(pieces.back(), &how) == std::string::npos))
+			pieces.back() += " and " + piece;
+		else
+			pieces.push_back(piece);
+		from = at + 5;
+	}
+
+	auto trim = [] (const std::string &text)
+	{
+		size_t first = text.find_first_not_of(' '), last = text.find_last_not_of(' ');
+		return first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
+	};
+	std::vector<condition_part_t> parts;
+	for (const std::string &piece : pieces)
+	{
+		size_t at = FindCompare(piece, &how);
+		if (at != std::string::npos)
+			parts.push_back({ Str_Lower(trim(piece.substr(0, at))), how, trim(piece.substr(at + how.size())) });
+	}
+	return parts;
+}
+
+// below, at or above 0. Numbers compare as numbers, anything else as text (any case)
+int CompareValues (const std::string &have, const std::string &want)
+{
+	char *have_end, *want_end;
+	double have_number = strtod(have.c_str(), &have_end);
+	double want_number = strtod(want.c_str(), &want_end);
+	if (have.empty() || want.empty() || *have_end || *want_end)
+		return Str_Lower(have).compare(Str_Lower(want));
+	return have_number < want_number ? -1 : have_number > want_number ? 1
+																	  : 0;
+}
+
+// "adds >= 3" / "phase == two|three" / "zone contains Hate and boss != " against the variables: every part
+// must hold, and "a|b" is either. A variable never set reads as "".
 bool ConditionHolds (const std::string &condition, const std::unordered_map<std::string, std::string> &variables)
 {
-	static const char *const ops[] = { ">=", "<=", "==", "!=", ">", "<", "=" };
-	for (const char *op : ops)
+	for (const condition_part_t &part : SplitCondition(condition))
 	{
-		size_t at = condition.find(op);
-		if (at == std::string::npos)
-			continue;
-		auto trim = [] (const std::string &text)
+		auto found = variables.find(part.name);
+		const std::string have = found == variables.end() ? "" : found->second;
+		bool contains = part.how == " contains ";
+		if (contains || part.how == "==" || part.how == "=" || part.how == "!=")
 		{
-			size_t first = text.find_first_not_of(' '), last = text.find_last_not_of(' ');
-			return first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
-		};
-		std::string name = Str_Lower(trim(condition.substr(0, at)));
-		std::string want = trim(condition.substr(at + strlen(op)));
-		auto found = variables.find(name);
-		std::string have = found == variables.end() ? "" : found->second;
-		char *have_end, *want_end;
-		double have_number = strtod(have.c_str(), &have_end);
-		double want_number = strtod(want.c_str(), &want_end);
-		bool numbers = !have.empty() && !want.empty() && !*have_end && !*want_end;
-		int order = numbers ? (have_number < want_number ? -1 : have_number > want_number ? 1
-																						  : 0)
-							: Str_Lower(have).compare(Str_Lower(want));
-		std::string how = op;
-		if (how == ">=")
-			return order >= 0;
-		if (how == "<=")
-			return order <= 0;
-		if (how == "!=")
-			return order != 0;
-		if (how == ">")
-			return order > 0;
-		if (how == "<")
-			return order < 0;
-		return order == 0;  // "==" or "="
+			bool any = false;
+			size_t from = 0;
+			while (from <= part.want.size() && !any)
+			{
+				size_t bar = std::min(part.want.find('|', from), part.want.size());
+				std::string one = part.want.substr(from, bar - from);
+				any = contains ? Str_Lower(have).find(Str_Lower(one)) != std::string::npos : CompareValues(have, one) == 0;
+				from = bar + 1;
+			}
+			if (any == (part.how == "!="))
+				return false;
+			continue;
+		}
+		int order = CompareValues(have, part.want);
+		bool holds = part.how == ">=" ? order >= 0 : part.how == "<=" ? order <= 0
+												 : part.how == ">"    ? order > 0
+																	  : order < 0;
+		if (!holds)
+			return false;
 	}
-	return true;  // no operator: nothing to check
+	return true;  // nothing compared: nothing to check
 }
 
 // starts (or restarts) a timer for trigger i, following its fires-again rule
@@ -1169,6 +1229,8 @@ int Trig_Line (trigger_engine_t *engine, const char *line, int len, uint64_t now
 				snprintf(text, sizeof(text), "%g", now_value);
 				// cppcheck-suppress autoVariables ; false positive: the std::string copies the buffer, no address is kept
 				engine->variables[name] = text;
+				if (trigger.var_seconds > 0)  // eqlp: a counter that starts over after a quiet while
+					engine->variable_ends_ms[name] = now_ms + (uint64_t)(trigger.var_seconds * 1000);
 			}
 			else
 				engine->variables.erase(name);
@@ -1261,6 +1323,15 @@ void Trig_Tick (trigger_engine_t *engine, uint64_t now_ms)
 		}
 		i++;
 	}
+}
+
+std::vector<std::string> Trig_ConditionNames (const std::string &condition)
+{
+	std::vector<condition_part_t> parts = SplitCondition(condition);
+	std::vector<std::string> names(parts.size());
+	std::transform(parts.begin(), parts.end(), names.begin(), [] (const condition_part_t &part)
+		{ return part.name; });
+	return names;
 }
 
 void Trig_StopAll (trigger_engine_t *engine)

@@ -442,11 +442,11 @@ void TriggerForm (trigger_t &trigger)
 				if (trigger.var_action != VAR_CLEAR)
 				{
 					ImGui::SameLine();
-					ImGui::SetNextItemWidth(trigger.var_action == VAR_SET ? ImGui::GetContentRegionAvail().x - 190 : -1);
+					ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 190);
 					dirty |= ImGui::InputTextWithHint("##varvalue", trigger.var_action == VAR_ADD ? "step (1)" : "value, codes work",
 						&trigger.var_value);
 				}
-				if (trigger.var_action == VAR_SET)
+				if (trigger.var_action != VAR_CLEAR)
 				{
 					ImGui::SameLine();
 					ImGui::SetNextItemWidth(90);
@@ -454,12 +454,13 @@ void TriggerForm (trigger_t &trigger)
 					ImGui::SameLine();
 					ImGui::TextColored(color_dim, "forget after");
 					if (ImGui::IsItemHovered())
-						ImGui::SetTooltip("The variable is forgotten this long after it's set (0 = kept until changed).");
+						ImGui::SetTooltip("The variable is forgotten this long after it's last set or added to (0 = kept until changed).");
 				}
 			}
 		}
 		Row("Only if");
-		Field("##condition", &trigger.condition, "adds >= 3   phase == two   (empty = always; texts can show {var:adds})");
+		Field("##condition", &trigger.condition, "adds >= 3   phase == two|three   zone contains Hate and adds > 0");
+		ImGui::SetItemTooltip("Runs only when this holds. \"and\" joins several, \"|\" is either.\nTexts can show a variable: {var:adds}");
 		Row("Webhook");
 		Field("##webhook", &trigger.webhook_url, "https://discord.com/api/webhooks/... (optional)");
 		if (!trigger.webhook_url.empty())
@@ -933,11 +934,14 @@ void Triggers_Import (const char *path)
 	editing.insert(editing.end(), result.triggers.begin(), result.triggers.end());
 	dirty = true;
 	tree_stale = true;
-	char buf[256];
-	snprintf(buf, sizeof(buf), "Imported %zu triggers in %d folders, all off. Tick the folders you want, then Save.%s",
-		result.triggers.size(), result.folders,
-		result.missing_sounds ? "  (Some played GINA sound files, which aren't in the pack: pick sounds for them.)" : "");
-	status = buf;
+	status = "Imported " + std::to_string(result.triggers.size()) + " triggers in " + std::to_string(result.folders) +
+			 " folders, all off. Tick the folders you want, then Save.";
+	if (result.missing_sounds)
+		status += "  Some play sound files that aren't brought along: pick sounds for them.";
+	if (result.partly)
+		status += "  " + std::to_string(result.partly) + " lost something on the way: their Notes say what.";
+	if (result.skipped)
+		status += "  " + std::to_string(result.skipped) + " had nothing we can do.";
 	trigger_editor_open = true;
 }
 
@@ -1091,8 +1095,12 @@ void UI_TriggerEditor (bool *open)
 	ImGui::SameLine(0, 30);
 	SpeechBar();
 	if (!status.empty())
+	{
+		ImGui::PushTextWrapPos();  // an import can have a lot to say
 		ImGui::TextColored(status.rfind("Import failed", 0) == 0 || status.rfind("Export failed", 0) == 0 ? color_bad : color_good,
 			"%s", status.c_str());
+		ImGui::PopTextWrapPos();
+	}
 	ImGui::Separator();
 
 	if (ImGui::BeginTabBar("editor_tabs"))

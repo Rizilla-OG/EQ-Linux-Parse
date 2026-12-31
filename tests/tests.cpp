@@ -2425,6 +2425,225 @@ void TestImport ()
 	}
 }
 
+// "only if": several parts, either-or, contains; a counter that forgets itself
+void TestConditions ()
+{
+	printf("only if\n");
+	trigger_engine_t engine;
+	engine.player = "Tester";
+	auto holds = [&] (const char *condition, const char *zone, const char *adds)
+	{
+		engine.triggers.assign(1, trigger_t());
+		engine.triggers[0].pattern = "go";
+		engine.triggers[0].display = "yes";
+		engine.triggers[0].condition = condition;
+		Trig_Compile(&engine);
+		engine.variables = { { "zone", zone }, { "adds", adds } };
+		engine.alerts.clear();
+		Trig_Line(&engine, "go", 2, 1000);
+		return !engine.alerts.empty();
+	};
+	CHECK(holds("adds >= 3", "", "3") && !holds("adds >= 3", "", "2"));
+	CHECK(holds("adds >= 3", "", "10"));  // as numbers
+	CHECK(holds("zone == Hate|Fear", "fear", "") && !holds("zone == Hate|Fear", "Growth", ""));
+	CHECK(!holds("zone != Hate|Fear", "Fear", "") && holds("zone != Hate|Fear", "Growth", ""));
+	CHECK(holds("zone contains Hate", "Plane of Hate", "") && !holds("zone contains Hate", "Plane of Fear", ""));
+	CHECK(holds("zone contains Hate and adds > 0", "Plane of Hate", "1"));
+	CHECK(!holds("zone contains Hate and adds > 0", "Plane of Hate", "0"));
+	CHECK(!holds("zone contains Hate AND adds > 0", "Plane of Fear", "1"));
+	CHECK(holds("zone == Tick and Tock", "Tick and Tock", ""));  // an "and" in a value isn't a new part
+	CHECK(holds("adds == 1 and zone == Tick and Tock", "Tick and Tock", "1"));
+	CHECK(holds("zone == ", "", "") && !holds("zone == ", "Hate", ""));
+	CHECK(holds("zone != ", "Hate", "") && !holds("zone != ", "", ""));
+	CHECK(holds("zone ==  and adds == 2", "", "2"));  // "nothing", then another part
+	CHECK(holds("", "", "") && holds("zone", "", ""));
+	std::vector<std::string> names = Trig_ConditionNames("Zone contains Hate and Step of X == 2");
+	CHECK(names.size() == 2 && names[0] == "zone" && names[1] == "step of x");
+
+	engine.triggers.assign(1, trigger_t());
+	engine.triggers[0].pattern = "hit";
+	engine.triggers[0].display = "{var:hits}";
+	engine.triggers[0].var_action = VAR_ADD;
+	engine.triggers[0].var_name = "hits";
+	engine.triggers[0].var_seconds = 10;
+	Trig_Compile(&engine);
+	engine.variables.clear();
+	engine.alerts.clear();
+	for (uint64_t at : { 1000, 9000, 17000, 28000 })  // each hit gives it 10 s more; the last is 11 s later
+		Trig_Line(&engine, "hit", 3, at);
+	CHECK(engine.alerts.size() == 4 && engine.alerts[2].display == "3" && engine.alerts[3].display == "1");
+	Trig_Free(&engine);
+}
+
+std::string WriteTemp (const std::string &folder, const char *name, const std::string &text)
+{
+	std::string path = folder + "/" + name;
+	FILE *file = fopen(path.c_str(), "wb");
+	CHECK(file != nullptr);
+	if (file)
+	{
+		fwrite(text.data(), 1, text.size(), file);
+		fclose(file);
+	}
+	return path;
+}
+
+// EQ Nag shares: a made-up pack, played the way NAG would
+void TestNag ()
+{
+	printf("eq nag import\n");
+	trigger_import_t pack;
+	CHECK(Trig_Import((fixtures + "/test_pack.nag").c_str(), &pack));
+	CHECK_EQ(pack.triggers.size(), (size_t)21);
+	CHECK_EQ(pack.folders, 2);
+	CHECK_EQ(pack.skipped_overlays, 1);
+	CHECK_EQ(pack.missing_sounds, 1);
+	CHECK_EQ(pack.partly, 2);  // Glow; Cast resisted
+	CHECK_EQ(pack.skipped, 2);  // opens a window; nothing ticked. The divider doesn't count
+	CHECK(std::none_of(pack.triggers.begin(), pack.triggers.end(), [] (const trigger_t &trigger)
+		{ return trigger.enabled; }));
+	auto find = [&] (const char *name) -> const trigger_t &
+	{
+		static const trigger_t none;
+		auto found = std::find_if(pack.triggers.begin(), pack.triggers.end(), [&] (const trigger_t &trigger)
+			{ return trigger.name == name; });
+		CHECK(found != pack.triggers.end());
+		return found == pack.triggers.end() ? none : *found;
+	};
+	const trigger_t &tempest = find("Tempest");
+	CHECK_EQ(tempest.group, "Raids / Vexxa");
+	CHECK_EQ(tempest.condition, "CurrentZone contains Demo Keep");  // the folder's
+	CHECK(tempest.priority == 1 && tempest.lockout == 3 && tempest.timer_again == TIMER_RESTART_ALL);
+	CHECK(tempest.timer_seconds == 45 && tempest.warning_seconds == 5 && tempest.warning_speak.empty());
+	CHECK(tempest.comments.find("For the shadow boss.") == 0 && tempest.comments.find("Your zone") != std::string::npos);
+	CHECK_EQ(find("Pulse").end_display, "");  // NAG's "notify when ended" was off
+	CHECK(find("Pulse (timer)").timer_loops == 3 && find("Pulse (timer)").display.empty());
+	CHECK_EQ(find("Glow").sound, "red sky.wav");
+	CHECK(find("Glow").comments.find("the screen glow") != std::string::npos && find("Glow").comments.find("only for CLR") != std::string::npos);
+	CHECK(find("Camp bar").group == "EQ Nag");  // its folder isn't in the pack
+
+	trigger_engine_t engine;
+	engine.player = "Tester";
+	engine.triggers = pack.triggers;
+	for (trigger_t &trigger : engine.triggers)
+		trigger.enabled = true;
+	Trig_Compile(&engine);
+	CHECK(std::all_of(engine.errors.begin(), engine.errors.end(), [] (const std::string &error)
+		{ return error.empty(); }));
+	uint64_t now = 100000;
+	// what a line shows and says, "show/say" for each alert
+	auto line = [&] (const char *text, uint64_t seconds_later = 1)
+	{
+		now += seconds_later * 1000;
+		engine.alerts.clear();
+		Trig_Tick(&engine, now);
+		Trig_Line(&engine, text, (int)strlen(text), now);
+		std::string out;
+		for (const alert_t &alert : engine.alerts)
+			out += (out.empty() ? "" : " + ") + alert.display + "/" + alert.speak;
+		return out;
+	};
+	auto bars = [&] ()
+	{
+		std::string out;
+		for (const live_timer_t &timer : engine.timers)
+			out += (out.empty() ? "" : ", ") + timer.name;
+		return out;
+	};
+
+	CHECK_EQ(line("Vexxa begins casting Shadow Tempest."), "");  // the zone isn't known yet
+	line("You have entered an area where levitation effects do not function.");
+	CHECK(engine.variables.count("currentzone") == 0);
+	line("You have entered The Demo Keep.");
+	CHECK_EQ(engine.variables["currentzone"], "The Demo Keep");
+	CHECK_EQ(line("Vexxa begins casting Shadow Tempest."), "Tempest from Vexxa/Tempest, Tester");
+	CHECK_EQ(bars(), "Next Tempest");
+	CHECK_EQ(line("Vexxa begins casting Shadow Tempest."), "");  // its 3 s cooldown
+	CHECK_EQ(line("Your shadow fades."), "Shadow gone/");
+	CHECK_EQ(line("nothing", 40), "Vexxa soon/");
+	CHECK_EQ(line("Vexxa has been slain by Thessa!"), "/Tempest now");  // ended by a line: NAG says the end text
+	CHECK_EQ(bars(), "");
+
+	CHECK_EQ(line("The floor pulses (7)."), "Pulse 7/");
+	CHECK_EQ(bars(), "Pulse, Pulse");
+	CHECK_EQ(line("nothing", 20), "");  // round again, without its text
+	CHECK_EQ(line("nothing", 41), "");  // the 60 s one ends quietly
+	CHECK_EQ(bars(), "Pulse");
+	engine.timers.clear();
+
+	line("Your bones are brittle.");
+	CHECK_EQ(line("Your bones are brittle."), "");
+	CHECK_EQ(line("Your bones are brittle."), "Brittle x3/");
+	line("Your bones are no longer brittle.");
+	line("Your bones are brittle.");
+	line("Your bones are brittle.");
+	CHECK_EQ(line("Your bones are brittle.", 31), "");  // 30 s without one: it starts over
+	CHECK_EQ(engine.variables["brittle"], "1");
+
+	CHECK_EQ(line("The portal closes."), "");  // out of order
+	line("Quill opens a portal.");
+	CHECK_EQ(line("The portal closes."), "");
+	line("The portal hums.");
+	line("something else");
+	CHECK_EQ(line("The portal closes."), "Quill's portal closed/");
+	CHECK_EQ(line("The portal closes."), "");  // once
+
+	line("a bat has taken 99 damage from your Rot.");
+	CHECK_EQ(bars(), "");
+	line("a bat has taken 100 damage from your Rot.");
+	line("a rat has taken 499 damage from your Rot.");
+	line("a rat has taken 499 damage from your Rot.");
+	CHECK_EQ(bars(), "Rot - a bat, Rot - a rat");
+	line("a bat has been slain by Thessa!");
+	CHECK_EQ(bars(), "Rot - a rat");
+	engine.timers.clear();
+
+	CHECK_EQ(line("Pellwick tells the raid, 'camp 5m'"), "/Camp 5m");
+	CHECK_EQ(bars(), "");  // it only says it
+	line("Pellwick tells the raid, 'bar 5m'");
+	CHECK(engine.timers.size() == 1 && engine.timers[0].name == "Camp in 5m" && engine.timers[0].end_ms - engine.timers[0].start_ms == 300000);
+
+	// a line that must have the spell being cast: the helper keeps it, the clear comes after the text
+	line("You begin casting Ember Lance.");
+	CHECK_EQ(line("Your Frost Lance spell is interrupted."), "");
+	CHECK_EQ(line("Your Ember Lance spell is interrupted."), "Ember Lance stopped/");
+	CHECK_EQ(line("Your Ember Lance spell is interrupted."), "");  // forgotten
+	CHECK_EQ(find("Cast stopped").comments.find("Not carried over"), std::string::npos);
+	CHECK_EQ(line("Fennick resisted your Ember Lance!"), "Ember Lance! resisted/");  // no telling where it ends: any text
+
+	CHECK_EQ(line("Adds pour in."), "");
+	CHECK_EQ(line("Vexxa enters the fire phase."), "");  // small letter: the phrase minds case
+	CHECK_EQ(line("Vexxa enters the Fire phase."), "Phase Fire/");
+	CHECK_EQ(line("Adds pour in."), "Adds in Fire/");
+	line("Vexxa enters the Stone phase.");
+	CHECK_EQ(line("Adds pour in."), "");
+	Trig_Free(&engine);
+
+	// other ways a NAG file can look
+	char folder_name[] = "/tmp/eqlp_nag_XXXXXX";
+	CHECK(mkdtemp(folder_name) != nullptr);
+	std::string folder = folder_name;
+	const std::string one = "{\"triggerId\":\"a\",\"name\":\"One\",\"capturePhrases\":[{\"phrase\":\"^You (?<what>\\\\w+) ${Thing}\","
+							"\"useRegEx\":true,\"phraseId\":\"p\"}],\"actions\":[{\"actionType\":\"0\",\"displayText\":\"${what} {S1.upper} {TS}\","
+							"\"duration\":1e999},{\"actionType\":1,\"phraseId\":\"p\",\"audioFileId\":\"s\"},{\"actionType\":0,\"phraseId\":\"q\","
+							"\"displayText\":\"another phrase's\"}],\"cooldownDuration\":\"x\",\"useCooldown\":\"true\"}";
+	trigger_import_t alone;
+	CHECK(Trig_Import(WriteTemp(folder, "one.json", one).c_str(), &alone));  // one trigger by itself, old style
+	CHECK(alone.triggers.size() == 1 && alone.triggers[0].pattern == "^You (?<what>\\w+) (?<Thing>.+)" && alone.triggers[0].display == "{what} {S1} ");
+	CHECK(alone.partly == 1 && alone.triggers.size() == 1 && alone.triggers[0].lockout == 0);
+	WriteTemp(folder, "files-database.json", "{\"files\":[{\"fileId\":\"s\",\"fileName\":\"bell.wav\"}]}");
+	trigger_import_t database;
+	CHECK(Trig_Import(WriteTemp(folder, "trigger-database.json", "\xEF\xBB\xBF{\"folders\":[],\"triggers\":[" + one + ",null,7,{\"capturePhrases\":[1]}]}").c_str(), &database));
+	CHECK(database.triggers.size() == 1 && database.triggers[0].sound == "bell.wav" && database.triggers[0].group == "EQ Nag");
+	trigger_import_t wrapped;
+	CHECK(Trig_Import(WriteTemp(folder, "share.json", "{\"manifest\":{},\"share\":{\"quickShares\":[{\"model\":{\"triggers\":[" + one + "]}}]}}").c_str(), &wrapped));
+	CHECK_EQ(wrapped.triggers.size(), (size_t)1);
+	trigger_import_t bad;
+	CHECK(!Trig_Import(WriteTemp(folder, "empty.json", "{\"quickShares\":[]}").c_str(), &bad) && !bad.error.empty());
+	CHECK(!Trig_Import(WriteTemp(folder, "broken.nag", "PK\x03\x04 not a zip").c_str(), &bad) && !bad.error.empty());
+	std::filesystem::remove_all(folder);
+}
+
 void TestSpells ()
 {
 	printf("spells\n");
@@ -3200,6 +3419,8 @@ int main (int argc, char **argv)
 	TestTriggerTimersLikeEqlp();
 	TestBuffTriggers();
 	TestImport();
+	TestConditions();
+	TestNag();
 	TestSpells();
 	TestBuffs();
 	TestClasses();

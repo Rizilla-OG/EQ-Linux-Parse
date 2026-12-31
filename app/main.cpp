@@ -503,7 +503,7 @@ bool WantsDraw (const ui_window_t *win, const session_t *session, bool fighting)
 void App_ShowOpenDialog (SDL_Window *parent, pick_t purpose)
 {
 	static const SDL_DialogFileFilter log_filters[] = { { "EverQuest logs", "txt" }, { "All files", "*" } };
-	static const SDL_DialogFileFilter pack_filters[] = { { "Trigger packs", "tgf;gz;gtp" }, { "All files", "*" } };
+	static const SDL_DialogFileFilter pack_filters[] = { { "Trigger packs", "tgf;gz;gtp;nag;zip;json" }, { "All files", "*" } };
 	static const SDL_DialogFileFilter sound_filters[] = { { "Sounds", "wav;ogg;mp3;flac" }, { "All files", "*" } };
 	static const SDL_DialogFileFilter backup_filters[] = { { "Backups", "zip" }, { "All files", "*" } };
 	const SDL_DialogFileFilter *filters = purpose == PICK_LOG ? log_filters : purpose == PICK_SOUND     ? sound_filters

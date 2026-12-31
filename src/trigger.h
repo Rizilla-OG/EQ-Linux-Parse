@@ -90,8 +90,8 @@ struct trigger_t
 	int var_action = VAR_NONE;
 	std::string var_name;  // codes work: "cast {spell}"
 	std::string var_value;  // set: text (codes work); add: the step ("" = 1)
-	float var_seconds = 0;  // set: the variable forgets itself this long after (0 = keeps it)
-	std::string condition;  // "adds >= 3", "phase == two" ("" = always)
+	float var_seconds = 0;  // set, add: the variable forgets itself this long after (0 = keeps it)
+	std::string condition;  // "adds >= 3", "phase == two|three", "zone contains Hate and adds > 0" ("" = always)
 
 	// a Discord (or other) webhook it posts to
 	std::string webhook_url;
@@ -222,6 +222,9 @@ struct trigger_test_t
 
 // previous_line: the line before, for triggers with a previous_pattern
 trigger_test_t Trig_Test (const trigger_t &trigger, const char *player, const char *line, const char *previous_line = "");
+
+// the variables an "only if" asks about, lowercase
+std::vector<std::string> Trig_ConditionNames (const std::string &condition);
 
 // a plain (not regex) pattern matching a log line's text: the player's name
 // becomes {C} and each number {N}, {N2}..., so the same line with other
