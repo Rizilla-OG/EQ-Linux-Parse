@@ -545,6 +545,7 @@ bool App_OpenLog (const std::string &path, bool remember)
 	Chat_Clear();
 	Exp_Clear();
 	Coin_Clear();
+	Groups_Clear();
 	Zone_Clear();
 	Recast_Clear();
 	BuffCheck_Clear();
@@ -590,6 +591,7 @@ int main (int argc, char **argv)
 {
 	std::string log_arg, shot_dir, person_arg, player_arg, import_arg, fights_arg, day_arg, fight_report_arg;
 	int fight_arg = -1, tab_arg = 0, replay_lines = 0;
+	bool groups_arg = false;  // --raid-groups: the group view, group 1 opened
 	bool show_last_death = false;
 	// options: "--triggers" stands alone, every other one takes a value
 	for (int i = 1; i < argc; i++)
@@ -608,6 +610,12 @@ int main (int argc, char **argv)
 		if (!strcmp(option, "--log-window"))
 		{
 			log_window_open = true;
+			continue;
+		}
+		if (!strcmp(option, "--raid-groups"))
+		{
+			cfg.raid_groups = true;
+			groups_arg = true;
 			continue;
 		}
 		if (!strcmp(option, "--coin"))
@@ -794,6 +802,8 @@ int main (int argc, char **argv)
 	static view_t main_view, overlay_view;
 	main_view.pick = fight_arg;
 	main_view.tab = tab_arg;
+	if (groups_arg)
+		main_view.open_groups.insert("Group 1");
 	main_view.force_tab = true;
 	main_view.person = person_arg;
 	main_view.day = day_arg;

@@ -62,11 +62,17 @@ bool Roster_ParseLine (const char *text, int len, const std::string &you, time_t
 // Sorted by first join.
 std::vector<attendee_t> Roster_Attendance (const std::vector<roster_event_t> &events, time_t from, time_t to, time_t log_end);
 
+struct raid_member_t
+{
+	std::string name;
+	int group = 0;  // raid group, 0 = in none
+};
+
 // a /outputfile raidlist file: its time (from the file name, log clock) and
-// member names; false when it isn't one
-bool Roster_ParseDump (const std::string &file_name, const std::string &text, time_t *when, std::vector<std::string> *names);
+// members; false when it isn't one
+bool Roster_ParseDump (const std::string &file_name, const std::string &text, time_t *when, std::vector<raid_member_t> *members);
 
 // adds a dump to the events (kept in time order): anyone in it the log
 // doesn't have in the raid joins at the start of your time in it (never seen
 // joining) or at the dump (seen leaving earlier). `you` is the log's character.
-void Roster_AddDump (std::vector<roster_event_t> *events, const std::string &you, time_t when, const std::vector<std::string> &names);
+void Roster_AddDump (std::vector<roster_event_t> *events, const std::string &you, time_t when, const std::vector<raid_member_t> &members);

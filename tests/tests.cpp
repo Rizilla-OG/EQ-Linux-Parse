@@ -16,6 +16,7 @@
 #include "raid_targets.h"
 #include "coin.h"
 #include "exp_track.h"
+#include "raid_groups.h"
 #include "fight_report.h"
 #include "fight_io.h"
 #include "json.h"
@@ -1783,10 +1784,10 @@ void TestTriggers ()
 	// raid roster dumps fill in who the log never saw join
 	{
 		time_t when = 0;
-		std::vector<std::string> names;
-		CHECK(Roster_ParseDump("RaidRoster_demoserver-20261205-191500.txt", "1\tBrakka\t60\tWarrior\tGroup Leader\t\t\t\n1\tOrrin\t60\tCleric\t\t\t\t\n2\tSelveth\t59\tWizard\tRaid Leader\t\t\t\n", &when, &names));
-		CHECK(when == 1796498100 && names.size() == 3 && names[1] == "Orrin");
-		CHECK(!Roster_ParseDump("notes.txt", "1\tBrakka\t60\tWarrior\n", &when, &names));
+		std::vector<raid_member_t> members;
+		CHECK(Roster_ParseDump("RaidRoster_demoserver-20261205-191500.txt", "1\tBrakka\t60\tWarrior\tGroup Leader\t\t\t\n1\tOrrin\t60\tCleric\t\t\t\t\n2\tSelveth\t59\tWizard\tRaid Leader\t\t\t\n", &when, &members));
+		CHECK(when == 1796498100 && members.size() == 3 && members[1].name == "Orrin" && members[1].group == 1 && members[2].group == 2);
+		CHECK(!Roster_ParseDump("notes.txt", "1\tBrakka\t60\tWarrior\n", &when, &members));
 
 		std::vector<roster_event_t> events = {
 			{ 1000, ROSTER_JOIN, "Tester" },
@@ -1794,7 +1795,7 @@ void TestTriggers ()
 			{ 1200, ROSTER_JOIN, "Selveth" },
 			{ 1300, ROSTER_LEAVE, "Selveth" },
 		};
-		Roster_AddDump(&events, "Tester", 1500, { "Brakka", "Orrin", "Selveth" });
+		Roster_AddDump(&events, "Tester", 1500, { { "Brakka", 1 }, { "Orrin", 1 }, { "Selveth", 2 } });
 		std::vector<attendee_t> people = Roster_Attendance(events, 0, 100000, 2000);
 		auto find = [&] (const char *name) -> const attendee_t *
 		{
@@ -1842,7 +1843,7 @@ void TestTriggers ()
 		people = Roster_Attendance(stale, 0, 100000, 10000);
 		brakka = find("Brakka");
 		CHECK(brakka && brakka->spans.size() == 1 && brakka->spans[0].second == 2000 && !brakka->still_in);
-		Roster_AddDump(&stale, "Tester", 9500, { "Tester", "Brakka", "Selveth" });  // Brakka in the new raid before you
+		Roster_AddDump(&stale, "Tester", 9500, { { "Tester", 1 }, { "Brakka", 1 }, { "Selveth", 2 } });  // Brakka in the new raid before you
 		people = Roster_Attendance(stale, 0, 100000, 10000);
 		brakka = find("Brakka");
 		CHECK(brakka && brakka->spans.size() == 2 && brakka->spans[1].first == 9000 && brakka->still_in);
@@ -1917,6 +1918,69 @@ void TestTriggers ()
 		CHECK(by_mob.size() == 5 && by_mob[0].name == "Captain Morvane" && by_mob[1].name == "a goblin");
 		CHECK(by_mob[1].copper == 300 && by_mob[1].count == 2 && by_mob[1].best == 200 && by_mob[1].last == 200);
 		CHECK(Coin_Total(coin, 0).copper == 5610 && Coin_Total(coin, 400).count == 3 && Coin_Total(coin, 999).count == 0);
+	}
+
+	// raid groups: read from /who raid, the nearest list that night in the same raid, and a fight added up by them
+	{
+		std::vector<raid_look_t> looks;
+		auto line = [&] (const char *body, time_t when)
+		{ return RaidGroups_Line(&looks, body, (int)strlen(body), when); };
+		const time_t eight = 1796587200;  // Sat Dec 05 20:00 2026
+		CHECK(!line("[60 Warlord (Warrior)] Brakka (Iksar) <Demo Guild> ZONE: Sanctus Seru", eight - 60));  // a plain /who
+		CHECK(line("[60 Warlord (Warrior)] Brakka (Group: 1)", eight));
+		CHECK(!line("Players in your raid:", eight));  // it can land mid-list
+		CHECK(line(" AFK [60 High Priest (Cleric)] Orrin  (Group: 1)", eight));
+		CHECK(line("[ANONYMOUS] Selveth (Group: 12)", eight));
+		CHECK(line("[59 Sorcerer (Wizard)] Fennick (Group: None)", eight));
+		CHECK(!line("There are 4 players in your raid. ", eight));
+		CHECK(!line("Bob tells the raid,  '[60 Warlord (Warrior)] Brakka (Group: 5)'", eight));
+		CHECK(line("[60 Warlord (Warrior)] Brakka (Group: 2)", eight + 3600));
+		CHECK(looks.size() == 2 && looks[0].groups.size() == 4 && looks[0].groups["Orrin"] == 1 && looks[0].groups["Selveth"] == 12 && looks[0].groups["Fennick"] == 0);
+
+		raid_group_map_t groups = RaidGroups_At(looks, {}, eight + 600);
+		CHECK(groups["Brakka"] == 1 && groups["Selveth"] == 12);
+		groups = RaidGroups_At(looks, {}, eight + 3000);
+		CHECK(groups["Brakka"] == 2 && groups["Orrin"] == 1);  // moved; Orrin only in the older list
+		CHECK_EQ(RaidGroups_Name(groups, "Brakka"), "Group 2");
+		CHECK_EQ(RaidGroups_Name(groups, "Fennick"), "No group");
+		CHECK_EQ(RaidGroups_Name(groups, "Stranger"), "No group");
+		CHECK(RaidGroups_At(looks, {}, eight - 1800)["Brakka"] == 1);  // the fight came before the first list
+		CHECK(RaidGroups_At(looks, {}, eight + 24 * 3600).empty());  // another night
+		const std::vector<roster_event_t> left = { { eight + 1200, ROSTER_YOU_OUT, "" } };
+		CHECK(RaidGroups_At(looks, left, eight + 1100)["Brakka"] == 1);
+		CHECK(RaidGroups_At(looks, left, eight + 1300)["Brakka"] == 2);  // a new raid: only its own list
+		const std::vector<roster_event_t> crash = { { eight + 1200, ROSTER_YOU_AWAY, "" }, { eight + 1500, ROSTER_JOIN, "Tester", true } };
+		CHECK(RaidGroups_At(looks, crash, eight + 1600).count("Orrin") == 1);  // back in minutes: the same raid
+		const std::vector<roster_event_t> gone = { { eight + 1200, ROSTER_YOU_AWAY, "" }, { eight + 3500, ROSTER_JOIN, "Tester", true } };
+		CHECK(RaidGroups_At(looks, gone, eight + 3550).count("Orrin") == 0);
+
+		fight_t fight;
+		fight.name = "Captain Morvane";
+		fight.start = eight;
+		fight.end = eight + 99;
+		auto hitter = [&] (const char *name, int64_t melee, int max_hit, int from, int to)
+		{
+			combatant_t &person = fight.people[name];
+			person.dmg_melee = melee;
+			person.max_hit = max_hit;
+			person.first_damage = eight + from;
+			person.last_damage = eight + to;
+		};
+		hitter("Brakka", 1000, 90, 0, 19);
+		hitter("Orrin", 200, 120, 10, 29);  // overlaps Brakka: 30 s together
+		hitter("Selveth", 700, 300, 50, 59);
+		hitter("Stranger", 50, 5, 0, 0);
+		hitter("Captain Morvane", 5000, 999, 0, 99);
+		fight.people["Captain Morvane"].is_npc = true;
+		groups = RaidGroups_At(looks, {}, fight.end);
+		int players = 0, different = 0;
+		RaidGroups_Count(fight, groups, &players, &different);
+		CHECK(players == 3 && different == 2);
+		fight_t by_group = RaidGroups_Fold(fight, groups);
+		CHECK(by_group.people.size() == 3 && by_group.Seconds() == 100 && by_group.name == "Captain Morvane");
+		const combatant_t &first = by_group.people["Group 1"];
+		CHECK(first.dmg_melee == 1200 && first.max_hit == 120 && Fight_DamageSeconds(first) == 30);
+		CHECK(by_group.people["Group 12"].dmg_melee == 700 && by_group.people["No group"].dmg_melee == 50);
 	}
 
 	// spawn timers: learned from the shortest gap, typed ones kept, old lines ignored

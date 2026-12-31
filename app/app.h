@@ -2,10 +2,12 @@
 
 #pragma once
 
+#include "raid_roster.h"
 #include "session.h"
 
 #include <SDL3/SDL.h>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -99,6 +101,7 @@ struct config_t
 	std::string presence_custom = "{dps} avg DPS in {zone}";  // PRESENCE_CUSTOM text; codes {dps} {hps} {zone} {fights}
 	bool spawn_text = true;  // "X spawns in 30 s" / "X is up" text in the Alerts window
 	bool overlays_hidden = false;  // Overlay > Hide all overlays: every overlay window hidden, each keeps its own switch
+	bool raid_groups = false;  // the meter tables add players up by raid group, when it's known
 };
 
 // eqlp: what Rich Presence's second line shows (cfg.presence_line)
@@ -172,7 +175,29 @@ struct view_t
 	std::string person;  // row picked for the ability breakdown
 	int tab = 0;  // meter_mode_t
 	bool force_tab = false;  // select `tab` on the next frame (command line)
+	int build = 0;  // counts every rebuild of `fight`
+
+	// raid groups (app/groups.cpp)
+	std::map<std::string, int> groups;  // player -> raid group at the fight
+	fight_t by_group;  // the fight with a row per group, empty unless two or more are known
+	int grouped_players = 0;  // how many of the fight's players have a known group
+	int group_count = 0;  // in how many different groups
+	int groups_for_build = 0, groups_for_looks = 0;  // what the above was made from
+	std::set<std::string> open_groups;  // opened to show their players
 };
+
+// --- raid groups (app/groups.cpp, src/raid_groups.cpp)
+struct raid_dump_t
+{
+	time_t when = 0;
+	std::vector<raid_member_t> members;
+};
+const std::vector<raid_dump_t> &RaidDumps (const session_t *session);  // the EverQuest folder's /outputfile raidlist files, oldest first
+void Groups_Line (const char *line, int len, time_t when);  // every line: "/who raid" lists
+void Groups_Clear ();  // a new log
+void Groups_Update (view_t *view, const session_t *session);  // after View_Update
+bool Groups_Shown (const view_t &view);  // the meter tables show groups
+const fight_t &Groups_TableFight (const view_t &view);  // what they (and the copy buttons) show: players or groups
 
 // what an open fight will be called: the NPC that took the most damage
 std::string Meter_LiveName (const fight_t &fight);

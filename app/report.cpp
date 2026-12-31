@@ -211,23 +211,11 @@ time_t ParseClock (const std::string &night, const std::string &text)
 std::vector<roster_event_t> EventsWithDumps (const session_t *session, time_t from, time_t to)
 {
 	std::vector<roster_event_t> events = Raid_Events();
-	std::filesystem::path eq_dir = std::filesystem::path(session->path).parent_path().parent_path();
-	std::error_code error;
-	std::vector<std::pair<time_t, std::vector<std::string>>> dumps;
-	for (const auto &entry : std::filesystem::directory_iterator(eq_dir, error))
+	for (const raid_dump_t &dump : RaidDumps(session))
 	{
-		std::string file_name = entry.path().filename().string();
-		if (file_name.compare(0, 10, "RaidRoster") != 0 || entry.path().extension() != ".txt")
-			continue;
-		time_t when = 0;
-		std::vector<std::string> names;
-		std::string text = File_ReadAll(entry.path().string());
-		if (Roster_ParseDump(file_name, text, &when, &names) && when >= from && when < to)
-			dumps.push_back({ when, names });
+		if (dump.when >= from && dump.when < to)
+			Roster_AddDump(&events, Log_Player(), dump.when, dump.members);
 	}
-	std::sort(dumps.begin(), dumps.end());
-	for (const auto &[when, names] : dumps)
-		Roster_AddDump(&events, Log_Player(), when, names);
 	return events;
 }
 

@@ -133,6 +133,7 @@ void View_Update (view_t *view, const session_t *session)
 	if (only_new_lines && now_ms - view->built_ms < 250)
 		return;
 	view->built_ms = now_ms;
+	view->build++;
 
 	bool live = false;
 	view->combined = 1;

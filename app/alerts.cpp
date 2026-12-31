@@ -343,6 +343,7 @@ void Alerts_OnLine (const char *line, int len, bool live, const log_event_t *eve
 	Recast_Line(line, len, *event);
 	BuffCheck_Line(line, len, *event);
 	Class_Line(line, len, *event);
+	Groups_Line(line, len, event->when);
 	if (event->type == EV_CHAT || event->type == EV_NONE)  // custom channels parse as nothing
 		Chat_Line(line, len);
 	if (event->type == EV_NONE)

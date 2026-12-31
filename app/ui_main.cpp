@@ -7,6 +7,7 @@
 #include "files.h"
 #include "speech.h"
 #include "imgui.h"
+#include "raid_groups.h"
 #include "imgui_stdlib.h"
 
 #include <algorithm>
@@ -407,15 +408,101 @@ void FightList (const session_t *session, view_t *view)
 	ImGui::EndTable();
 }
 
+// a raid group's row: a click shows or hides its players
+void GroupCell (view_t *view, const std::string &group, const std::string &specials, const std::string &specials_tip)
+{
+	const bool open = view->open_groups.count(group) > 0;
+	if (ImGui::Selectable(((open ? "- " : "+ ") + group + specials + "##" + group).c_str(), false, ImGuiSelectableFlags_SpanAllColumns))
+	{
+		if (open)
+			view->open_groups.erase(group);
+		else
+			view->open_groups.insert(group);
+	}
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("Click to %s its players%s", open ? "hide" : "show", specials_tip.c_str());
+}
+
+// a player's row: a click picks them for the breakdown, a right-click sets their class
+void PlayerCell (view_t *view, const std::string &player, const std::string &label, const std::string &specials_tip, bool whole)
+{
+	if (ImGui::Selectable((label + "##" + player).c_str(), !whole && view->person == player, ImGuiSelectableFlags_SpanAllColumns))
+		view->person = player;
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("%s  (right-click to set class)%s", Class_Long(Class_Of(player)), specials_tip.c_str());
+	if (!ImGui::BeginPopupContextItem())
+		return;
+	ImGui::TextDisabled("%s is a...", player.c_str());
+	for (int class_id = 0; class_id < NUM_CLASSES; class_id++)
+	{
+		if (ImGui::MenuItem(Class_Long(class_id), nullptr, Class_Of(player) == class_id))
+			Class_Set(player, class_id);
+	}
+	ImGui::Separator();
+	if (ImGui::MenuItem("Don't know (guess again)"))
+		Class_Set(player, -1);
+	ImGui::EndPopup();
+}
+
+// eqlp: the "By raid group" switch over the meter tables; only for fights with more players than one group holds
+void GroupSwitch (const view_t &view)
+{
+	const int players = (int)std::count_if(view.fight.people.begin(), view.fight.people.end(), [] (const auto &entry)
+		{ return !entry.second.is_npc; });
+	if (players <= 6)
+		return;
+	const bool known = view.group_count >= 2;
+	bool shown = known && cfg.raid_groups;
+	ImGui::BeginDisabled(!known);
+	if (ImGui::Checkbox("By raid group", &shown))
+		cfg.raid_groups = shown;
+	ImGui::EndDisabled();
+	if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+		ImGui::SetTooltip("Adds the players up by raid group. The groups come from /who raid (or /outputfile raidlist):\neach fight uses the list nearest to it that night, so do it again when groups change.");
+	ImGui::SameLine();
+	if (known)
+		ImGui::TextColored(color_dim, "%d of %d in a known group", view.grouped_players, players);
+	else
+		ImGui::TextColored(color_dim, "groups not known: type /who raid in game");
+}
+
 // people ranked for one meter mode, with the extra columns that mode needs
 ImVec2 meter_rect_min, meter_rect_max;  // the meter table on screen, last frame
 
 // whole: every row, no scrolling, nothing picked (the picture Post to Discord sends)
 void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 {
-	const fight_t &fight = view->fight;
-	static std::vector<meter_row_t> rows;
-	Meter_Rows(fight, mode, &rows);
+	const bool by_group = Groups_Shown(*view);
+	static std::vector<meter_row_t> ranked;
+	Meter_Rows(Groups_TableFight(*view), mode, &ranked);
+	const double top_share = ranked.empty() ? 1 : ranked[0].share;
+
+	// eqlp: by raid group: an opened group has its players under it, best first
+	struct table_row_t
+	{
+		meter_row_t meter;
+		const combatant_t *person = nullptr;
+		int place = 0;  // in the raid, or in the group
+		bool member = false;  // a player under their group
+	};
+	static std::vector<table_row_t> rows;
+	rows.clear();
+	static std::vector<meter_row_t> players;
+	players.clear();
+	if (by_group && !view->open_groups.empty())
+		Meter_Rows(view->fight, mode, &players);
+	for (int i = 0; i < (int)ranked.size(); i++)
+	{
+		rows.push_back({ ranked[i], &Groups_TableFight(*view).people.at(ranked[i].name), i + 1, false });
+		if (!by_group || !view->open_groups.count(ranked[i].name))
+			continue;
+		int place = 0;
+		for (const meter_row_t &player : players)
+		{
+			if (RaidGroups_Name(view->groups, player.name) == ranked[i].name)
+				rows.push_back({ player, &view->fight.people.at(player.name), ++place, true });
+		}
+	}
 
 	// eqlp: DPS over each player's own damage time, SDPS over the whole fight (EQLogParser's names)
 	static const char *const headers[NUM_MODES][8] = {
@@ -458,15 +545,21 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 	float icon_slot = icon_h * 0.8f + 4;  // fixed, so the bars and names line up
 	for (int i = 0; i < (int)rows.size(); i++)
 	{
-		const meter_row_t &row = rows[i];
-		const combatant_t &person = fight.people.at(row.name);
-		bool self = IsSelf(row.name);
+		const meter_row_t &row = rows[i].meter;
+		const combatant_t &person = *rows[i].person;
+		const bool group = by_group && !rows[i].member;
+		const bool self = !group && IsSelf(row.name);
 
 		ImGui::TableNextRow(ImGuiTableRowFlags_None, icon_h > 0 ? icon_h + ImGui::GetStyle().CellPadding.y * 2 : 0.0f);
 		NextCell(pad);
-		ImGui::Text("%d", i + 1);
+		if (rows[i].member)
+			ImGui::TextColored(color_dim, "%d", rows[i].place);
+		else
+			ImGui::Text("%d", rows[i].place);
 		NextCell(pad);
-		if (icon_h > 0)
+		if (rows[i].member)
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 14);  // under their group
+		if (icon_h > 0 && !group)
 		{
 			// eqlp: the icon on the plain background left of the bar, where it reads best
 			int cls = Class_Of(row.name);
@@ -476,7 +569,7 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 				ClassIcons_Draw(ImGui::GetWindowDrawList(), cls, at.x + (icon_slot - icon_w) / 2, at.y - pad, icon_h, false);
 			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + icon_slot);
 		}
-		PlayerBar(row.share / (rows.empty() ? 1 : rows[0].share), row.name, self);
+		PlayerBar(row.share / top_share, row.name, self);
 		if (self)
 			ImGui::PushStyleColor(ImGuiCol_Text, color_self);
 		const char *tag = cfg.class_tags ? Class_Short(Class_Of(row.name)) : "";
@@ -494,24 +587,10 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 				specials_tip += std::string("\n") + Fight_SpecialName(special) + " x" + std::to_string(times);
 			}
 		}
-		std::string label = (tag[0] ? std::string(tag) + "  " : std::string()) + row.name + specials + "##" + row.name;
-		if (ImGui::Selectable(label.c_str(), !whole && view->person == row.name, ImGuiSelectableFlags_SpanAllColumns))
-			view->person = row.name;
-		if (ImGui::IsItemHovered())
-			ImGui::SetTooltip("%s  (right-click to set class)%s", Class_Long(Class_Of(row.name)), specials_tip.c_str());
-		if (ImGui::BeginPopupContextItem())
-		{
-			ImGui::TextDisabled("%s is a...", row.name.c_str());
-			for (int class_id = 0; class_id < NUM_CLASSES; class_id++)
-			{
-				if (ImGui::MenuItem(Class_Long(class_id), nullptr, Class_Of(row.name) == class_id))
-					Class_Set(row.name, class_id);
-			}
-			ImGui::Separator();
-			if (ImGui::MenuItem("Don't know (guess again)"))
-				Class_Set(row.name, -1);
-			ImGui::EndPopup();
-		}
+		if (group)
+			GroupCell(view, row.name, specials, specials_tip);
+		else
+			PlayerCell(view, row.name, (tag[0] ? std::string(tag) + "  " : std::string()) + row.name + specials, specials_tip, whole);
 		if (self)
 			ImGui::PopStyleColor();
 
@@ -871,12 +950,12 @@ void ShareButtons (view_t *view)
 
 	if (ImGui::SmallButton(chat_label))
 	{
-		SDL_SetClipboardText(Share_ChatLine(view->fight, mode, cfg.share_max_chars).c_str());
+		SDL_SetClipboardText(Share_ChatLine(Groups_TableFight(*view), mode, cfg.share_max_chars).c_str());
 		copied_until = SDL_GetTicks() + 2500;
 		copied_what = "Copied. Paste in EQ chat: /rs then Ctrl+V";
 	}
 	if (ImGui::IsItemHovered())
-		ImGui::SetTooltip("%s", Share_ChatLine(view->fight, mode, cfg.share_max_chars).c_str());
+		ImGui::SetTooltip("%s", Share_ChatLine(Groups_TableFight(*view), mode, cfg.share_max_chars).c_str());
 	ImGui::SameLine();
 	if (ImGui::SmallButton(format_label))
 		ImGui::OpenPopup("share_format");
@@ -905,16 +984,16 @@ void ShareButtons (view_t *view)
 		}
 		ImGui::SeparatorText("Preview");
 		ImGui::PushTextWrapPos(560);
-		ImGui::TextUnformatted(Share_ChatLine(view->fight, mode, cfg.share_max_chars).c_str());
+		ImGui::TextUnformatted(Share_ChatLine(Groups_TableFight(*view), mode, cfg.share_max_chars).c_str());
 		ImGui::PopTextWrapPos();
 		ImGui::EndPopup();
 	}
 	ImGui::SameLine();
 	if (ImGui::SmallButton(table_label))
 	{
-		SDL_SetClipboardText(Share_Table(view->fight, mode).c_str());
+		SDL_SetClipboardText(Share_Table(Groups_TableFight(*view), mode).c_str());
 		copied_until = SDL_GetTicks() + 2500;
-		copied_what = "Copied every player, tab separated, for a spreadsheet";
+		copied_what = "Copied the whole table, tab separated, for a spreadsheet";
 	}
 	ImGui::SameLine();
 	ImGui::BeginDisabled(view->tab >= NUM_MODES);  // the picture is of the meter table
@@ -1071,6 +1150,7 @@ void MenuBar (const view_t *view, bool *quit)
 void UI_Main (session_t *session, view_t *view, bool *quit)
 {
 	View_Update(view, session);
+	Groups_Update(view, session);
 
 	const ImGuiViewport *vp = ImGui::GetMainViewport();
 	ImGui::SetNextWindowPos(vp->WorkPos);
@@ -1117,6 +1197,7 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 				{
 					if (!view->force_tab)
 						view->tab = m;
+					GroupSwitch(*view);
 					MeterTable(view, (meter_mode_t)m);
 					ImGui::Separator();
 					Breakdown(session, view, (meter_mode_t)m);

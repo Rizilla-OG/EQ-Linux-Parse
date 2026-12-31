@@ -5,6 +5,7 @@ Each heading is a release, and matches its tag on GitHub
 
 ## v0.2.7 (beta)
 
+- **By raid group**: a switch over the Damage, Healing and Tanking tables adds players up by raid group; click a group to see who's in it. The groups come from `/who raid` in game (the log shows each one's group) or a `/outputfile raidlist` file; each fight uses the list nearest to it that night, so type it again when groups change. Copy for chat, Copy table, Copy image and Post to Discord send the groups too while it's on. (`--raid-groups` turns it on. The idea is EQLogParser's Group View.)
 - **Coin**: Log > Chat and search... > **Coin** adds up your coin splits: this session (with platinum an hour) or the whole log, by mob, by zone, by day, or each one, with what a kill pays on average and its best. The split line doesn't name the mob; the death line beside it does. The Experience window shows the session's coin too. (`--coin` opens the tab.)
 
 ## v0.2.6 (beta), 2026-12-30

@@ -331,9 +331,9 @@ void AddCombatant (combatant_t &dst, const combatant_t &src, const std::string &
 }
 }
 
-fight_t Fight_FoldPets (const fight_t &fight, const pet_map_t &pets)
+// the fight's own fields, not its people: folding rebuilds those
+static fight_t WithoutPeople (const fight_t &fight)
 {
-	// copy the fight's own fields, not its people: they're rebuilt below
 	fight_t out;
 	out.name = fight.name;
 	out.start = fight.start;
@@ -342,6 +342,23 @@ fight_t Fight_FoldPets (const fight_t &fight, const pet_map_t &pets)
 	out.active_seconds = fight.active_seconds;
 	out.serial = fight.serial;
 	out.parts = fight.parts;
+	return out;
+}
+
+fight_t Fight_FoldInto (const fight_t &fight, const std::function<std::string(const std::string &player)> &row_of)
+{
+	fight_t out = WithoutPeople(fight);
+	for (const auto &[name, person] : fight.people)
+	{
+		if (!person.is_npc)
+			AddCombatant(out.people[row_of(name)], person, "");
+	}
+	return out;
+}
+
+fight_t Fight_FoldPets (const fight_t &fight, const pet_map_t &pets)
+{
+	fight_t out = WithoutPeople(fight);
 	out.people.reserve(fight.people.size());
 	std::unordered_set<std::string> pet_rows;
 	for (auto &[name, person] : fight.people)

@@ -13,6 +13,7 @@
 #include "eq_log.h"
 #include "records.h"
 
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -203,6 +204,9 @@ std::vector<const fight_t *> Fight_Parts (const fight_log_t &log, const fight_t 
 
 // copy of `fight` with each known pet's numbers added into its owner
 fight_t Fight_FoldPets (const fight_t &fight, const pet_map_t &pets);
+
+// eqlp: the fight with its players added up into rows named by row_of (their raid group); NPCs are left out
+fight_t Fight_FoldInto (const fight_t &fight, const std::function<std::string(const std::string &player)> &row_of);
 
 // pets.txt: one "pet owner" pair a line. Load merges into `pets`.
 bool Fight_LoadPets (pet_map_t *pets, const char *path);

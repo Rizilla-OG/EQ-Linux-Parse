@@ -83,6 +83,8 @@ trigger packs your guild already shares, so you don't have to start over.
   healing and tanking with charts and breakdowns, casts and interrupts, and every death with the
   20 seconds before it. Opens in any browser, offline.
 - **Post to Discord**: the fight's damage table as a picture, to your parse channel's webhook.
+- **By raid group**: damage, healing and tanking added up by raid group, each opening to its
+  players. `/who raid` in game (or `/outputfile raidlist`) tells it the groups.
 - **Zone picker**: one zone's fights, or the whole night there as one parse.
 - **Search** the fight list by mob name, then "kills" to combine every kill of one boss.
 - A **log window** with chat by channel, a search of the whole log, loot, `/random` rolls, and your
