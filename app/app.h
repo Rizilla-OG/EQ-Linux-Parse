@@ -161,6 +161,7 @@ struct view_t
 	std::vector<int> picks;  // two or more: those fights combined
 	int built_version = 0;
 	uint64_t built_ms = 0;  // when the live fight was last rebuilt: new lines rebuild it at most 4 times a second
+	int built_names = 0;  // Fight_NamesVersion when built
 	size_t built_pets = 0;  // pets known when built (a new one can change how picked fights fold)
 	int built_pick = 0;
 	std::vector<int> built_picks;
@@ -368,6 +369,7 @@ bool App_FinishRestore (std::string *saved_to, std::string *error);  // at exit,
 void Backup_MenuItems ();
 void UI_Backup ();
 void App_RequestQuit ();
+void App_RequestReread ();  // the open log is read again after this frame
 
 // --- first-run setup (app/setup.cpp)
 extern bool setup_window_open;
@@ -560,6 +562,12 @@ int Class_Of (const std::string &name);  // CLASS_*, -1 = not known yet
 void Class_Set (const std::string &name, int cls);  // by hand; -1 forgets
 const char *Class_Short (int cls);  // "MNK"
 const char *Class_Long (int cls);  // "Monk"
+
+// ui_names.cpp: saying by hand who a name is (src/names.h), kept in names.txt
+void NameFixes_Load ();
+void UI_NameFixItems (const fight_t &fight, const std::string &row);  // menu items: a player, a pet of..., a mob
+void UI_PetsOfItems (const fight_t &fight, const std::string &owner);  // a submenu for each pet that counts for them in this fight
+void UI_NameFixes ();  // the list in Settings
 
 // class_icons.cpp: class pictures from the player's own EQ folder (uifiles/default), never shipped
 struct ImDrawList;

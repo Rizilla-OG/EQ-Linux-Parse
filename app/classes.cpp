@@ -13,6 +13,7 @@
 // Decided classes are kept in classes.txt: names never change.
 
 #include "app.h"
+#include "names.h"
 #include "files.h"
 #include "spells.h"
 
@@ -98,6 +99,11 @@ std::string FilePath ()
 	return Cfg_Dir() + "/classes.txt";
 }
 
+bool IsPet (const std::string &name)
+{
+	return app_session.log.pets.count(name) || Fight_IsUnclaimedPet(name);
+}
+
 void Decide (player_class_t &player)
 {
 	if (player.certain)
@@ -124,7 +130,8 @@ void Decide (player_class_t &player)
 
 void Vote (const std::string &name, int cls, float weight)
 {
-	if (name.empty() || !Fight_IsPlayerName(name.c_str()))
+	// a pet isn't of a class, tho a water pet backstabs
+	if (name.empty() || !Fight_IsPlayerName(name.c_str()) || IsPet(name))
 		return;
 	player_class_t &player = players[name];
 	player.votes[cls] += weight;
@@ -148,28 +155,16 @@ int ClassFromWho (std::string text)
 	return -1;
 }
 
-// "[60 Grandmaster (Monk)] Rizilla (Iksar) <Guild> ZONE: ..." or "[60 Monk] Rizilla ..."
-void ReadWho (const char *body)
+// "[60 Grandmaster (Monk)] Fennick (Iksar) <Guild> ZONE: ...", " AFK [60 Monk] Fennick ..."
+void ReadWho (const std::string &body)
 {
-	if (body[0] != '[' || !isdigit((unsigned char)body[1]))
+	std::string title, who;
+	if (!Names_WhoLine(body, &title, &who) || !Fight_IsPlayerName(who.c_str()))
 		return;
-	const char *close = strchr(body, ']');
-	const char *space = strchr(body, ' ');
-	if (!close || !space || space > close)
-		return;
-	int cls = ClassFromWho(std::string(space + 1, close - space - 1));
+	const size_t space = title.find(' ');
+	const int cls = space == std::string::npos ? -1 : ClassFromWho(title.substr(space + 1));
 	if (cls < 0)
-		return;
-	const char *name = close + 1;
-	while (*name == ' ')
-		name++;
-	const char *end = name;
-	while (*end && *end != ' ')
-		end++;
-	std::string who(name, end - name);
-	if (!Fight_IsPlayerName(who.c_str()))
-		return;
-	Fight_MarkPlayer(who);
+		return;  // anonymous
 	player_class_t &player = players[who];
 	if (player.decided != cls || !player.certain)
 		dirty = true;
@@ -195,7 +190,7 @@ class_color_t Class_Color (int cls)
 int Class_Of (const std::string &name)
 {
 	auto it = players.find(name);
-	return it == players.end() ? -1 : it->second.decided;
+	return it == players.end() || IsPet(name) ? -1 : it->second.decided;
 }
 
 void Class_Set (const std::string &name, int cls)
@@ -257,9 +252,9 @@ void Class_Line (const char *line, int len, const log_event_t &event)
 		return;
 	std::string body(line + 27, len - 27);
 
-	if (body[0] == '[')
+	if (body[0] == '[' || body[0] == ' ' || body[0] == '<')
 	{
-		ReadWho(body.c_str());
+		ReadWho(body);
 		return;
 	}
 

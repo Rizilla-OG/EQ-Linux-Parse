@@ -85,6 +85,8 @@ trigger packs your guild already shares, so you don't have to start over.
 - **Post to Discord**: the fight's damage table as a picture, to your parse channel's webhook.
 - **By raid group**: damage, healing and tanking added up by raid group, each opening to its
   players. `/who raid` in game (or `/outputfile raidlist`) tells it the groups.
+- **Knows who's who**: players, pets and one-word mobs are told apart from the log; right-click a name
+  to fix one by hand.
 - **Best second and busy time**: the most anyone did in one second, and how much of the fight they
   were at it.
 - **Zone picker**: one zone's fights, or the whole night there as one parse.

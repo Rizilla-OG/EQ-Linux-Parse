@@ -24,6 +24,7 @@
 #include "replay.h"
 #include "replay_export.h"
 #include "seconds.h"
+#include "names.h"
 #include "settings_backup.h"
 #include "spawns.h"
 #include "spells.h"
@@ -43,6 +44,8 @@
 #include <unistd.h>
 #include <zip.h>
 #include <zlib.h>
+
+session_t app_session;  // the app's own is in main.cpp: classes.cpp asks it for pets
 
 namespace
 {
@@ -146,12 +149,12 @@ void TestParser ()
 	CHECK_EQ(ev.amount, 512);
 	CHECK_EQ((int)ev.resist, (int)RESIST_FIRE);
 	CHECK_EQ((int)Parse("a gnoll hit you for 300 points of unresistable damage by Harm Touch.").resist, (int)RESIST_UNRESISTABLE);
-	CHECK_EQ((int)Parse("Rocko has taken 575 damage by Caustic Mist.").resist, (int)RESIST_UNKNOWN);
+	CHECK_EQ((int)Parse("Biscuit has taken 575 damage by Caustic Mist.").resist, (int)RESIST_UNKNOWN);
 
 	ev = Parse("Advisor Zekuzh has taken 106 damage from Breath of Ro by Pellwick.");
 	CHECK_EQ(ev.type, EV_DOT);
 	CHECK_EQ(ev.source, "Pellwick");
-	ev = Parse("Rocko has taken 575 damage by Caustic Mist.");
+	ev = Parse("Biscuit has taken 575 damage by Caustic Mist.");
 	CHECK_EQ(ev.type, EV_DOT);
 	CHECK_EQ(ev.source, "");
 	ev = Parse("You have taken 50 damage from Caustic Mist by Vyzh`dra the Cursed.");
@@ -2453,6 +2456,124 @@ void TestSeconds ()
 	delete log;
 }
 
+// players, pets and one-word mobs: what proves which, and fixing one by hand
+void TestNames (const std::string &dir)
+{
+	printf("names\n");
+	auto proven = [] (const char *body)
+	{
+		std::string name;
+		return Names_ProvesPlayer(body, &name) ? name : std::string("-");
+	};
+	CHECK_EQ(proven("Fennick joined the raid."), "Fennick");
+	CHECK_EQ(proven("Fennick has left the raid."), "Fennick");
+	CHECK_EQ(proven("Fennick is now the leader of your raid."), "Fennick");
+	CHECK_EQ(proven("Fennick has joined the group."), "Fennick");
+	CHECK_EQ(proven("Fennick has left the group."), "Fennick");
+	CHECK_EQ(proven("Fennick is now the leader of your group."), "Fennick");
+	CHECK_EQ(proven("Fennick invites you to join a group."), "Fennick");
+	CHECK_EQ(proven("Fennick invites you to join a raid.  Would you like to join?"), "Fennick");
+	CHECK_EQ(proven("Your guildmate Fennick has completed Hunter of Kael achievement."), "Fennick");
+	CHECK_EQ(proven("Glug, glug, glug...  Fennick takes a drink from their Water Flask."), "Fennick");
+	CHECK_EQ(proven("Chomp, chomp, chomp...  Fennick takes a bite from their Fresh Fish."), "Fennick");
+	CHECK_EQ(proven("--Fennick has looted a Rusty Dagger from a gnoll's corpse.--"), "Fennick");
+	CHECK_EQ(proven("[60 Grandmaster (Monk)] Fennick (Iksar) <Some Guild>"), "Fennick");
+	CHECK_EQ(proven("[60 Warder (Ranger)] Fennick (Group: 7)"), "Fennick");
+	CHECK_EQ(proven("[1 Warrior] Fennick(Gnome)"), "Fennick");
+	CHECK_EQ(proven(" AFK [60 Grandmaster (Monk)] Fennick (Iksar)"), "Fennick");
+	CHECK_EQ(proven(" <LINKDEAD>[ANONYMOUS] Fennick "), "Fennick");
+	CHECK_EQ(proven("[ANONYMOUS] Fennick "), "Fennick");
+	// not proof: yourself, mobs, and someone only saying so
+	CHECK_EQ(proven("You have joined the raid."), "-");
+	CHECK_EQ(proven("--You have looted a Rusty Dagger.--"), "-");
+	CHECK_EQ(proven("a gnoll has left the group."), "-");
+	CHECK_EQ(proven("Fennick says, 'Brakka joined the raid.'"), "-");
+	CHECK_EQ(proven("Fennick says, 'I left the raid."), "-");
+	CHECK_EQ(proven("[Fennick] Brakka"), "-");
+	CHECK_EQ(proven("Glug, glug, glug...  "), "-");
+	CHECK_EQ(proven("[ANONYMOUS] "), "-");
+	CHECK_EQ(proven(""), "-");
+
+	CHECK(Names_IsPetSpell("Elemental Mastery Strike"));
+	CHECK(Names_IsPetSpell("Water Elemental Strike II"));
+	CHECK(Names_IsPetSpell("Specter Lifetap"));
+	CHECK(!Names_IsPetSpell("Lifetap"));
+	CHECK(!Names_IsPetSpell("Allied Elemental Strike I"));
+	CHECK(!Names_IsPetSpell("Fire Elemental Strikes"));
+
+	Log_SetPlayer("Tester");
+	Fight_ResetNames();
+	fight_log_t *log = new fight_log_t();
+	Fight_Init(log);
+	auto feed = [&] (const char *body, int second)
+	{
+		std::string line = Line(body, second) + "\n";
+		log_event_t event;
+		Log_ParseLine(line.c_str(), (int)line.size(), &event);
+		Fight_Feed(log, &event);
+	};
+	// a pet with a player's name shows itself by its spell
+	feed("Mister hits a gnoll for 10 points of damage.", 0);
+	CHECK(!Fight_IsUnclaimedPet("Mister"));
+	const int version = Fight_NamesVersion();
+	feed("Mister begins casting Elemental Mastery Strike.", 1);
+	CHECK(Fight_IsUnclaimedPet("Mister"));
+	CHECK(Fight_NamesVersion() != version);
+	feed("a gnoll begins casting Fire Elemental Attack.", 1);
+	CHECK(!Fight_IsUnclaimedPet("a gnoll"));
+	// a charmed player hit you before anything showed they're a player: a mob, until proven
+	feed("Brakka hits YOU for 50 points of damage.", 2);
+	CHECK(!Fight_IsPlayerName("Brakka"));
+	Fight_ProvePlayer("Brakka");
+	CHECK(Fight_IsPlayerName("Brakka") && Fight_IsKnownPlayer("Brakka"));
+	feed("Brakka hits YOU for 50 points of damage.", 3);
+	CHECK(Fight_IsPlayerName("Brakka"));
+	// a player whose name is built like a pet's
+	CHECK(Fight_IsUnclaimedPet("Kebaner"));
+	Fight_ProvePlayer("Kebaner");
+	CHECK(!Fight_IsUnclaimedPet("Kebaner"));
+	feed("You have slain a gnoll!", 4);
+	Fight_Tick(log, log->records.events.back().when + 100, true);
+	auto gnoll = std::find_if(log->done.begin(), log->done.end(), [] (const fight_t &fight)
+		{ return fight.name == "a gnoll"; });
+	CHECK(gnoll != log->done.end());
+	if (gnoll != log->done.end())
+	{
+		fight_t fight = Fight_FoldPets(*gnoll, log->pets);
+		CHECK(fight.people.count("Mister (pet)") == 1 && fight.people.count("Mister") == 0);
+		// by hand: a player after all, then somebody's pet
+		Fight_FixName("Mister", NAME_PLAYER);
+		CHECK(Fight_FoldPets(*gnoll, log->pets).people.count("Mister") == 1);
+		Fight_FixName("Mister", NAME_AUTO);
+		log->pets["Mister"] = "Brakka";
+		CHECK(Fight_FoldPets(*gnoll, log->pets).people["Brakka"].dmg_melee == 10);
+	}
+
+	// fixes win over the log, both ways, and come back from the file
+	Fight_FixName("Mister", NAME_PLAYER);
+	Fight_FixName("Brakka", NAME_MOB);
+	Fight_FixName("Biscuit", NAME_PET);
+	CHECK(!Fight_IsPlayerName("Brakka") && !Fight_IsKnownPlayer("Brakka"));
+	Fight_DropFixedPets(&log->pets);
+	CHECK(log->pets.empty());
+	feed("Mister says, 'My leader is Brakka.'", 5);
+	CHECK(log->pets.empty());
+	const std::string path = dir + "/names.txt";
+	CHECK(Names_SaveFixes(path.c_str()));
+	for (const char *name : { "Mister", "Brakka", "Biscuit" })
+		Fight_FixName(name, NAME_AUTO);
+	CHECK(Fight_NameFixes().empty() && Fight_IsPlayerName("Brakka"));
+	CHECK(Names_LoadFixes(path.c_str()));
+	CHECK_EQ((int)Fight_NameFixes().size(), 3);
+	CHECK(Fight_NameFix("Mister") == NAME_PLAYER && Fight_NameFix("Brakka") == NAME_MOB && Fight_NameFix("Biscuit") == NAME_PET);
+	Fight_ResetNames();  // another log: fixes stay
+	CHECK(Fight_IsUnclaimedPet("Biscuit") && !Fight_IsPlayerName("Brakka"));
+	for (const char *name : { "Mister", "Brakka", "Biscuit" })
+		Fight_FixName(name, NAME_AUTO);
+	Fight_ResetNames();
+	delete log;
+}
+
 void TestRecentAverage ()
 {
 	printf("recent average\n");
@@ -2866,6 +2987,7 @@ int main (int argc, char **argv)
 	TestFightReport(dir);
 	TestDiscs();
 	TestSeconds();
+	TestNames(dir);
 	TestSample();
 
 	std::string cleanup = std::string("rm -r -- '") + dir + "'";

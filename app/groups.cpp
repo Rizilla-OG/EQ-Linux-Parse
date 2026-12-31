@@ -66,6 +66,8 @@ const std::vector<raid_dump_t> &RaidDumps (const session_t *session)
 		file.size = size;
 		if (!Roster_ParseDump(file_name, File_ReadAll(entry.path().string()), &file.dump.when, &file.dump.members))
 			file.dump.when = 0;
+		for (const raid_member_t &member : file.dump.members)
+			Fight_ProvePlayer(member.name);
 		changed = true;
 	}
 	if (!changed)

@@ -18,7 +18,7 @@ pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11 xext)
 
 # parser + fight core, shared by the app and the tools
 add_library(eqlp_core STATIC src/eq_log.cpp src/fight.cpp src/session.cpp src/trigger.cpp
-	src/trigger_import.cpp src/json.cpp src/spells.cpp src/fight_io.cpp src/files.cpp src/xml.cpp src/records.cpp src/cast_count.cpp src/coin.cpp src/raid_groups.cpp src/seconds.cpp src/fight_report.cpp src/spawns.cpp src/exp_track.cpp src/bests.cpp src/piper_voice.cpp src/settings_backup.cpp src/trigger_export.cpp src/replay.cpp src/replay_export.cpp src/damage_kind.cpp src/raid_records.cpp src/raid_roster.cpp src/raid_targets.cpp src/buff_triggers.cpp)
+	src/trigger_import.cpp src/json.cpp src/spells.cpp src/fight_io.cpp src/files.cpp src/xml.cpp src/records.cpp src/cast_count.cpp src/coin.cpp src/raid_groups.cpp src/seconds.cpp src/names.cpp src/fight_report.cpp src/spawns.cpp src/exp_track.cpp src/bests.cpp src/piper_voice.cpp src/settings_backup.cpp src/trigger_export.cpp src/replay.cpp src/replay_export.cpp src/damage_kind.cpp src/raid_records.cpp src/raid_roster.cpp src/raid_targets.cpp src/buff_triggers.cpp)
 target_include_directories(eqlp_core PUBLIC src)
 target_link_libraries(eqlp_core PUBLIC PkgConfig::PCRE2 ZLIB::ZLIB PkgConfig::LIBZIP)
 target_compile_options(eqlp_core PRIVATE -Wall -Wextra)
@@ -31,7 +31,7 @@ add_library(imgui STATIC
 target_include_directories(imgui PUBLIC thirdparty/imgui)
 target_link_libraries(imgui PUBLIC SDL3::SDL3)
 
-add_executable(eq-linux-parse app/main.cpp app/config.cpp app/meter.cpp app/ui_main.cpp app/ui_overlay.cpp
+add_executable(eq-linux-parse app/main.cpp app/config.cpp app/meter.cpp app/ui_main.cpp app/ui_names.cpp app/ui_overlay.cpp
 	app/alerts.cpp app/speech.cpp app/ui_triggers.cpp app/clickthrough.cpp app/share.cpp app/buffs.cpp app/classes.cpp app/class_icons.cpp app/history.cpp
 	app/ui_charts.cpp app/ui_timeline.cpp app/ui_logs.cpp app/ui_casts.cpp
 	app/ui_npcs.cpp app/discs.cpp app/buff_triggers_app.cpp app/ui_who.cpp app/ui_logview.cpp

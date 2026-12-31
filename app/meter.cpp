@@ -125,12 +125,12 @@ void View_Update (view_t *view, const session_t *session)
 	// can change how they fold), so new log lines don't rebuild them: with
 	// "all" picked that was a merge of thousands of fights every line
 	bool picked = view->pick >= 0 || !view->picks.empty();
-	bool same = view->has_fight && view->built_pick == view->pick && view->built_picks == view->picks && view->built_day == view->day && view->built_day_version == day_version && (picked ? view->built_pets == session->log.pets.size() : !view->day.empty() || view->built_version == session->version);
+	bool same = view->has_fight && view->built_names == Fight_NamesVersion() && view->built_pick == view->pick && view->built_picks == view->picks && view->built_day == view->day && view->built_day_version == day_version && (picked ? view->built_pets == session->log.pets.size() : !view->day.empty() || view->built_version == session->version);
 	if (same)
 		return;
 	// eqlp: the live fight changes with every line; a few rebuilds a second are plenty (folding pets copies every row)
 	uint64_t now_ms = SDL_GetTicks();
-	bool only_new_lines = !picked && view->day.empty() && view->has_fight && view->built_pick == view->pick && view->built_picks == view->picks && view->built_day == view->day && view->built_pets == session->log.pets.size() && view->built_version != session->version;
+	bool only_new_lines = !picked && view->built_names == Fight_NamesVersion() && view->day.empty() && view->has_fight && view->built_pick == view->pick && view->built_picks == view->picks && view->built_day == view->day && view->built_pets == session->log.pets.size() && view->built_version != session->version;
 	if (only_new_lines && now_ms - view->built_ms < 250)
 		return;
 	view->built_ms = now_ms;
@@ -167,6 +167,7 @@ void View_Update (view_t *view, const session_t *session)
 
 	view->built_version = session->version;
 	view->built_pets = session->log.pets.size();
+	view->built_names = Fight_NamesVersion();
 	view->built_pick = view->pick;
 	view->built_picks = view->picks;
 	view->built_day = view->day;

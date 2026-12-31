@@ -3,6 +3,7 @@
 #include "fight.h"
 #include "damage_kind.h"
 #include "files.h"
+#include "names.h"
 
 #include <algorithm>
 #include <numeric>
@@ -382,7 +383,7 @@ fight_t Fight_FoldPets (const fight_t &fight, const pet_map_t &pets)
 	{
 		auto known = pets.find(name);
 		std::string owner = known != pets.end() ? known->second : Fight_OwnerOf(name.c_str());
-		if (owner == name && !Fight_IsKnownPlayer(name) && Fight_IsSummonedPetName(name.c_str()))
+		if (owner == name && Fight_IsUnclaimedPet(name))
 		{
 			// eqlp: a summoned pet nobody asked "/pet who leader": its own row, marked, not a player
 			std::string row = name + " (pet)";
@@ -459,6 +460,69 @@ namespace
 // names learned from the log: single word NPCs ("Bronus") look like players
 std::unordered_set<std::string> known_npcs;
 std::unordered_set<std::string> known_players;
+std::unordered_set<std::string> known_pets;  // they cast pets' spells
+std::unordered_map<std::string, name_kind_t> name_fixes;  // by hand
+int names_version;
+}
+
+void Fight_ProvePlayer (const std::string &name)
+{
+	if (name.empty() || !known_players.insert(name).second)
+		return;
+	// only a name taken for something else until now changes what fights show
+	if (known_npcs.erase(name) || known_pets.count(name) || Fight_IsSummonedPetName(name.c_str()))
+		names_version++;
+}
+
+void Fight_MarkPet (const std::string &name)
+{
+	if (Fight_IsPlayerName(name.c_str()) && name != Log_Player() && known_pets.insert(name).second)
+		names_version++;
+}
+
+bool Fight_IsUnclaimedPet (const std::string &name)
+{
+	const name_kind_t fix = Fight_NameFix(name);
+	if (fix != NAME_AUTO)
+		return fix == NAME_PET;
+	return !Fight_IsKnownPlayer(name) && (known_pets.count(name) || Fight_IsSummonedPetName(name.c_str()));
+}
+
+void Fight_FixName (const std::string &name, name_kind_t kind)
+{
+	if (name.empty())
+		return;
+	if (kind == NAME_AUTO)
+		name_fixes.erase(name);
+	else
+		name_fixes[name] = kind;
+	known_npcs.erase(name);  // a guess the fix is there to correct
+	names_version++;
+}
+
+name_kind_t Fight_NameFix (const std::string &name)
+{
+	auto fix = name_fixes.find(name);
+	return fix == name_fixes.end() ? NAME_AUTO : fix->second;
+}
+
+const std::unordered_map<std::string, name_kind_t> &Fight_NameFixes ()
+{
+	return name_fixes;
+}
+
+void Fight_DropFixedPets (pet_map_t *pets)
+{
+	for (const auto &[name, kind] : name_fixes)
+	{
+		if (kind != NAME_PET)
+			pets->erase(name);
+	}
+}
+
+int Fight_NamesVersion ()
+{
+	return names_version;
 }
 
 void Fight_MarkPlayer (const std::string &name)
@@ -469,19 +533,22 @@ void Fight_MarkPlayer (const std::string &name)
 
 void Fight_MarkNpc (const std::string &name)
 {
-	if (!name.empty() && !known_players.count(name) && name != Log_Player())
-		known_npcs.insert(name);
+	if (!name.empty() && !known_players.count(name) && name != Log_Player() && Fight_NameFix(name) == NAME_AUTO && known_npcs.insert(name).second)
+		names_version++;
 }
 
 void Fight_ResetNames ()
 {
 	known_npcs.clear();
 	known_players.clear();
+	known_pets.clear();
+	names_version++;
 }
 
 bool Fight_IsKnownPlayer (const std::string &name)
 {
-	return name == Log_Player() || known_players.count(name) != 0;
+	const name_kind_t fix = Fight_NameFix(name);
+	return name == Log_Player() || (fix == NAME_AUTO ? known_players.count(name) != 0 : fix == NAME_PLAYER);
 }
 
 bool Fight_IsPlayerName (const char *name)
@@ -489,6 +556,8 @@ bool Fight_IsPlayerName (const char *name)
 	if (!isupper((unsigned char)name[0]))
 		return false;
 	if (!known_npcs.empty() && known_npcs.count(name))
+		return false;
+	if (!name_fixes.empty() && Fight_NameFix(name) == NAME_MOB)
 		return false;
 	for (const char *p = name; *p; p++)
 	{
@@ -670,6 +739,10 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	if (event->type == EV_NONE)
 		return;
 
+	// eqlp: only summoned pets cast these; a lifetap is seen when it heals them
+	if ((event->type == EV_CAST || (event->type == EV_HEAL && !strcmp(event->source, event->target))) && Names_IsPetSpell(event->spell))
+		Fight_MarkPet(event->source);
+
 	// casts aren't stats, but the detail views list them
 	if (event->type == EV_CAST)
 	{
@@ -720,6 +793,9 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 
 	if (event->type == EV_PET_OWNER)
 	{
+		const name_kind_t fix = Fight_NameFix(event->source);
+		if (fix == NAME_PLAYER || fix == NAME_MOB)
+			return;
 		// old lines (the backlog) may name an owner from before a rename;
 		// pets.txt, written while playing, knows better
 		bool known = log->pets.count(event->source) > 0;
@@ -756,8 +832,9 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	// (or a known pet) is a single-word NPC like "Bronus"
 	if ((IsDamage(event->type) || event->type == EV_MISS) && source_side != target_side && Fight_IsPlayerName(source_side.c_str()) && Fight_IsPlayerName(target_side.c_str()))
 	{
-		bool source_known = Fight_IsKnownPlayer(source_side) || log->pets.count(source_side);
-		bool target_known = Fight_IsKnownPlayer(target_side) || log->pets.count(target_side);
+		auto known = [log] (const std::string &name)
+		{ return Fight_IsKnownPlayer(name) || log->pets.count(name) || Fight_NameFix(name) == NAME_PET; };
+		const bool source_known = known(source_side), target_known = known(target_side);
 		if (source_known && !target_known)
 			Fight_MarkNpc(target_side);
 		else if (target_known && !source_known)

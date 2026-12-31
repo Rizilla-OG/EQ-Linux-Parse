@@ -1,21 +1,34 @@
 // session.cpp -- reads and follows one log file, see session.h.
 
 #include "session.h"
+#include "names.h"
 
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <string_view>
 
 namespace fs = std::filesystem;
 
 namespace
 {
+// a line without its time and line end
+std::string_view Body (const char *line, int len)
+{
+	while (len > 27 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+		len--;
+	return std::string_view(line + 27, len - 27);
+}
+
 void FeedLine (session_t *session, const char *line, int len)
 {
 	// parsed once here; the hook (triggers, buffs, classes...) shares it
 	log_event_t event;
 	if (!Log_ParseLine(line, len, &event))
 		return;
+	std::string player;
+	if (len > 27 && Names_ProvesPlayer(Body(line, len), &player))
+		Fight_ProvePlayer(player);
 	if (session->on_new_line)
 		session->on_new_line(line, len, !session->reading_backlog, &event, session->on_new_line_user);
 
@@ -96,6 +109,7 @@ bool Session_Start (session_t *session, const char *path, const char *pets_path)
 	Fight_Init(&session->log);
 	if (!session->pets_path.empty())
 		Fight_LoadPets(&session->log.pets, session->pets_path.c_str());
+	Fight_DropFixedPets(&session->log.pets);
 	session->log.pets_changed = false;  // just read from pets.txt
 
 	char player[LOG_NAME_LEN];

@@ -535,6 +535,13 @@ void App_RequestQuit ()
 	quit_requested = true;
 }
 
+bool reread_requested;  // App_RequestReread: once the frame is drawn, nothing points into the fights
+
+void App_RequestReread ()
+{
+	reread_requested = true;
+}
+
 session_t app_session;  // the log being followed
 
 bool App_OpenLog (const std::string &path, bool remember)
@@ -762,6 +769,7 @@ int main (int argc, char **argv)
 	Records_Init(save);
 	LootLog_Init(save);
 	Class_Load();
+	NameFixes_Load();  // before the log is read
 	// eqlp: failed feigns count for monks only, by their class when it happened (personas change it; /who keeps it current)
 	Fight_SetFeignFilter([] (const char *name)
 		{ return Class_Of(name) == CLASS_MNK; });
@@ -1017,6 +1025,11 @@ int main (int argc, char **argv)
 		for (ui_window_t &win : extra_alerts)
 			if (Shown(&win) && (every || WantsDraw(&win, &session, fighting)))
 				DrawWindow(&win, &session, nullptr, &quit, shoot ? shot_dir + "/alerts-" + win.name + ".png" : "");
+		if (reread_requested)
+		{
+			reread_requested = false;
+			App_OpenLog(app_session.path, false);
+		}
 		if (shoot || quit_requested)
 			quit = true;
 		frame++;

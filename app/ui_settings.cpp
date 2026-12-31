@@ -110,6 +110,7 @@ void General ()
 			 "folder (uifiles/default); still in the main window, moving in the overlay. Classes with no picture show text.");
 	}
 	Check("Hide fights under 1k damage", &cfg.hide_small_fights, "Keeps the fight list to real fights.");
+	UI_NameFixes();
 	ImGui::SetNextItemWidth(200);
 	ImGui::SliderFloat("Text size", &cfg.font_size, 10.0f, 32.0f, "%.0f");
 	SaveWhenDone();

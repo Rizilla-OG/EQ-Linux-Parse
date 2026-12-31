@@ -196,7 +196,7 @@ void UI_LootHelper (bool *open)
 				for (const auto &[name, person] : fight.people)
 				{
 					// players only: one-word pets ("Gobekn") pass the name test but are pets
-					if (Fight_IsPlayerName(name.c_str()) && !person.is_npc && !app_session.log.pets.count(name) && (fight.DamageOut(person) > 0 || person.heal_out > 0))
+					if (Fight_IsPlayerName(name.c_str()) && !person.is_npc && !app_session.log.pets.count(name) && !Fight_IsUnclaimedPet(name) && (fight.DamageOut(person) > 0 || person.heal_out > 0))
 						attended[name].insert(night);
 				}
 			}

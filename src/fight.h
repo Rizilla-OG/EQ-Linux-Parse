@@ -154,7 +154,27 @@ bool Fight_IsPlayerName (const char *name);
 void Fight_MarkPlayer (const std::string &name);
 void Fight_MarkNpc (const std::string &name);
 bool Fight_IsKnownPlayer (const std::string &name);
-void Fight_ResetNames ();  // another character's log: learn names afresh
+void Fight_ResetNames ();  // another character's log: learn names afresh (what was fixed by hand stays)
+
+// eqlp: surer than the above (src/names.h has the lines that say so): a name proven to be a player is one,
+// even if a fight had made it look like an NPC; one that casts pets' spells is a pet, its owner not known yet
+void Fight_ProvePlayer (const std::string &name);
+void Fight_MarkPet (const std::string &name);
+// a pet nobody asked "/pet who leader": its row is "Kebaner (pet)"
+bool Fight_IsUnclaimedPet (const std::string &name);
+
+// eqlp: what a name is, said by hand: beats everything the log says (saved in names.txt)
+enum name_kind_t
+{
+	NAME_AUTO,  // not fixed: worked out from the log
+	NAME_PLAYER,
+	NAME_PET,  // owner not known
+	NAME_MOB,
+};
+void Fight_FixName (const std::string &name, name_kind_t kind);
+name_kind_t Fight_NameFix (const std::string &name);
+const std::unordered_map<std::string, name_kind_t> &Fight_NameFixes ();
+int Fight_NamesVersion ();  // goes up when a name changes sides, or becomes a pet: shown fights fold again
 
 // "Quorra`s warder" -> "Quorra" (pet damage goes to the owner); else name
 std::string Fight_OwnerOf (const char *name);
@@ -227,6 +247,8 @@ fight_t Fight_FoldInto (const fight_t &fight, const std::function<std::string(co
 
 // pets.txt: one "pet owner" pair a line. Load merges into `pets`.
 bool Fight_LoadPets (pet_map_t *pets, const char *path);
+// takes names fixed as players or mobs out of the pets (pets.txt itself keeps every entry)
+void Fight_DropFixedPets (pet_map_t *pets);
 bool Fight_SavePets (const pet_map_t &pets, const char *path);
 
 void Fight_Init (fight_log_t *log);

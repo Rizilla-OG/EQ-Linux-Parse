@@ -115,6 +115,12 @@ bool FightRow (const char *label, const fight_t &fight, bool selected, bool live
 		bool has_events = !serials.empty() && serials[0] != 0;  // history days keep only totals
 		if (ImGui::MenuItem(has_events ? "Spells it cast" : "Spells it cast (open log only)", nullptr, false, has_events))
 			*mob_casts = true;
+		// a mob with a one-word name may be a player or a pet the log took for one
+		if (isupper((unsigned char)fight.name[0]) && fight.name.find_first_of(" `'") == std::string::npos && ImGui::BeginMenu((fight.name + " is...").c_str()))
+		{
+			UI_NameFixItems(fight, fight.name);
+			ImGui::EndMenu();
+		}
 		ImGui::EndPopup();
 	}
 	if (live)
@@ -424,16 +430,28 @@ void GroupCell (view_t *view, const std::string &group, const std::string &speci
 		ImGui::SetTooltip("Click to %s its players%s", open ? "hide" : "show", specials_tip.c_str());
 }
 
-// a player's row: a click picks them for the breakdown, a right-click sets their class
+// a player's row: a click picks them for the breakdown, a right-click sets their class or says who they are
 void PlayerCell (view_t *view, const std::string &player, const std::string &label, const std::string &specials_tip, bool whole)
 {
 	if (ImGui::Selectable((label + "##" + player).c_str(), !whole && view->person == player, ImGuiSelectableFlags_SpanAllColumns))
 		view->person = player;
 	if (ImGui::IsItemHovered())
-		ImGui::SetTooltip("%s  (right-click to set class)%s", Class_Long(Class_Of(player)), specials_tip.c_str());
+		ImGui::SetTooltip("%s  (right-click: class, or who this is)%s", Class_Long(Class_Of(player)), specials_tip.c_str());
 	if (!ImGui::BeginPopupContextItem())
 		return;
-	ImGui::TextDisabled("%s is a...", player.c_str());
+	if (player != Log_Player() && ImGui::BeginMenu((player + " is...").c_str()))
+	{
+		UI_NameFixItems(view->fight, player);
+		ImGui::EndMenu();
+	}
+	UI_PetsOfItems(view->fight, player);
+	if (player.find(' ') != std::string::npos || Fight_IsUnclaimedPet(player) || app_session.log.pets.count(player))
+	{
+		ImGui::EndPopup();
+		return;  // a pet has no class
+	}
+	ImGui::Separator();
+	ImGui::TextDisabled("Class:");
 	for (int class_id = 0; class_id < NUM_CLASSES; class_id++)
 	{
 		if (ImGui::MenuItem(Class_Long(class_id), nullptr, Class_Of(player) == class_id))
