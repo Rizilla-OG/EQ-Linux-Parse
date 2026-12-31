@@ -23,6 +23,7 @@
 #include "piper_voice.h"
 #include "replay.h"
 #include "replay_export.h"
+#include "seconds.h"
 #include "settings_backup.h"
 #include "spawns.h"
 #include "spells.h"
@@ -491,6 +492,9 @@ void TestFightReport (const std::string &dir)
 	CHECK_EQ((int)hitter.Get("total").Num(), 40);
 	CHECK_EQ((int)hitter.Get("hits").Num(), 2);
 	CHECK_EQ(sum(page.Get("damageChart").Get("total")), 40);
+	CHECK_EQ((int)hitter.Get("best").Num(), 30);  // the second punch, 6 s in
+	CHECK_EQ((int)hitter.Get("bestAt").Num(), 6);
+	CHECK_EQ((int)hitter.Get("busy").Num(), 7);
 	// the pull's 40 is in the totals and in who hit whom, not on the chart
 	CHECK_EQ((int)page.Get("tanking").items.size(), 1);
 	const json_t &tank = page.Get("tanking").items[0];
@@ -2376,8 +2380,77 @@ void TestShare ()
 	CHECK(line.find("1. Player0 ") != std::string::npos);
 	for (char c : line)
 		CHECK((unsigned char)c >= 32 && (unsigned char)c < 127);
-	std::string table = Share_Table(f, MODE_DAMAGE);
+	std::string table = Share_Table(f, MODE_DAMAGE, false);
 	CHECK(table.find("Rank\tName\tDamage") != std::string::npos);
+	CHECK(table.find("Best second") == std::string::npos);
+	f.people["Player0"].best_damage.amount = 777;
+	f.people["Player0"].busy_damage = 31;
+	table = Share_Table(f, MODE_DAMAGE, true);
+	CHECK(table.find("\tMax hit with\tBest second\tBusy seconds\n1\tPlayer0\t") != std::string::npos);
+	CHECK(table.find("\t777\t31\n2\tPlayer1\t") != std::string::npos);
+}
+
+// best second and busy time: worked out by hand from the lines
+void TestSeconds ()
+{
+	printf("best second and busy time\n");
+	Log_SetPlayer("Tester");
+	fight_log_t *log = new fight_log_t();
+	Fight_Init(log);
+	log->pets["Fluffy"] = "Pellwick";
+	auto feed = [&] (const char *body, int minute, int second)
+	{
+		std::string line = Line(body, second, minute) + "\n";
+		log_event_t event;
+		Log_ParseLine(line.c_str(), (int)line.size(), &event);
+		Fight_Feed(log, &event);
+	};
+	feed("a goblin shaman hits Brakka for 500 points of damage.", 0, 0);  // the pull: a worst second, but no clock yet
+	feed("You punch a goblin shaman for 10 points of damage.", 0, 5);
+	feed("You punch a goblin shaman for 15 points of damage.", 0, 5);
+	feed("Pellwick slashes a goblin shaman for 40 points of damage.", 0, 6);
+	feed("Fluffy bites a goblin shaman for 25 points of damage.", 0, 6);  // the pet's is its owner's, same second
+	feed("Pellwick slashes a goblin shaman for 50 points of damage.", 0, 7);
+	feed("You try to punch a goblin shaman, but miss!", 0, 15);  // 10 s of quiet: still one stretch, and a miss is busy
+	feed("You punch a goblin shaman for 20 points of damage.", 0, 26);  // 11 s: a new one
+	feed("a goblin shaman hits Brakka for 60 points of damage.", 0, 27);
+	feed("a goblin shaman hits Brakka for 70 points of damage.", 0, 27);
+	feed("Pellwick healed Brakka for 100 (130) hit points by Light Healing.", 0, 27);
+	feed("Pellwick healed Brakka for 0 (130) hit points by Light Healing.", 0, 30);  // all of it overheal: busy, no best
+	feed("You have slain a goblin shaman!", 0, 35);
+	Fight_Tick(log, log->records.events.back().when + 100, true);
+	CHECK_EQ((int)log->done.size(), 1);
+	if (log->done.size() == 1)
+	{
+		fight_t fight = Fight_FoldPets(log->done[0], log->pets);
+		const auto spans = Fight_Spans(Fight_Parts(*log, fight));
+		Seconds_Measure(log->records, log->pets, spans, fight, [] (const std::string &player)
+			{ return player; }, &fight);
+		const combatant_t &you = fight.people["Tester"], &pellwick = fight.people["Pellwick"], &brakka = fight.people["Brakka"];
+		CHECK_EQ((int)you.best_damage.amount, 25);
+		CHECK_EQ((int)(you.best_damage.at - fight.start), 0);
+		CHECK_EQ(you.busy_damage, 12);  // 0:05-0:15 is 11 seconds, 0:26 one more
+		CHECK_EQ((int)pellwick.best_damage.amount, 65);
+		CHECK_EQ((int)(pellwick.best_damage.at - fight.start), 1);
+		CHECK_EQ(pellwick.busy_damage, 2);
+		CHECK_EQ((int)pellwick.best_healing.amount, 100);
+		CHECK_EQ(pellwick.busy_healing, 4);
+		CHECK_EQ((int)brakka.worst_taken.amount, 500);
+		CHECK_EQ(brakka.busy_damage, 0);
+		CHECK_EQ((int)fight.people["a goblin shaman"].best_damage.amount, 0);  // mobs aren't measured
+		for (const auto &[name, person] : fight.people)
+			CHECK(person.busy_damage <= fight.Seconds() && person.busy_healing <= fight.Seconds());
+
+		// two players in one row: the best second is what they did together
+		fight_t rows = Fight_FoldInto(fight, [] (const std::string &)
+			{ return std::string("Group 1"); });
+		Seconds_Measure(log->records, log->pets, spans, fight, [] (const std::string &)
+			{ return std::string("Group 1"); }, &rows);
+		CHECK_EQ((int)rows.people["Group 1"].best_damage.amount, 65);
+		CHECK_EQ(rows.people["Group 1"].busy_damage, 12);
+		CHECK_EQ((int)rows.people["Group 1"].worst_taken.amount, 500);
+	}
+	delete log;
 }
 
 void TestRecentAverage ()
@@ -2792,6 +2865,7 @@ int main (int argc, char **argv)
 	TestCastFails();
 	TestFightReport(dir);
 	TestDiscs();
+	TestSeconds();
 	TestSample();
 
 	std::string cleanup = std::string("rm -r -- '") + dir + "'";

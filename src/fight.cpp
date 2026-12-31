@@ -331,6 +331,23 @@ void AddCombatant (combatant_t &dst, const combatant_t &src, const std::string &
 }
 }
 
+bool Fight_IsOurs (const fight_t &folded, const std::string &row)
+{
+	auto person = folded.people.find(row);
+	return person != folded.people.end() && !person->second.is_npc;
+}
+
+std::string Fight_OwnRow (const fight_t &folded, const std::string &name)
+{
+	return Fight_IsOurs(folded, name) || !Fight_IsOurs(folded, name + " (pet)") ? name : name + " (pet)";
+}
+
+std::string Fight_DoerRow (const fight_t &folded, const pet_map_t &pets, const std::string &name)
+{
+	auto owner = pets.find(name);
+	return owner != pets.end() ? owner->second : Fight_OwnRow(folded, Fight_OwnerOf(name.c_str()));
+}
+
 // the fight's own fields, not its people: folding rebuilds those
 static fight_t WithoutPeople (const fight_t &fight)
 {

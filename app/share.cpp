@@ -112,7 +112,7 @@ std::string Share_ChatLine (const fight_t &fight, meter_mode_t mode, int max_cha
 	return line;
 }
 
-std::string Share_Table (const fight_t &fight, meter_mode_t mode)
+std::string Share_Table (const fight_t &fight, meter_mode_t mode, bool seconds)
 {
 	std::vector<meter_row_t> rows;
 	Meter_Rows(fight, mode, &rows);
@@ -122,11 +122,16 @@ std::string Share_Table (const fight_t &fight, meter_mode_t mode)
 	std::string out = fight.name + "\t" + clock + "\n";
 
 	static const char *const headers[NUM_MODES] = {
-		"Rank\tName\tDamage\tDPS\tSDPS\tPercent\tMelee\tNuke\tDoT\tDamage shield\tCrits\tMax hit\tMax hit with\n",
-		"Rank\tName\tHealed\tHPS\tPercent\tOverheal\tHealed in\n",
-		"Rank\tName\tTaken\tTaken per sec\tPercent\tMelee taken\tSpell taken\tHits taken\tMisses\tParries\tDodges\tRipostes\tBlocks\tDeaths\n",
+		"Rank\tName\tDamage\tDPS\tSDPS\tPercent\tMelee\tNuke\tDoT\tDamage shield\tCrits\tMax hit\tMax hit with",
+		"Rank\tName\tHealed\tHPS\tPercent\tOverheal\tHealed in",
+		"Rank\tName\tTaken\tTaken per sec\tPercent\tMelee taken\tSpell taken\tHits taken\tMisses\tParries\tDodges\tRipostes\tBlocks\tDeaths",
 	};
+	// after the others: spreadsheets made for the older columns keep working
+	static const char *const second_headers[NUM_MODES] = { "\tBest second\tBusy seconds", "\tBest second\tBusy seconds", "\tWorst second" };
 	out += headers[mode];
+	if (seconds)
+		out += second_headers[mode];
+	out += "\n";
 
 	char buf[512];
 	for (int i = 0; i < (int)rows.size(); i++)
@@ -136,22 +141,30 @@ std::string Share_Table (const fight_t &fight, meter_mode_t mode)
 		switch (mode)
 		{
 		case MODE_DAMAGE:
-			snprintf(buf, sizeof(buf), "%d\t%s\t%lld\t%.0f\t%.0f\t%.1f\t%lld\t%lld\t%lld\t%lld\t%d\t%d\t%s\n", i + 1, row.name.c_str(),
+			snprintf(buf, sizeof(buf), "%d\t%s\t%lld\t%.0f\t%.0f\t%.1f\t%lld\t%lld\t%lld\t%lld\t%d\t%d\t%s", i + 1, row.name.c_str(),
 				(long long)row.total, row.own_per_second, row.per_second, row.share * 100, (long long)person.dmg_melee, (long long)person.dmg_nuke,
 				(long long)person.dmg_dot, (long long)person.dmg_ds, person.crits, person.max_hit, person.max_hit_with.c_str());
 			break;
 		case MODE_HEALING:
-			snprintf(buf, sizeof(buf), "%d\t%s\t%lld\t%.0f\t%.1f\t%lld\t%lld\n", i + 1, row.name.c_str(), (long long)row.total,
+			snprintf(buf, sizeof(buf), "%d\t%s\t%lld\t%.0f\t%.1f\t%lld\t%lld", i + 1, row.name.c_str(), (long long)row.total,
 				row.per_second, row.share * 100, (long long)person.overheal_out, (long long)person.heal_in);
 			break;
 		default:
-			snprintf(buf, sizeof(buf), "%d\t%s\t%lld\t%.0f\t%.1f\t%lld\t%lld\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", i + 1, row.name.c_str(),
+			snprintf(buf, sizeof(buf), "%d\t%s\t%lld\t%.0f\t%.1f\t%lld\t%lld\t%d\t%d\t%d\t%d\t%d\t%d\t%d", i + 1, row.name.c_str(),
 				(long long)row.total, row.per_second, row.share * 100, (long long)person.taken_melee, (long long)person.taken_spell,
 				person.hits_taken, person.avoided[MISS_MISS], person.avoided[MISS_PARRY], person.avoided[MISS_DODGE], person.avoided[MISS_RIPOSTE],
 				person.avoided[MISS_BLOCK], person.deaths);
 			break;
 		}
 		out += buf;
+		if (seconds)
+		{
+			if (mode == MODE_TANKING)
+				out += "\t" + std::to_string(person.worst_taken.amount);
+			else
+				out += "\t" + std::to_string(mode == MODE_DAMAGE ? person.best_damage.amount : person.best_healing.amount) + "\t" + std::to_string(mode == MODE_DAMAGE ? person.busy_damage : person.busy_healing);
+		}
+		out += "\n";
 	}
 	return out;
 }

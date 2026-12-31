@@ -8,6 +8,7 @@
 #include "speech.h"
 #include "imgui.h"
 #include "raid_groups.h"
+#include "seconds.h"
 #include "imgui_stdlib.h"
 
 #include <algorithm>
@@ -466,6 +467,62 @@ void GroupSwitch (const view_t &view)
 		ImGui::TextColored(color_dim, "groups not known: type /who raid in game");
 }
 
+// "4210 at 1:23 (20:16:01)"
+std::string PeakText (const fight_t &fight, const peak_second_t &peak)
+{
+	char clock[32], length[16];
+	FormatClock(peak.at, clock, sizeof(clock));
+	FormatLength((int)std::max<time_t>(0, peak.at - fight.start), length, sizeof(length));
+	return std::string(Fmt_Num((double)peak.amount)) + " at " + length + " (" + clock + ")";
+}
+
+std::string BusyText (const fight_t &fight, int busy)
+{
+	char busy_length[16], length[16];
+	FormatLength(busy, busy_length, sizeof(busy_length));
+	FormatLength(fight.Seconds(), length, sizeof(length));
+	return std::string(busy_length) + " of " + length;
+}
+
+int BusyPercent (const fight_t &fight, int busy)
+{
+	return std::min(100, (int)(100.0 * busy / std::max(1, fight.Seconds()) + 0.5));
+}
+
+// the best (or worst) second, and with `busy` the busy time: two table cells, or one
+void SecondCells (float pad, const fight_t &fight, const peak_second_t &peak, const int32_t *busy)
+{
+	NextCell(pad);
+	if (peak.amount > 0)
+	{
+		ImGui::TextUnformatted(Fmt_Num((double)peak.amount));
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("The most in one second: %s", PeakText(fight, peak).c_str());
+	}
+	if (!busy)
+		return;
+	NextCell(pad);
+	ImGui::Text("%d%%", BusyPercent(fight, *busy));
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("Busy for %s\n(up to %d s of quiet between two actions counts as busy)", BusyText(fight, *busy).c_str(), BUSY_GAP);
+}
+
+// the same as lines for the tooltip on a name
+std::string SecondsTip (const fight_t &fight, const combatant_t &person, meter_mode_t mode)
+{
+	const peak_second_t &peak = mode == MODE_DAMAGE ? person.best_damage : mode == MODE_HEALING ? person.best_healing
+																								: person.worst_taken;
+	if (peak.amount <= 0)
+		return "";
+	std::string tip = std::string(mode == MODE_TANKING ? "\nWorst second: " : "\nBest second: ") + PeakText(fight, peak);
+	if (mode != MODE_TANKING)
+	{
+		const int busy = mode == MODE_DAMAGE ? person.busy_damage : person.busy_healing;
+		tip += "\nBusy: " + BusyText(fight, busy) + " (" + std::to_string(BusyPercent(fight, busy)) + "%)";
+	}
+	return tip;
+}
+
 // people ranked for one meter mode, with the extra columns that mode needs
 ImVec2 meter_rect_min, meter_rect_max;  // the meter table on screen, last frame
 
@@ -505,19 +562,18 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 	}
 
 	// eqlp: DPS over each player's own damage time, SDPS over the whole fight (EQLogParser's names)
-	static const char *const headers[NUM_MODES][8] = {
-		{ "Total", "DPS", "SDPS", "%", "Melee", "Spell/DoT", "DS", "Max hit" },
-		{ "Healed", "HPS", "%", "Overheal", "OH %", "Top heal", nullptr, nullptr },
-		{ "Taken", "Melee", "Spell", "Hits", "Avoid %", "Healed in", "Deaths", nullptr },
+	static const std::vector<const char *> all_headers[NUM_MODES] = {
+		{ "Total", "DPS", "SDPS", "%", "Best sec", "Busy", "Melee", "Spell/DoT", "DS", "Max hit" },
+		{ "Healed", "HPS", "%", "Best sec", "Busy", "Overheal", "OH %", "Top heal" },
+		{ "Taken", "Worst sec", "Melee", "Spell", "Hits", "Avoid %", "Healed in", "Deaths" },
 	};
-
-	int columns = 2;
-	while (columns < 10 && headers[mode][columns - 2])
-		columns++;
+	const std::vector<const char *> &headers = all_headers[mode];
+	const int columns = (int)headers.size() + 2;
 
 	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp;
 	if (!whole)
 		flags |= ImGuiTableFlags_ScrollY;
+	const float table_width = ImGui::GetContentRegionAvail().x;
 	if (!ImGui::BeginTable("meter_fit", columns, flags, ImVec2(0, whole ? 0.0f : ImGui::GetContentRegionAvail().y * 0.6f)))
 		return;
 	ImGui::TableSetupScrollFreeze(0, 1);
@@ -528,10 +584,16 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 		name_width += ImGui::GetTextLineHeight() * 1.6f + 4;
 	ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, name_width);
 	float number_width = ImGui::CalcTextSize("888.8k").x + ImGui::GetStyle().CellPadding.x * 2 + 16.0f;
+	// eqlp: best second and busy time need the open log's records, and room: a narrow window keeps the other columns
+	// readable, and hovering a name still tells both
+	const bool seconds = view->has_seconds && table_width > 24.0f + name_width + number_width * (float)headers.size();
 	for (int i = 0; i < columns - 2; i++)
 	{
-		const char *header = headers[mode][i];
-		if (i == columns - 3)
+		const char *header = headers[i];
+		const bool needs_seconds = !strcmp(header, "Best sec") || !strcmp(header, "Busy") || !strcmp(header, "Worst sec");
+		if (needs_seconds)
+			ImGui::TableSetupColumn(header, ImGuiTableColumnFlags_WidthFixed | (seconds ? 0 : ImGuiTableColumnFlags_Disabled), number_width);
+		else if (i == columns - 3)
 			ImGui::TableSetupColumn(header, ImGuiTableColumnFlags_WidthStretch);
 		else
 			ImGui::TableSetupColumn(header, ImGuiTableColumnFlags_WidthFixed, std::max(number_width, ImGui::CalcTextSize(header).x + 16.0f));
@@ -587,6 +649,8 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 				specials_tip += std::string("\n") + Fight_SpecialName(special) + " x" + std::to_string(times);
 			}
 		}
+		if (view->has_seconds)
+			specials_tip += SecondsTip(view->fight, person, mode);
 		if (group)
 			GroupCell(view, row.name, specials, specials_tip);
 		else
@@ -610,6 +674,7 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 				ImGui::SetTooltip("SDPS: DPS over the whole fight");
 			NextCell(pad);
 			ImGui::Text("%.1f", row.share * 100);
+			SecondCells(pad, view->fight, person.best_damage, &person.busy_damage);
 			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)person.dmg_melee));
 			NextCell(pad);
@@ -639,6 +704,7 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 			ImGui::TextUnformatted(Fmt_Num(row.per_second));
 			NextCell(pad);
 			ImGui::Text("%.1f", row.share * 100);
+			SecondCells(pad, view->fight, person.best_healing, &person.busy_healing);
 			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)person.overheal_out));
 			NextCell(pad);
@@ -657,6 +723,7 @@ void MeterTable (view_t *view, meter_mode_t mode, bool whole = false)
 			int swings = avoided + person.hits_taken + person.avoided[MISS_INVULN] + person.avoided[MISS_ABSORB];
 			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)row.total));
+			SecondCells(pad, view->fight, person.worst_taken, nullptr);
 			NextCell(pad);
 			ImGui::TextUnformatted(Fmt_Num((double)person.taken_melee));
 			NextCell(pad);
@@ -991,7 +1058,7 @@ void ShareButtons (view_t *view)
 	ImGui::SameLine();
 	if (ImGui::SmallButton(table_label))
 	{
-		SDL_SetClipboardText(Share_Table(Groups_TableFight(*view), mode).c_str());
+		SDL_SetClipboardText(Share_Table(Groups_TableFight(*view), mode, view->has_seconds).c_str());
 		copied_until = SDL_GetTicks() + 2500;
 		copied_what = "Copied the whole table, tab separated, for a spreadsheet";
 	}
@@ -1150,6 +1217,7 @@ void MenuBar (const view_t *view, bool *quit)
 void UI_Main (session_t *session, view_t *view, bool *quit)
 {
 	View_Update(view, session);
+	View_MeasureSeconds(view, session);
 	Groups_Update(view, session);
 
 	const ImGuiViewport *vp = ImGui::GetMainViewport();

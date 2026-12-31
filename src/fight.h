@@ -36,6 +36,13 @@ const int MELEE_GAP = 6;
 
 const int NUM_HIT_TAGS = 13;  // HIT_CRIT .. HIT_WILDRAMPAGE
 
+// one second of the log, and what was done in it
+struct peak_second_t
+{
+	int64_t amount = 0;
+	time_t at = 0;
+};
+
 struct combatant_t
 {
 	bool is_npc = false;
@@ -80,6 +87,10 @@ struct combatant_t
 	// eqlp: hits by tag ("(Riposte)", "(Flurry)", "(Double Bow Shot)"...), index = HIT_* bit number, as EQLogParser counts them
 	int32_t tag_hits[NUM_HIT_TAGS] = {};
 	int64_t tag_damage[NUM_HIT_TAGS] = {};  // special_t: their Harm Touch, Mana Burn, Life Burn landed (EQLogParser marks them)
+
+	// (not saved, not added up) Seconds_Measure fills these in for the fight shown (src/seconds.h)
+	peak_second_t best_damage, best_healing, worst_taken;
+	int32_t busy_damage = 0, busy_healing = 0;  // seconds spent at it
 
 	std::unordered_map<std::string, ability_stats_t> damage_by;  // Damage_AbilityKey(spell/verb, kind) -> totals
 	std::unordered_map<std::string, ability_stats_t> heals_by;
@@ -204,6 +215,12 @@ std::vector<const fight_t *> Fight_Parts (const fight_log_t &log, const fight_t 
 
 // copy of `fight` with each known pet's numbers added into its owner
 fight_t Fight_FoldPets (const fight_t &fight, const pet_map_t &pets);
+
+// in a fight with its pets folded in: is this row one of ours, and the rows what a name took and did are on
+// (an unclaimed summoned pet's is "Kebaner (pet)"; what a pet did is its owner's)
+bool Fight_IsOurs (const fight_t &folded, const std::string &row);
+std::string Fight_OwnRow (const fight_t &folded, const std::string &name);
+std::string Fight_DoerRow (const fight_t &folded, const pet_map_t &pets, const std::string &name);
 
 // eqlp: the fight with its players added up into rows named by row_of (their raid group); NPCs are left out
 fight_t Fight_FoldInto (const fight_t &fight, const std::function<std::string(const std::string &player)> &row_of);

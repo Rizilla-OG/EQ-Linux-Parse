@@ -1,6 +1,7 @@
 // meter.cpp -- picks the fight a view shows and ranks people in it.
 
 #include "app.h"
+#include "seconds.h"
 
 bool View_Stale (const session_t *session, const view_t *view, const std::string &key, view_cache_t *cache)
 {
@@ -178,6 +179,18 @@ void View_Update (view_t *view, const session_t *session)
 		view->pick_ids.push_back({ list[view->pick].start, list[view->pick].name });
 	for (int i : view->picks)
 		view->pick_ids.push_back({ list[i].start, list[i].name });
+}
+
+void View_MeasureSeconds (view_t *view, const session_t *session)
+{
+	if (!view->has_fight || view->seconds_for_build == view->build)
+		return;
+	view->seconds_for_build = view->build;
+	const std::vector<const fight_t *> parts = Fight_Parts(session->log, view->fight);
+	view->has_seconds = view->day.empty() && !parts.empty();
+	if (view->has_seconds)
+		Seconds_Measure(session->log.records, session->log.pets, Fight_Spans(parts), view->fight, [] (const std::string &player)
+			{ return player; }, &view->fight);
 }
 
 std::string Meter_LiveName (const fight_t &fight)

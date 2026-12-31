@@ -34,6 +34,8 @@ struct event_record_t
 	uint8_t miss;  // miss_kind_t for EV_MISS
 	uint16_t flags;  // HIT_* bits; CASTING_* for EV_CAST
 	uint8_t resist;  // resist_type_t a nuke line named (fits in the padding: no bigger)
+
+	bool IsDamage () const { return type == EV_MELEE || type == EV_NUKE || type == EV_DOT || type == EV_DS; }
 };
 
 struct record_store_t

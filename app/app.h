@@ -176,6 +176,8 @@ struct view_t
 	int tab = 0;  // meter_mode_t
 	bool force_tab = false;  // select `tab` on the next frame (command line)
 	int build = 0;  // counts every rebuild of `fight`
+	bool has_seconds = false;  // best second and busy time are in `fight` (not for history days: they keep totals only)
+	int seconds_for_build = 0;
 
 	// raid groups (app/groups.cpp)
 	std::map<std::string, int> groups;  // player -> raid group at the fight
@@ -208,6 +210,8 @@ const fight_t &Meter_LiveFight (const session_t *session, bool *is_open);
 
 // refreshes view->fight from the session when stale
 void View_Update (view_t *view, const session_t *session);
+// then, for the main window: everyone's best second and busy time (src/seconds.h)
+void View_MeasureSeconds (view_t *view, const session_t *session);
 
 // the fights a view lists: the open log's, or a history day's
 const std::vector<fight_t> &View_Fights (const view_t *view, const session_t *session);
@@ -235,7 +239,7 @@ void Meter_Rows (const fight_t &fight, meter_mode_t mode, std::vector<meter_row_
 // fight as one EQ chat line (best players first, cut to fit) or as a
 // tab separated table for spreadsheets (app/share.cpp)
 std::string Share_ChatLine (const fight_t &fight, meter_mode_t mode, int max_chars);
-std::string Share_Table (const fight_t &fight, meter_mode_t mode);
+std::string Share_Table (const fight_t &fight, meter_mode_t mode, bool seconds);  // seconds: best second and busy time too
 
 // "1.23M", "45.6k", "812"
 const char *Fmt_Num (double value);

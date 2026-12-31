@@ -5,6 +5,7 @@
 #include "app.h"
 #include "files.h"
 #include "raid_groups.h"
+#include "seconds.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -114,6 +115,9 @@ void Groups_Update (view_t *view, const session_t *session)
 	view->groups = RaidGroups_At(looks, Raid_Events(), view->fight.end);
 	RaidGroups_Count(view->fight, view->groups, &view->grouped_players, &view->group_count);
 	view->by_group = view->group_count >= 2 ? RaidGroups_Fold(view->fight, view->groups) : fight_t();
+	if (view->has_seconds && view->group_count >= 2)
+		Seconds_Measure(session->log.records, session->log.pets, Fight_Spans(Fight_Parts(session->log, view->fight)), view->fight, [&] (const std::string &player)
+			{ return RaidGroups_Name(view->groups, player); }, &view->by_group);
 }
 
 bool Groups_Shown (const view_t &view)

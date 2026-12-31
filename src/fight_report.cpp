@@ -7,6 +7,7 @@
 
 #include "fight_report.h"
 #include "cast_count.h"
+#include "seconds.h"
 #include "damage_kind.h"
 #include "files.h"
 #include "json.h"
@@ -20,11 +21,6 @@
 namespace
 {
 typedef std::vector<std::pair<time_t, time_t>> spans_t;
-
-bool IsDamage (uint8_t type)
-{
-	return type == EV_MELEE || type == EV_NUKE || type == EV_DOT || type == EV_DS;
-}
 
 // seconds of fighting before `when`; -1 = between fights
 int FightSecond (const spans_t &spans, time_t when)
@@ -111,26 +107,6 @@ struct players_t
 	}
 };
 
-// a player or pet of ours in the fight (its own row in the meters)
-bool Ours (const fight_t &fight, const std::string &name)
-{
-	auto person = fight.people.find(name);
-	return person != fight.people.end() && !person->second.is_npc;
-}
-
-// the meter row a name's own numbers are on: Fight_FoldPets calls an unclaimed summoned pet "Kebaner (pet)"
-std::string OwnRow (const fight_t &fight, const std::string &name)
-{
-	return Ours(fight, name) || !Ours(fight, name + " (pet)") ? name : name + " (pet)";
-}
-
-// the meter row what a name did is on: a pet's is its owner's
-std::string DoerRow (const fight_report_input_t &input, const std::string &name)
-{
-	auto owner = input.pets->find(name);
-	return owner != input.pets->end() ? owner->second : OwnRow(*input.fight, Fight_OwnerOf(name.c_str()));
-}
-
 // damage_by / heals_by as rows, biggest first: [name, total, hits, crits, biggest]
 json_t Abilities (const std::unordered_map<std::string, ability_stats_t> &by, bool damage)
 {
@@ -209,17 +185,17 @@ void ReadRecords (const fight_report_input_t &input, const spans_t &spans, from_
 		const std::string &source = store.Name(record.source), &target = store.Name(record.target);
 		if (record.type == EV_HEAL)
 		{
-			const std::string healer = DoerRow(input, source);
-			if (Ours(*input.fight, healer) && Ours(*input.fight, OwnRow(*input.fight, target)))
+			const std::string healer = Fight_DoerRow(*input.fight, *input.pets, source);
+			if (Fight_IsOurs(*input.fight, healer) && Fight_IsOurs(*input.fight, Fight_OwnRow(*input.fight, target)))
 				add(CHART_HEALING, healer);
 			continue;
 		}
-		if (!IsDamage(record.type))
+		if (!record.IsDamage())
 			continue;
-		const std::string doer = DoerRow(input, source), taker = OwnRow(*input.fight, target);
-		if (Ours(*input.fight, doer))
+		const std::string doer = Fight_DoerRow(*input.fight, *input.pets, source), taker = Fight_OwnRow(*input.fight, target);
+		if (Fight_IsOurs(*input.fight, doer))
 			add(CHART_DAMAGE, doer);
-		if (!Ours(*input.fight, taker))
+		if (!Fight_IsOurs(*input.fight, taker))
 			continue;
 		add(CHART_TAKEN, taker);
 		const std::string attack = Damage_RowLabel(store.Name(record.spell), Damage_Resolve((damage_kind_t)record.miss, store.Name(record.spell), false));
@@ -351,7 +327,7 @@ json_t Deaths (const fight_report_input_t &input, const spans_t &spans, players_
 			if (record.type == EV_DEATH && record.target == death.target)
 				break;
 			const bool heal = record.type == EV_HEAL;
-			if (record.target != death.target || (!heal && !IsDamage(record.type)) || record.amount <= 0)
+			if (record.target != death.target || (!heal && !record.IsDamage()) || record.amount <= 0)
 				continue;
 			const std::string &by = store.Name(record.source);
 			if (!heal && killer.empty())
@@ -638,6 +614,12 @@ const char *const PAGE_BOTTOM = R"PAGE(</script>
 			return [b[0], short(b[1]), percent(b[1], row.total), b[2], short(b[1] / Math.max(1, b[2])), short(b[4]), percent(b[3], b[2])];
 		}));
 	}
+	function bestSecond(head, tip) {
+		return { head: head, tip: tip + ', and when', value: function (r) { return r.best; }, text: function (r) { return r.best ? short(r.best) + '  at ' + clock(r.bestAt) : ''; } };
+	}
+	function busy() {
+		return { head: 'Busy', tip: 'How much of the fight they were at it; up to 10 seconds of quiet between two actions counts as busy', value: function (r) { return r.busy; }, text: function (r) { return percent(Math.min(r.busy, data.seconds), data.seconds); } };
+	}
 	function damage(view) {
 		var all = sum(data.damage, function (row) { return row.total; });
 		charts(view, data.damageChart, 'Raid DPS', 'The five biggest, DPS');
@@ -646,6 +628,7 @@ const char *const PAGE_BOTTOM = R"PAGE(</script>
 			{ head: 'DPS', tip: 'Over their own damage time', value: function (r) { return r.total / r.own; }, text: function (r) { return short(r.total / r.own); } },
 			{ head: 'SDPS', tip: 'Over the whole fight', value: function (r) { return r.total / data.seconds; }, text: function (r) { return short(r.total / data.seconds); } },
 			{ head: '%', value: function (r) { return r.total; }, text: function (r) { return percent(r.total, all); } },
+			bestSecond('Best second', 'The most damage they did inside one second'), busy(),
 			{ head: 'Hits', tip: 'Melee, spells and DoT ticks that landed', value: function (r) { return r.hits; } },
 			{ head: 'Crit %', value: function (r) { return r.crits / Math.max(1, r.hits); }, text: function (r) { return percent(r.crits, r.hits); } },
 			{ head: 'Missed', tip: 'Their swings that missed or were avoided', value: function (r) { return r.missed; }, text: function (r) { return r.missed || ''; } },
@@ -659,6 +642,7 @@ const char *const PAGE_BOTTOM = R"PAGE(</script>
 			{ head: 'Healed', value: function (r) { return r.total; }, text: function (r) { return short(r.total); } },
 			{ head: 'HPS', value: function (r) { return r.total / data.seconds; }, text: function (r) { return short(r.total / data.seconds); } },
 			{ head: '%', value: function (r) { return r.total; }, text: function (r) { return percent(r.total, all); } },
+			bestSecond('Best second', 'The most they healed inside one second'), busy(),
 			{ head: 'Overheal', value: function (r) { return r.over; }, text: function (r) { return blank(r.over); } },
 			{ head: 'Overheal %', value: function (r) { return r.over / Math.max(1, r.over + r.total); }, text: function (r) { return percent(r.over, r.over + r.total); } }] }));
 	}
@@ -671,6 +655,7 @@ const char *const PAGE_BOTTOM = R"PAGE(</script>
 			}));
 		}, words: function (row) { return player(row.p) + ' ' + data.players[row.p][1] + ' ' + row.by.map(function (b) { return b[0] + ' ' + b[1]; }).join(' '); }, columns: [
 			{ head: 'Taken', value: taken, text: function (r) { return short(taken(r)); } },
+			bestSecond('Worst second', 'The most damage they took inside one second'),
 			{ head: 'Melee', value: function (r) { return r.melee; }, text: function (r) { return blank(r.melee); } },
 			{ head: 'Spells', value: function (r) { return r.spell; }, text: function (r) { return blank(r.spell); } },
 			{ head: 'Melee hits', value: function (r) { return r.hits; }, text: function (r) { return r.hits || ''; } },
@@ -768,10 +753,12 @@ const char *const PAGE_BOTTOM = R"PAGE(</script>
 
 std::string FightReport_Data (const fight_report_input_t &input)
 {
-	const fight_t &fight = *input.fight;
 	spans_t spans = Fight_Spans(input.parts);
 	if (spans.empty())
-		spans.push_back({ fight.start, fight.end });
+		spans.push_back({ input.fight->start, input.fight->end });
+	fight_t fight = *input.fight;  // a copy: best seconds and busy times go in
+	Seconds_Measure(*input.store, *input.pets, spans, fight, [] (const std::string &player)
+		{ return player; }, &fight);
 	from_records_t records;
 	ReadRecords(input, spans, &records);
 	players_t players(input);
@@ -800,6 +787,8 @@ std::string FightReport_Data (const fight_report_input_t &input)
 				hits += stats.count;
 			const int own_seconds = Fight_DamageSeconds(*person);
 			damage.items.push_back(Json_Object({ { "p", players.Id(name) }, { "total", Json_Number((double)dealt) },
+				{ "best", Json_Number((double)person->best_damage.amount) }, { "bestAt", Json_Number(NearestSecond(spans, person->best_damage.at)) },
+				{ "busy", Json_Number(person->busy_damage) },
 				{ "own", Json_Number(own_seconds > 0 ? own_seconds : fight.Seconds()) }, { "hits", Json_Number(hits) },
 				{ "crits", Json_Number(person->crits) }, { "missed", Json_Number(person->swings_missed) },
 				{ "max", Json_Number(person->max_hit) }, { "maxWith", Json_Text(person->max_hit_with) },
@@ -807,6 +796,8 @@ std::string FightReport_Data (const fight_report_input_t &input)
 		}
 		if (person->heal_out > 0 || person->overheal_out > 0)
 			healing.items.push_back(Json_Object({ { "p", players.Id(name) }, { "total", Json_Number((double)person->heal_out) },
+				{ "best", Json_Number((double)person->best_healing.amount) }, { "bestAt", Json_Number(NearestSecond(spans, person->best_healing.at)) },
+				{ "busy", Json_Number(person->busy_healing) },
 				{ "over", Json_Number((double)person->overheal_out) }, { "by", Abilities(person->heals_by, false) } }));
 		if (person->taken_melee + person->taken_spell > 0)
 		{
@@ -821,7 +812,8 @@ std::string FightReport_Data (const fight_report_input_t &input)
 			json_t by = Json_Array();
 			for (const auto &[what, hits] : attacks)
 				by.items.push_back(Json_Array({ Json_Text(what.first), Json_Text(what.second), Json_Number((double)hits.total), Json_Number(hits.count), Json_Number(hits.max) }));
-			tanking.items.push_back(Json_Object({ { "p", players.Id(name) }, { "melee", Json_Number((double)person->taken_melee) },
+			tanking.items.push_back(Json_Object({ { "p", players.Id(name) }, { "best", Json_Number((double)person->worst_taken.amount) },
+				{ "bestAt", Json_Number(NearestSecond(spans, person->worst_taken.at)) }, { "melee", Json_Number((double)person->taken_melee) },
 				{ "spell", Json_Number((double)person->taken_spell) }, { "hits", Json_Number(person->hits_taken) },
 				{ "avoided", Json_Number(avoided) }, { "swings", Json_Number(swings) }, { "healed", Json_Number((double)person->heal_in) },
 				{ "deaths", Json_Number(person->deaths) }, { "by", by } }));
