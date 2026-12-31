@@ -110,6 +110,11 @@ void General ()
 			 "folder (uifiles/default); still in the main window, moving in the overlay. Classes with no picture show text.");
 	}
 	Check("Hide fights under 1k damage", &cfg.hide_small_fights, "Keeps the fight list to real fights.");
+	Check("Fight list by pull", &cfg.by_pull, "A boss and its adds are one row; its arrow shows each mob.");
+	ImGui::SetNextItemWidth(200);
+	ImGui::SliderInt("Pull gap", &cfg.pull_gap, 0, 60, "%d s", ImGuiSliderFlags_AlwaysClamp);
+	SaveWhenDone();
+	Help("Mobs fought this many seconds apart or less are one pull.");
 	UI_NameFixes();
 	ImGui::SetNextItemWidth(200);
 	ImGui::SliderFloat("Text size", &cfg.font_size, 10.0f, 32.0f, "%.0f");

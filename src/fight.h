@@ -21,6 +21,9 @@
 
 #define FIGHT_IDLE_SECONDS 15
 
+// combined fights this many seconds apart or less are one stretch of fighting (EQLogParser's rule)
+const int JOIN_GAP = 6;
+
 // one spell, song or melee verb used by one person
 struct ability_stats_t
 {
@@ -223,11 +226,14 @@ struct fight_log_t
 
 // one fight covering several: summed people, earliest start to latest end,
 // named after the NPC that took the most damage, "+2" for the others. Its
-// Seconds() is the time any of them was going: gaps between them don't
-// count and overlaps count once, so DPS is the real average over the set.
+// Seconds() is the time any of them was going: gaps between them longer than
+// JOIN_GAP don't count and overlaps count once, so DPS is the real average over the set.
 fight_t Fight_Merge (const std::vector<const fight_t *> &fights);
 
-// the time these fights cover: their start..end spans in order, overlapping and touching ones joined
+// the same with nobody in it: just the name, times, kill and parts, for a row in a list
+fight_t Fight_MergeHeader (const std::vector<const fight_t *> &fights);
+
+// the time these fights cover: their start..end spans in order, ones that overlap or are JOIN_GAP or less apart joined
 std::vector<std::pair<time_t, time_t>> Fight_Spans (const std::vector<const fight_t *> &fights);
 
 // the log's own fights a shown one is made of (itself, or everything merged into it), first one first

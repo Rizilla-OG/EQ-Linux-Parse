@@ -7,12 +7,15 @@
 #include "files.h"
 #include "speech.h"
 #include "imgui.h"
+#include "pulls.h"
 #include "raid_groups.h"
 #include "seconds.h"
 #include "imgui_stdlib.h"
 
 #include <algorithm>
+#include <iterator>
 #include <numeric>
+#include <set>
 #include <unordered_set>
 #include <cstdio>
 #include <cstring>
@@ -24,7 +27,6 @@ const ImVec4 color_dim(0.60f, 0.62f, 0.66f, 1.0f);
 const ImVec4 color_warn(0.95f, 0.55f, 0.35f, 1.0f);  // out of range, can't see
 const ImU32 bar_color = IM_COL32(60, 110, 190, 120);
 const ImU32 bar_color_self = IM_COL32(200, 150, 40, 140);
-const int64_t SMALL_FIGHT_DAMAGE = 1000;  // stray AE ticks and one-hit pulls
 
 bool IsSelf (const std::string &name)
 {
@@ -41,17 +43,6 @@ void FormatClock (time_t t, char *buf, int size)
 void FormatLength (int seconds, char *buf, int size)
 {
 	snprintf(buf, size, "%d:%02d", seconds / 60, seconds % 60);
-}
-
-int64_t PlayerTotal (const fight_t &fight)
-{
-	int64_t total = 0;
-	for (auto &[name, person] : fight.people)
-	{
-		if (!person.is_npc)
-			total += fight.DamageOut(person);
-	}
-	return total;
 }
 
 // a player's bar color: their class when known and wanted, else the default
@@ -96,8 +87,9 @@ void CellBar (double share, bool self)
 		self ? bar_color_self : bar_color, 2.0f);
 }
 
-// one selectable fight row; returns true when clicked. Right-click: *mob_casts = show what its mob cast
-bool FightRow (const char *label, const fight_t &fight, bool selected, bool live, int64_t total, bool *mob_casts)
+// one selectable fight row; returns true when clicked. Right-click: *mob_casts = show what its mob cast.
+// `opened`: a pull's row, with an arrow that opens and closes it (null: one fight)
+bool FightRow (const char *label, const fight_t &fight, bool selected, bool live, int64_t total, bool *mob_casts, bool *opened = nullptr)
 {
 	char clock[16], length[16];
 	FormatClock(fight.start, clock, sizeof(clock));
@@ -108,7 +100,15 @@ bool FightRow (const char *label, const fight_t &fight, bool selected, bool live
 	// picked rows stand out with a bright fill (the default highlight is too faint to see)
 	if (selected)
 		ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(45, 95, 170, 255));
-	bool clicked = ImGui::Selectable(label, selected, ImGuiSelectableFlags_SpanAllColumns);
+	bool clicked;
+	if (opened)
+	{
+		ImGui::SetNextItemOpen(*opened);
+		*opened = ImGui::TreeNodeEx(label, ImGuiTreeNodeFlags_SpanAllColumns | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_NoTreePushOnOpen);
+		clicked = ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen();
+	}
+	else
+		clicked = ImGui::Selectable(label, selected, ImGuiSelectableFlags_SpanAllColumns);
 	if (ImGui::BeginPopupContextItem())
 	{
 		const std::vector<uint32_t> serials = fight.Serials();
@@ -142,7 +142,6 @@ bool FightRow (const char *label, const fight_t &fight, bool selected, bool live
 	return clicked;
 }
 
-const session_t *clicked_session;  // set by FightList for ClickFight
 char fight_search[64];  // the search box over the fight list
 std::string fight_zone;  // the zone picker over the fight list ("" = every zone)
 const char *const UNKNOWN_ZONE = "(zone not in the log)";
@@ -161,41 +160,79 @@ bool SearchMatches (const fight_t &fight)
 	return fight_search_lower.empty() || Str_Lower(fight.name).find(fight_search_lower) != std::string::npos;
 }
 
-// clicking a fight row: plain picks one, Ctrl adds or removes, Shift picks a range
-void ClickFight (view_t *view, int i)
+// one row of the fight list: a fight, or a pull and all of its fights
+struct list_row_t
 {
+	int fight = -1;  // index into the list; -1 = a whole pull
+	const pull_t *pull = nullptr;  // the pull it is, or is in (null: the list isn't by pull)
+
+	std::vector<int> Fights () const { return fight >= 0 ? std::vector<int>{ fight } : pull->fights; }
+};
+
+// clicking a row: plain picks its fights, Ctrl adds them or takes them away, Shift picks every row from the last one clicked
+void ClickRow (view_t *view, const std::vector<list_row_t> &rows, int clicked)
+{
+	static std::vector<int> anchor;  // the fights of the last row clicked: a Shift range starts there
 	const ImGuiIO &io = ImGui::GetIO();
+	const std::vector<int> fights = rows[clicked].Fights();
 	std::vector<int> &picks = view->picks;
+	auto is_picked = [&picks] (int fight)
+	{ return std::find(picks.begin(), picks.end(), fight) != picks.end(); };
+
+	if (io.KeyShift && !io.KeyCtrl && view->pick >= 0)
+	{
+		if (std::find(anchor.begin(), anchor.end(), view->pick) == anchor.end())
+			anchor = { view->pick };  // picked some other way
+		auto from = std::find_if(rows.begin(), rows.end(), [] (const list_row_t &row)
+			{ return row.Fights() == anchor; });
+		if (from != rows.end())
+		{
+			const int first = (int)(from - rows.begin());
+			std::set<int> range;  // an opened pull's fights have rows of their own too
+			for (int row = std::min(first, clicked); row <= std::max(first, clicked); row++)
+			{
+				const std::vector<int> in_row = rows[row].Fights();
+				range.insert(in_row.begin(), in_row.end());
+			}
+			picks.assign(range.begin(), range.end());
+			return;  // the range keeps its first end as the anchor
+		}
+	}
+
 	if (io.KeyCtrl)
 	{
 		if (picks.empty() && view->pick >= 0)
 			picks.push_back(view->pick);
-		auto already = std::find(picks.begin(), picks.end(), i);
-		if (already != picks.end())
+		if (std::all_of(fights.begin(), fights.end(), is_picked))
 		{
 			// dropped: the anchor moves to a fight still picked (none: back to live)
-			picks.erase(already);
-			view->pick = picks.empty() ? -1 : picks.back();
-			if (picks.size() == 1)
-				picks.clear();
-			return;
+			for (int fight : fights)
+				picks.erase(std::remove(picks.begin(), picks.end(), fight), picks.end());
 		}
-		picks.push_back(i);
-	}
-	else if (io.KeyShift && view->pick >= 0)
-	{
-		picks.clear();
-		for (int k = std::min(view->pick, i); k <= std::max(view->pick, i); k++)
+		else
 		{
-			const fight_t &fight = View_Fights(view, clicked_session)[k];
-			if ((!cfg.hide_small_fights || PlayerTotal(fight) >= SMALL_FIGHT_DAMAGE) && SearchMatches(fight))
-				picks.push_back(k);
+			std::copy_if(fights.begin(), fights.end(), std::back_inserter(picks), [&] (int fight)
+				{ return !is_picked(fight); });
 		}
-		return;  // the range keeps its first end as the anchor
 	}
 	else
+		picks = fights;
+	anchor = fights;
+	view->pick = picks.empty() ? -1 : picks.back();
+	if (picks.size() == 1)
 		picks.clear();
-	view->pick = i;
+}
+
+// the "By pull" switch over the fight list
+void PullSwitch ()
+{
+	const float width = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("By pull").x;
+	ImGui::SameLine();
+	if (ImGui::GetContentRegionAvail().x < width)
+		ImGui::NewLine();  // a narrow list: on its own line
+	ImGui::Checkbox("By pull", &cfg.by_pull);
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("One row for a boss and its adds: mobs fought together, or up to %d s apart, add up.\nThe arrow shows each mob. The gap is in File > Settings > General.", cfg.pull_gap);
 }
 
 void DayPicker (view_t *view)
@@ -225,7 +262,6 @@ void DayPicker (view_t *view)
 
 void FightList (const session_t *session, view_t *view)
 {
-	clicked_session = session;
 	DayPicker(view);
 	// a night's summary: every fight shown (or every kill) combined in one
 	enum
@@ -315,10 +351,10 @@ void FightList (const session_t *session, view_t *view)
 	ImGui::TableHeadersRow();
 
 	// a row's right-click pick: show that fight, on the Casts tab's mob list
-	auto show_mob_casts = [view] (int pick)
+	auto show_mob_casts = [view] (const std::vector<int> &fights)
 	{
-		view->pick = pick;
-		view->picks.clear();
+		view->pick = fights.empty() ? -1 : fights.back();
+		view->picks = fights.size() > 1 ? fights : std::vector<int>();
 		view->tab = NUM_MODES + 3;
 		view->force_tab = true;
 		UI_CastsShowMobs();
@@ -334,7 +370,7 @@ void FightList (const session_t *session, view_t *view)
 		if (fighting)
 		{
 			std::string label = (live.name.empty() ? "(starting)" : live.name) + "##live";
-			if (FightRow(label.c_str(), live, on_live, true, PlayerTotal(live), &mob_casts))
+			if (FightRow(label.c_str(), live, on_live, true, Meter_PlayerTotal(live), &mob_casts))
 			{
 				view->pick = -1;
 				view->picks.clear();
@@ -343,14 +379,14 @@ void FightList (const session_t *session, view_t *view)
 		else if (!live.people.empty())
 		{
 			std::string label = "Last pull: " + live.name + "##lastpull";
-			if (FightRow(label.c_str(), live, on_live, false, PlayerTotal(live), &mob_casts))
+			if (FightRow(label.c_str(), live, on_live, false, Meter_PlayerTotal(live), &mob_casts))
 			{
 				view->pick = -1;
 				view->picks.clear();
 			}
 		}
 		if (mob_casts)
-			show_mob_casts(-1);
+			show_mob_casts({});
 	}
 
 	// each fight's player damage, worked out once per list (finished fights
@@ -366,52 +402,123 @@ void FightList (const session_t *session, view_t *view)
 		totals.clear();
 	}
 	while (totals.size() < list.size())
-		totals.push_back(PlayerTotal(list[totals.size()]));
+		totals.push_back(Meter_PlayerTotal(list[totals.size()]));
+
+	const std::unordered_set<int> picked_set(view->picks.begin(), view->picks.end());
+	auto is_picked = [&] (int i)
+	{ return view->picks.empty() ? view->pick == i : picked_set.count(i) > 0; };
+	auto is_wanted = [&] (int i)
+	{ return (!cfg.hide_small_fights || totals[i] >= SMALL_FIGHT_DAMAGE) && (fight_zone.empty() || FightZone(list[i]) == fight_zone); };
+
+	// by pull: put together again only when the list or what's shown of it changes
+	static std::vector<pull_t> pulls;
+	if (cfg.by_pull)
+	{
+		static std::string pulls_for;
+		const std::string key = list_key + " " + std::to_string(list.size()) + " " + std::to_string(cfg.pull_gap) + (cfg.hide_small_fights ? " big " : " all ") + fight_zone;
+		if (pulls_for != key)
+		{
+			pulls_for = key;
+			std::vector<int> wanted;
+			for (int i = 0; i < (int)list.size(); i++)
+			{
+				if (is_wanted(i))
+					wanted.push_back(i);
+			}
+			pulls = Pulls_Find(list, wanted, cfg.pull_gap);
+		}
+	}
 
 	// rows to show, newest first; only the ones on screen are drawn. A
 	// picked fight always shows; the search box keeps NPCs whose name matches
-	static std::vector<int> shown;
-	shown.clear();
-	std::unordered_set<int> picked_set(view->picks.begin(), view->picks.end());
-	for (int i = (int)list.size() - 1; i >= 0; i--)
+	// (by pull: every pull that has one)
+	static std::vector<list_row_t> rows;
+	std::vector<int> shown;  // every fight in them, for "all" and "kills"
+	rows.clear();
+	if (cfg.by_pull)
 	{
-		bool picked = view->picks.empty() ? view->pick == i : picked_set.count(i) > 0;
-		bool wanted = (!cfg.hide_small_fights || totals[i] >= SMALL_FIGHT_DAMAGE) && SearchMatches(list[i]) && (fight_zone.empty() || FightZone(list[i]) == fight_zone);
-		if (wanted || picked)
-			shown.push_back(i);
+		for (auto pull = pulls.rbegin(); pull != pulls.rend(); ++pull)
+		{
+			if (std::none_of(pull->fights.begin(), pull->fights.end(), [&list] (int i)
+					{ return SearchMatches(list[i]); }))
+				continue;
+			const bool single = pull->fights.size() == 1;
+			rows.push_back({ single ? pull->fights[0] : -1, &*pull });
+			if (!single && view->open_pulls.count(pull->header.start))
+				std::transform(pull->fights.begin(), pull->fights.end(), std::back_inserter(rows), [&] (int i)
+					{ return list_row_t{ i, &*pull }; });
+			if (combine != COMBINE_NONE)
+				shown.insert(shown.end(), pull->fights.begin(), pull->fights.end());
+		}
+	}
+	else
+	{
+		for (int i = (int)list.size() - 1; i >= 0; i--)
+		{
+			if (!is_picked(i) && !(is_wanted(i) && SearchMatches(list[i])))
+				continue;
+			rows.push_back({ i, nullptr });
+			if (combine != COMBINE_NONE)
+				shown.push_back(i);
+		}
 	}
 	if (combine != COMBINE_NONE)
 	{
 		view->picks.clear();
-		for (int i : shown)
-		{
-			if (combine == COMBINE_ALL || list[i].killed)
-				view->picks.push_back(i);
-		}
+		std::copy_if(shown.begin(), shown.end(), std::back_inserter(view->picks), [&] (int i)
+			{ return combine == COMBINE_ALL || list[i].killed; });
 		view->pick = view->picks.empty() ? -1 : view->picks.back();
 		if (view->picks.size() == 1)
 			view->picks.clear();
 	}
 
+	const float step = ImGui::GetTreeNodeToLabelSpacing();  // the room an arrow takes
+	int clicked = -1;
 	ImGuiListClipper clipper;
-	clipper.Begin((int)shown.size());
+	clipper.Begin((int)rows.size());
 	while (clipper.Step())
 	{
-		for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++)
+		for (int r = clipper.DisplayStart; r < clipper.DisplayEnd; r++)
 		{
-			int i = shown[row];
-			const fight_t &fight = list[i];
-			bool picked = view->picks.empty() ? view->pick == i
-											  : std::find(view->picks.begin(), view->picks.end(), i) != view->picks.end();
-			char label[96];
-			snprintf(label, sizeof(label), "%s##%d", fight.name.empty() ? "?" : fight.name.c_str(), i);
+			const list_row_t &row = rows[r];
 			mob_casts = false;
-			if (FightRow(label, fight, picked, false, totals[i], &mob_casts))
-				ClickFight(view, i);
+			char label[96];
+			if (row.fight >= 0)
+			{
+				const fight_t &fight = list[row.fight];
+				const float indent = !row.pull ? 0 : row.pull->fights.size() == 1 ? step
+																				  : 2 * step;
+				snprintf(label, sizeof(label), "%s##%d", fight.name.empty() ? "?" : fight.name.c_str(), row.fight);
+				if (indent > 0)
+					ImGui::Indent(indent);
+				if (FightRow(label, fight, is_picked(row.fight), false, totals[row.fight], &mob_casts))
+					clicked = r;
+				if (indent > 0)
+					ImGui::Unindent(indent);
+			}
+			else
+			{
+				const pull_t &pull = *row.pull;
+				bool open = view->open_pulls.count(pull.header.start) > 0;
+				// all of it picked; closed, it also stands in for the ones picked inside
+				const bool selected = open ? std::all_of(pull.fights.begin(), pull.fights.end(), is_picked)
+										   : std::any_of(pull.fights.begin(), pull.fights.end(), is_picked);
+				const int64_t total = std::accumulate(pull.fights.begin(), pull.fights.end(), int64_t(0), [] (int64_t sum, int i)
+					{ return sum + totals[i]; });
+				snprintf(label, sizeof(label), "%s##pull%lld", pull.header.name.c_str(), (long long)pull.header.start);
+				if (FightRow(label, pull.header, selected, false, total, &mob_casts, &open))
+					clicked = r;
+				if (open)
+					view->open_pulls.insert(pull.header.start);
+				else
+					view->open_pulls.erase(pull.header.start);
+			}
 			if (mob_casts)
-				show_mob_casts(i);
+				show_mob_casts(row.Fights());
 		}
 	}
+	if (clicked >= 0)
+		ClickRow(view, rows, clicked);
 	ImGui::EndTable();
 }
 
@@ -1123,8 +1230,8 @@ float MeterPicture (view_t *view, meter_mode_t mode)
 	else
 		ImGui::Text("%s", fight.name.c_str());
 	ImGui::SameLine();
-	ImGui::TextColored(color_dim, "  %s   %s damage   %s raid DPS", length, Fmt_Num((double)PlayerTotal(fight)),
-		Fmt_Num((double)PlayerTotal(fight) / fight.Seconds()));
+	ImGui::TextColored(color_dim, "  %s   %s damage   %s raid DPS", length, Fmt_Num((double)Meter_PlayerTotal(fight)),
+		Fmt_Num((double)Meter_PlayerTotal(fight) / fight.Seconds()));
 	MeterTable(view, mode, true);
 	ImGui::End();
 	return meter_rect_max.y;
@@ -1250,6 +1357,7 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 
 	ImGui::BeginChild("left", ImVec2(ImGui::GetContentRegionAvail().x * 0.32f, body_height), ImGuiChildFlags_ResizeX);
 	ImGui::Checkbox("Hide fights under 1k damage", &cfg.hide_small_fights);
+	PullSwitch();
 	FightList(session, view);
 	ImGui::EndChild();
 	ImGui::SameLine();
@@ -1269,8 +1377,8 @@ void UI_Main (session_t *session, view_t *view, bool *quit)
 		if (view->combined > 1 && ImGui::IsItemHovered())
 			ImGui::SetTooltip("Combined: DPS is over the time spent fighting; gaps between fights don't count.");
 		ImGui::SameLine();
-		ImGui::TextColored(color_dim, "  %s   %s damage   %s raid DPS", length, Fmt_Num((double)PlayerTotal(fight)),
-			Fmt_Num((double)PlayerTotal(fight) / fight.Seconds()));
+		ImGui::TextColored(color_dim, "  %s   %s damage   %s raid DPS", length, Fmt_Num((double)Meter_PlayerTotal(fight)),
+			Fmt_Num((double)Meter_PlayerTotal(fight) / fight.Seconds()));
 		ShareButtons(view);
 
 		if (ImGui::BeginTabBar("modes"))

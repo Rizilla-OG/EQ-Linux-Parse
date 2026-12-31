@@ -90,6 +90,7 @@ trigger packs your guild already shares, so you don't have to start over.
 - **Best second and busy time**: the most anyone did in one second, and how much of the fight they
   were at it.
 - **Zone picker**: one zone's fights, or the whole night there as one parse.
+- **By pull**: one row in the fight list for a boss and its adds; the arrow shows each mob.
 - **Search** the fight list by mob name, then "kills" to combine every kill of one boss.
 - A **log window** with chat by channel, a search of the whole log, loot, `/random` rolls, and your
   coin splits added up by mob, zone or day.

@@ -1032,7 +1032,7 @@ void Fight_Feed (fight_log_t *log, const log_event_t *event)
 	}
 }
 
-fight_t Fight_Merge (const std::vector<const fight_t *> &fights)
+fight_t Fight_MergeHeader (const std::vector<const fight_t *> &fights)
 {
 	fight_t out;
 	if (fights.empty())
@@ -1040,25 +1040,16 @@ fight_t Fight_Merge (const std::vector<const fight_t *> &fights)
 
 	out.start = fights[0]->start;
 	out.end = fights[0]->end;
-	for (const fight_t *part : fights)
+	int64_t most = -1;
+	for (const fight_t *fight : fights)
 	{
-		for (uint32_t serial : part->Serials())
+		for (uint32_t serial : fight->Serials())
 		{
 			if (serial)
 				out.parts.push_back(serial);
 		}
-	}
-	int64_t most = -1;
-	for (const fight_t *fight : fights)
-	{
 		out.start = std::min(out.start, fight->start);
 		out.end = std::max(out.end, fight->end);
-		for (auto &[name, person] : fight->people)
-		{
-			combatant_t &m = out.people[name];
-			m.is_npc = person.is_npc;
-			AddCombatant(m, person, "");
-		}
 		auto npc = fight->people.find(fight->name);
 		int64_t taken = npc == fight->people.end() ? 0 : npc->second.taken_melee + npc->second.taken_spell;
 		if (taken > most)
@@ -1078,6 +1069,21 @@ fight_t Fight_Merge (const std::vector<const fight_t *> &fights)
 	return out;
 }
 
+fight_t Fight_Merge (const std::vector<const fight_t *> &fights)
+{
+	fight_t out = Fight_MergeHeader(fights);
+	for (const fight_t *fight : fights)
+	{
+		for (auto &[name, person] : fight->people)
+		{
+			combatant_t &m = out.people[name];
+			m.is_npc = person.is_npc;
+			AddCombatant(m, person, "");
+		}
+	}
+	return out;
+}
+
 std::vector<std::pair<time_t, time_t>> Fight_Spans (const std::vector<const fight_t *> &fights)
 {
 	std::vector<std::pair<time_t, time_t>> each, joined;
@@ -1087,7 +1093,7 @@ std::vector<std::pair<time_t, time_t>> Fight_Spans (const std::vector<const figh
 	std::sort(each.begin(), each.end());
 	for (const auto &span : each)
 	{
-		if (!joined.empty() && span.first <= joined.back().second + 1)
+		if (!joined.empty() && span.first <= joined.back().second + JOIN_GAP)
 			joined.back().second = std::max(joined.back().second, span.second);
 		else
 			joined.push_back(span);

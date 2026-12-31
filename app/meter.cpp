@@ -1,6 +1,7 @@
 // meter.cpp -- picks the fight a view shows and ranks people in it.
 
 #include "app.h"
+#include "pulls.h"
 #include "seconds.h"
 
 bool View_Stale (const session_t *session, const view_t *view, const std::string &key, view_cache_t *cache)
@@ -25,6 +26,18 @@ bool View_Stale (const session_t *session, const view_t *view, const std::string
 #include <iterator>
 #include <numeric>
 
+int64_t Meter_PlayerTotal (const fight_t &fight)
+{
+	return std::accumulate(fight.people.begin(), fight.people.end(), int64_t(0), [] (int64_t total, const auto &entry)
+		{ return total + (entry.second.is_npc ? 0 : fight_t::DamageOut(entry.second)); });
+}
+
+// what the live fight and the last pull are made of: 0 = the old way, else by pull (its gap, small fights left out or not)
+static int Meter_PullRule ()
+{
+	return cfg.by_pull ? 1 + cfg.pull_gap * 2 + (cfg.hide_small_fights ? 1 : 0) : 0;
+}
+
 const fight_t &Meter_LiveFight (const session_t *session, bool *is_open)
 {
 	// merged once per change to the session
@@ -32,12 +45,19 @@ const fight_t &Meter_LiveFight (const session_t *session, bool *is_open)
 	static int cached_version = -1;
 	static fight_t cached;
 	static bool cached_open;
+	static int cached_rule;
 
-	if (cached_session != session || cached_version != session->version)
+	if (cached_session != session || cached_version != session->version || cached_rule != Meter_PullRule())
 	{
 		const fight_log_t &log = session->log;
 		std::vector<const fight_t *> parts;
-		if (!log.open.empty())
+		if (cfg.by_pull)
+		{
+			// the same pull as the fight list's: mobs that died earlier in it stay in
+			parts = Pulls_Newest(log, cfg.pull_gap, [] (const fight_t &fight)
+				{ return !cfg.hide_small_fights || Meter_PlayerTotal(fight) >= SMALL_FIGHT_DAMAGE; });
+		}
+		else if (!log.open.empty())
 		{
 			std::transform(log.open.begin(), log.open.end(), std::back_inserter(parts), [] (const fight_t &fight)
 				{ return &fight; });
@@ -58,6 +78,7 @@ const fight_t &Meter_LiveFight (const session_t *session, bool *is_open)
 		cached_open = !log.open.empty();
 		cached_session = session;
 		cached_version = session->version;
+		cached_rule = Meter_PullRule();
 	}
 	if (is_open)
 		*is_open = cached_open;
@@ -125,12 +146,12 @@ void View_Update (view_t *view, const session_t *session)
 	// can change how they fold), so new log lines don't rebuild them: with
 	// "all" picked that was a merge of thousands of fights every line
 	bool picked = view->pick >= 0 || !view->picks.empty();
-	bool same = view->has_fight && view->built_names == Fight_NamesVersion() && view->built_pick == view->pick && view->built_picks == view->picks && view->built_day == view->day && view->built_day_version == day_version && (picked ? view->built_pets == session->log.pets.size() : !view->day.empty() || view->built_version == session->version);
+	bool same = view->has_fight && view->built_pulls == Meter_PullRule() && view->built_names == Fight_NamesVersion() && view->built_pick == view->pick && view->built_picks == view->picks && view->built_day == view->day && view->built_day_version == day_version && (picked ? view->built_pets == session->log.pets.size() : !view->day.empty() || view->built_version == session->version);
 	if (same)
 		return;
 	// eqlp: the live fight changes with every line; a few rebuilds a second are plenty (folding pets copies every row)
 	uint64_t now_ms = SDL_GetTicks();
-	bool only_new_lines = !picked && view->built_names == Fight_NamesVersion() && view->day.empty() && view->has_fight && view->built_pick == view->pick && view->built_picks == view->picks && view->built_day == view->day && view->built_pets == session->log.pets.size() && view->built_version != session->version;
+	bool only_new_lines = !picked && view->built_pulls == Meter_PullRule() && view->built_names == Fight_NamesVersion() && view->day.empty() && view->has_fight && view->built_pick == view->pick && view->built_picks == view->picks && view->built_day == view->day && view->built_pets == session->log.pets.size() && view->built_version != session->version;
 	if (only_new_lines && now_ms - view->built_ms < 250)
 		return;
 	view->built_ms = now_ms;
@@ -173,6 +194,7 @@ void View_Update (view_t *view, const session_t *session)
 	view->built_day = view->day;
 	view->built_day_version = day_version;
 	view->built_live = live;
+	view->built_pulls = Meter_PullRule();
 
 	// remember the picks by fight, not position
 	view->pick_ids.clear();

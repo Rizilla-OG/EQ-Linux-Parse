@@ -16,6 +16,7 @@
 #include "raid_targets.h"
 #include "coin.h"
 #include "exp_track.h"
+#include "pulls.h"
 #include "raid_groups.h"
 #include "fight_report.h"
 #include "fight_io.h"
@@ -1062,6 +1063,65 @@ void TestFights ()
 	CHECK(merged.Serials().size() == 2);
 	Session_Close(s);
 	delete s;
+}
+
+// fights put together into pulls (src/pulls.h)
+void TestPulls ()
+{
+	printf("pulls\n");
+	auto mob = [] (const char *name, time_t start, time_t end, int taken, bool killed)
+	{
+		fight_t fight;
+		fight.name = name;
+		fight.serial = (uint32_t)start;
+		fight.start = start;
+		fight.end = end;
+		fight.killed = killed;
+		fight.people[name].is_npc = true;
+		fight.people[name].taken_melee = taken;
+		return fight;
+	};
+	// in the order they closed: the add dies before its boss, a runner is given up on after the rat
+	const std::vector<fight_t> list = {
+		mob("an add", 1010, 1020, 500, true),
+		mob("Big Boss", 1000, 1060, 9000, true),
+		mob("a rat", 1066, 1070, 100, true),  // 6 s after the boss
+		mob("a runner", 1050, 1055, 50, false),
+		mob("a bat", 1078, 1080, 100, true),  // 8 s after the rat
+	};
+	std::vector<pull_t> pulls = Pulls_Find(list, { 0, 1, 2, 3, 4 }, 6);
+	CHECK_EQ((int)pulls.size(), 2);
+	CHECK(pulls[0].fights == (std::vector<int>{ 1, 0, 3, 2 }));  // by start
+	CHECK_EQ(pulls[0].header.name, "Big Boss +3");
+	CHECK(pulls[0].header.killed && pulls[0].header.people.empty() && pulls[0].header.parts.size() == 4);
+	CHECK_EQ(pulls[0].header.Seconds(), 71);  // 1000..1070, the 6 s gap in it
+	CHECK_EQ(pulls[1].header.name, "a bat");
+	CHECK_EQ((int)Pulls_Find(list, { 0, 1, 2, 3, 4 }, 0).size(), 3);  // no gap: only what overlaps
+	CHECK_EQ((int)Pulls_Find(list, { 0, 1, 2, 3, 4 }, 8).size(), 1);
+	// a long gap joins the row, but the quiet time isn't fighting time
+	pulls = Pulls_Find(list, { 2, 4 }, 30);
+	CHECK(pulls.size() == 1 && pulls[0].header.Seconds() == 5 + 3);
+	// left out of the list (too small, another zone): it doesn't hold a pull together
+	CHECK_EQ((int)Pulls_Find(list, { 0, 4 }, 6).size(), 2);
+	CHECK(Pulls_Find(list, {}, 6).empty());
+	// the newest pull: the last one when it's quiet, what's being fought with its dead when it's not
+	fight_log_t log;
+	auto all = [] (const fight_t &)
+	{ return true; };
+	CHECK(Pulls_Newest(log, 6, all).empty());
+	log.done = list;
+	std::vector<const fight_t *> newest = Pulls_Newest(log, 6, all);
+	CHECK(newest.size() == 1 && newest[0]->name == "a bat");
+	CHECK_EQ((int)Pulls_Newest(log, 8, all).size(), 5);
+	log.open.push_back(mob("Bigger Boss", 1085, 1100, 100, false));
+	newest = Pulls_Newest(log, 6, all);
+	CHECK(newest.size() == 2 && newest[0]->name == "a bat" && newest[1]->name == "Bigger Boss");
+	newest = Pulls_Newest(log, 6, [] (const fight_t &fight)
+		{ return fight.name != "a bat"; });
+	CHECK(newest.size() == 1 && newest[0]->name == "Bigger Boss");
+	// the row's header says what the combined fight says
+	const fight_t merged = Fight_Merge({ &list[1], &list[0], &list[3], &list[2] });
+	CHECK(merged.name == "Big Boss +3" && merged.Seconds() == 71 && merged.people.size() == 4);
 }
 
 trigger_engine_t *Engine (std::vector<trigger_t> triggers);
@@ -2706,6 +2766,16 @@ void TestHistory ()
 	std::vector<const fight_t *> overlap = { &a, &add };
 	CHECK_EQ(Fight_Merge(overlap).Seconds(), 80);
 
+	// fights 6 s apart are one stretch (EQLogParser's rule), 7 s apart are two
+	fight_t near = a;
+	near.start = a.end + 6;
+	near.end = near.start + 9;
+	std::vector<const fight_t *> joined = { &a, &near };
+	CHECK_EQ(Fight_Merge(joined).Seconds(), 60 + 5 + 10);
+	near.start++;
+	near.end++;
+	CHECK_EQ(Fight_Merge(joined).Seconds(), 60 + 10);
+
 	// a block cut short by a crash is skipped; the fights around it still read
 	{
 		char cut_path[] = "/tmp/eqlp_cut_XXXXXX";
@@ -2988,6 +3058,7 @@ int main (int argc, char **argv)
 	TestDiscs();
 	TestSeconds();
 	TestNames(dir);
+	TestPulls();
 	TestSample();
 
 	std::string cleanup = std::string("rm -r -- '") + dir + "'";

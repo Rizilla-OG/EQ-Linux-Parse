@@ -102,6 +102,8 @@ struct config_t
 	bool spawn_text = true;  // "X spawns in 30 s" / "X is up" text in the Alerts window
 	bool overlays_hidden = false;  // Overlay > Hide all overlays: every overlay window hidden, each keeps its own switch
 	bool raid_groups = false;  // the meter tables add players up by raid group, when it's known
+	bool by_pull = false;  // the fight list has a row per pull (src/pulls.h) instead of one per mob
+	int pull_gap = JOIN_GAP;  // seconds: fights this far apart or less are one pull
 };
 
 // eqlp: what Rich Presence's second line shows (cfg.presence_line)
@@ -171,6 +173,7 @@ struct view_t
 	std::vector<std::pair<time_t, std::string>> pick_ids;  // start + NPC of each pick, to find them again
 	int combined = 0;  // how many fights the shown one is made of
 	bool built_live = false;  // the copy is of the still-open fight
+	int built_pulls = 0;  // Meter_PullRule when built
 	fight_t fight;
 	bool has_fight = false;
 	std::string person;  // row picked for the ability breakdown
@@ -187,6 +190,8 @@ struct view_t
 	int group_count = 0;  // in how many different groups
 	int groups_for_build = 0, groups_for_looks = 0;  // what the above was made from
 	std::set<std::string> open_groups;  // opened to show their players
+
+	std::set<time_t> open_pulls;  // the fight list by pull: those opened to show their fights, by start
 };
 
 // --- raid groups (app/groups.cpp, src/raid_groups.cpp)
@@ -208,6 +213,10 @@ std::string Meter_LiveName (const fight_t &fight);
 // everything being fought now merged into one, or when nothing is, the
 // last pull; *is_open says which. Cached until the session changes.
 const fight_t &Meter_LiveFight (const session_t *session, bool *is_open);
+
+// players' damage in a fight; "Hide fights under 1k damage" leaves out those with less than SMALL_FIGHT_DAMAGE
+const int64_t SMALL_FIGHT_DAMAGE = 1000;  // stray AE ticks and one-hit pulls
+int64_t Meter_PlayerTotal (const fight_t &fight);
 
 // refreshes view->fight from the session when stale
 void View_Update (view_t *view, const session_t *session);

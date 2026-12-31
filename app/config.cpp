@@ -154,6 +154,8 @@ const cfg_key_t cfg_keys[] = {
 	{ "spawn_all", 'b', &cfg.spawn_all },
 	{ "spawn_text", 'b', &cfg.spawn_text },
 	{ "raid_groups", 'b', &cfg.raid_groups },
+	{ "by_pull", 'b', &cfg.by_pull },
+	{ "pull_gap", 'i', &cfg.pull_gap },
 	{ "exp_overlay", 'b', &cfg.exp_overlay },
 	{ "report_webhook", 's', &cfg.report_webhook },
 	{ "death_recap", 'b', &cfg.death_recap },
@@ -271,6 +273,7 @@ void Cfg_Load ()
 	cfg.overlay_opacity = SDL_clamp(cfg.overlay_opacity, 0.0f, 1.0f);
 	cfg.font_size = SDL_clamp(cfg.font_size, 10.0f, 32.0f);
 	cfg.meter_fps = SDL_clamp(cfg.meter_fps, 10, 60);
+	cfg.pull_gap = SDL_clamp(cfg.pull_gap, 0, 60);
 	if (cfg.piper_dir.empty())  // empty means the default (Settings says so)
 		cfg.piper_dir = Cfg_DataDir() + "/piper";
 	if (cfg.piper_voice.empty())
